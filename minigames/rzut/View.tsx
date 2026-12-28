@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
-import { Ball, Cup, Hint, Marks, Table } from './Scene.tsx'
+import { COLORS } from '../../src/shared/config.ts'
+import { Okrzyk, Podpowiedz, Tabliczka } from '../wspolne/Klocki.tsx'
+import { Postac, type Mood } from '../wspolne/Postac.tsx'
+import { Ball, Cup, Hint, Marks, Room, Table } from './Scene.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
 import {
   BALL,
@@ -36,6 +39,12 @@ interface Flight {
   at: number
 }
 
+/** Dwoje kibiców po drugiej stronie stołu, zawsze w innych kolorach niż gracz. */
+const fansOf = (bg: string) => {
+  const mine = COLORS.findIndex((color) => color.bg === bg)
+  return [1, 5].map((step) => COLORS[(mine + step + COLORS.length) % COLORS.length]!)
+}
+
 const mix = (a: Point, b: Point, part: number): Point => ({ x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part })
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
 
@@ -46,6 +55,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [held, setHeld] = useState<Point | null>(null)
   const [flight, setFlight] = useState<Flight | null>(null)
   const [scores, setScores] = useState<number[]>([])
+  const [fans] = useState(() => fansOf(me.bg))
   const field = useRef<HTMLDivElement>(null)
   const swipe = useRef<{ id: number; samples: Sample[] } | null>(null)
   /** Wyniki razem z piłką w locie: gdzie spadnie, wiadomo już przy puszczeniu. */
@@ -201,20 +211,33 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           ? 'O włos!'
           : 'Pudło'
 
+  const mood: Mood = score !== null ? (hit ? 'happy' : 'hit') : flight ? 'scared' : held ? 'effort' : 'ok'
+  // Kibic po lewej trzyma z graczem, ten po prawej czeka na pudło.
+  const cheer: Mood[] = score !== null ? (hit ? ['happy', 'hit'] : ['scared', 'happy']) : flight ? ['scared', 'scared'] : ['ok', 'ok']
+
   const ball = <Ball {...ballAt(progress)} color={me.bg} fire={fire} shadow={!hit} sunk={hit ? clamp(after * 4) : 0} spin={progress * 540} />
 
   return (
     <div className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={cancel} onLostPointerCapture={cancel}>
-      <div className={css.top}>
-        <Marks scores={all} current={scores.length} />
-        <p key={total(all)} className={`${css.sum} ${css.pop}`}>
-          {total(all)}
-        </p>
-      </div>
       <div className={css.space}>
         <div ref={field} className={css.field}>
+          {/* Bar i stół na osobnych, nieruchomych warstwach: lot piłki nie każe rysować ich od nowa. */}
+          <svg className={`${css.svg} ${css.still}`} viewBox="0 0 100 160" aria-hidden="true">
+            <Room />
+          </svg>
+          {fans.map((fan, i) => (
+            <div key={fan.bg} className={css.fan} style={{ left: `${63 + i * 19}%` }}>
+              <Postac bg={fan.bg} ink={fan.ink} mood={cheer[i]} />
+            </div>
+          ))}
+          <svg className={`${css.svg} ${css.still}`} viewBox="0 0 100 160" aria-hidden="true">
+            <Table team={me.bg} />
+          </svg>
+          <div className={`${css.dusk} ${golden ? css.on : ''}`} />
+          <div className={css.me}>
+            <Postac bg={me.bg} ink={me.ink} mood={mood} />
+          </div>
           <svg className={css.svg} viewBox="0 0 100 160" aria-hidden="true">
-            <Table team={me.bg} golden={golden} />
             {scores.length === 0 && !flight && !held && <Hint />}
             {/* Rzut za kubek leży za nim, trafiona piłka tonie w środku, a reszta jest przed kubkiem. */}
             {flight && !hit && progress === 1 && flight.to.y < cupNow.y && ball}
@@ -244,9 +267,22 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           </svg>
         </div>
       </div>
-      <p key={text} className={`${css.text} ${css.pop}`} data-testid="rzut-text">
-        {text}
-      </p>
+      <Tabliczka label="">
+        <Marks scores={all} current={scores.length} />
+        <span key={total(all)} className={css.pop}>
+          {total(all)}
+        </span>
+      </Tabliczka>
+      <div data-testid="rzut-text" className={css.text}>
+        {text !== '' &&
+          (score !== null || golden || fire ? (
+            <Okrzyk key={text} ton={score === null ? 'ok' : hit ? 'good' : close ? 'ok' : 'bad'} znika={score === null}>
+              {score === null ? <small>{text}</small> : text}
+            </Okrzyk>
+          ) : (
+            scores.length === 0 && <Podpowiedz>{text}</Podpowiedz>
+          ))}
+      </div>
     </div>
   )
 }

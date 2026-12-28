@@ -1,26 +1,17 @@
 .game {
+  position: relative;
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px 16px;
+  overflow: hidden;
+  background: var(--wall);
 }
 
 .game * {
   pointer-events: none;
 }
 
-.top {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
 .marks {
-  width: 170px;
+  width: 132px;
   overflow: visible;
 }
 
@@ -31,14 +22,10 @@
   stroke: none;
 }
 
-.sum {
-  font: 400 2.25rem / 1 var(--display);
-}
-
+/* Te odstępy ustalają wielkość pola rzutu, a od niej zależy siła rzutu. */
 .space {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
+  position: absolute;
+  inset: 54px 16px 59px;
   display: grid;
   place-items: center;
   container-type: size;
@@ -52,7 +39,8 @@
 }
 
 .svg {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -68,10 +56,44 @@
   animation: gain 900ms ease-out forwards;
 }
 
-.text {
-  min-height: 1.1em;
-  font: 400 2rem / 1.1 var(--display);
-  text-align: center;
+.still {
+  will-change: transform;
+}
+
+/* Kibice stoją za stołem, więc blat zasłania im nogi. */
+.fan {
+  position: absolute;
+  top: -11.5%;
+  width: 23%;
+}
+
+.me {
+  position: absolute;
+  left: 2%;
+  top: 77%;
+  width: 24%;
+}
+
+/* Przy złotym kubku bar przygasa. */
+.dusk {
+  position: absolute;
+  inset: -100%;
+  background: #1c0d33;
+  opacity: 0;
+  transition: opacity 400ms;
+}
+
+.on {
+  opacity: 0.5;
+}
+
+/* Okrzyk pod kubkiem, żeby było widać, gdzie spadła piłka. */
+.text > div {
+  top: 65%;
+}
+
+.text small {
+  font-size: 1.625rem;
 }
 
 .pop {
