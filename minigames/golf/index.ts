@@ -5,7 +5,7 @@ import { View } from './View.tsx'
 export default {
   id: 'golf',
   name: 'Kufelgolf',
-  rule: 'Przeciągnij, wyceluj i puść. Kto pierwszy wpadnie do kufla, wygrywa.',
+  rule: 'Wyceluj i puść. Kto wpadnie do kufla w najmniej uderzeń, wygrywa.',
   layouts: ['ffa', 'duel'],
   durationMs: DURATION_MS,
   mode: 'shared',

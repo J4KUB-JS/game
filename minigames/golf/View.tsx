@@ -3,11 +3,8 @@ import type { ViewProps } from '../../src/shared/minigame.ts'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
 import { BOARDS, HEIGHT, WIDTH, type Point } from './boards.ts'
 import {
-  CHASE_MS,
   MAX_SHOT,
-  PLAY_MS,
   RADIUS,
-  STEP_MS,
   boardOf,
   cupOf,
   progress,
@@ -25,6 +22,9 @@ import css from './golf.module.css'
 const FULL_PULL_PX = 120
 const MIN_PULL_PX = 14
 const TRAIL = 16
+
+/** 1 uderzenie, 2 uderzenia, 5 uderzeń. */
+const strokesText = (count: number) => `${count} ${count === 1 ? 'uderzenie' : count < 5 ? 'uderzenia' : 'uderzeń'}`
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const path = (points: readonly Point[]) => points.map(([x, y]) => `${x},${y}`).join(' ')
@@ -46,7 +46,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const [note, setNote] = useState<{ n: number; text: string; look: string } | null>(null)
   const [splash, setSplash] = useState<{ n: number; x: number; y: number; big: boolean } | null>(null)
   const [aiming, setAiming] = useState(false)
-  const [shots, setShots] = useState(0)
+  /** Tura, na którą mam już wycelowany strzał. */
+  const [aimed, setAimed] = useState(0)
   const [home, setHome] = useState(false)
 
   const table = useRef<HTMLDivElement>(null)
@@ -58,13 +59,13 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const trail = useRef<SVGPolylineElement>(null)
   const meter = useRef<HTMLDivElement>(null)
   const aim = useRef<Aim | null>(null)
+  /** Wycelowany strzał, który czeka na start. */
+  const locked = useRef<Shot | null>(null)
   const latest = useRef(state)
   latest.current = state
 
-  // Każdy krążek telefon liczy sam tymi samymi wzorami co serwer. Stan z serwera tylko to potwierdza.
+  // Wszystkie strzały są znane przed startem, więc telefon sam toczy krążki tymi samymi wzorami co serwer.
   const bodies = useRef(new Map<string, Puck>())
-  /** Różnica między tym, co było na ekranie, a tym, co przyszło. Znika płynnie. */
-  const slips = useRef(new Map<string, { x: number; y: number }>())
   const seen = useRef({ hits: 0, home: false })
 
   const say = (text: string, look: string) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
@@ -79,23 +80,35 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     const fresh = state.time - performance.now()
     const known = offset.current
     offset.current = known === null || Math.abs(fresh - known) > 300 ? fresh : known + (fresh - known) * 0.1
-    const now = clock()!
-    for (const puck of state.pucks) {
-      const old = bodies.current.get(puck.id)
-      // Mój strzał, o którym serwer jeszcze nie wie, liczy tylko telefon.
-      const count = (one: Puck) => one.shots + (one.next ? 1 : 0)
-      if (puck.id === me.id && old && count(old) > count(puck) && state.overAt === null) continue
-      const next = roll({ ...puck }, index, difficulty, state.overAt ?? now)
-      if (old) {
-        const slip = slips.current.get(puck.id) ?? { x: 0, y: 0 }
-        slips.current.set(puck.id, { x: slip.x + old.x - next.x, y: slip.y + old.y - next.y })
-      }
-      bodies.current.set(puck.id, next)
-    }
   }, [state?.time])
 
+  const round = state?.round ?? 1
+  const rolling = !!state && state.launchAt !== null
+  // Nowa tura albo start krążków: bierzemy ich stan z serwera.
+  useEffect(() => {
+    if (!state) return
+    bodies.current = new Map(state.pucks.map((puck) => [puck.id, { ...puck }]))
+    const mine = bodies.current.get(me.id)
+    if (rolling) {
+      locked.current = null
+      aim.current = null
+      setAiming(false)
+      if (!mine || mine.doneAt !== null) return
+      const power = Math.sqrt(mine.vx ** 2 + mine.vy ** 2) / MAX_SHOT
+      if (power > 0) sound.shot(power)
+      else say('Bez strzału!', 'bad')
+      navigator.vibrate?.(10 + Math.round(power * 20))
+    } else if (round > 1 && !over && mine?.doneAt === null) sound.turn()
+  }, [round, rolling, over])
+
+  /** Zegar planszy: stoi, gdy wszyscy celują. */
+  function boardTime(now: number): number {
+    const { clock: base, launchAt, rollMs } = latest.current!
+    return launchAt === null ? base : base + Math.max(0, Math.min(rollMs, now - launchAt))
+  }
+
   /** Strzał z obecnego pociągnięcia palcem albo null, gdy za krótkie. */
-  function planned(): (Omit<Shot, 'at'> & { power: number }) | null {
+  function planned(): (Shot & { power: number }) | null {
     const pull = aim.current
     if (!pull) return null
     const dx = pull.fromX - pull.x
@@ -113,27 +126,24 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   useEffect(() => {
     if (over) return
     const tail: Point[] = []
-    let before = performance.now()
     let frame = requestAnimationFrame(function draw() {
       frame = requestAnimationFrame(draw)
       const now = clock()
       if (now === null) return
-      const real = performance.now()
-      const fade = Math.exp((before - real) / 70)
-      before = real
+      const { launchAt, aimUntil } = latest.current!
+      const open = launchAt === null
+      // Czas na celowanie minął, a palec dalej ciągnie: strzał leci taki, jaki jest.
+      if (open && aim.current && now >= aimUntil) lock()
+      const at = boardTime(now)
       board.trays.forEach((tray, i) => {
-        trays.current[i]?.setAttribute('transform', `translate(${trayAt(tray, now, difficulty)} ${tray.y})`)
+        trays.current[i]?.setAttribute('transform', `translate(${trayAt(tray, at, difficulty)} ${tray.y})`)
       })
       const mine = bodies.current.get(me.id)
       for (const [id, body] of bodies.current) {
-        roll(body, index, difficulty, now)
-        const slip = slips.current.get(id) ?? { x: 0, y: 0 }
-        slip.x *= fade
-        slip.y *= fade
+        roll(body, index, difficulty, at)
         const element = dots.current.get(id)
         if (!element) continue
-        const x = body.x + slip.x
-        const y = body.y + slip.y
+        const { x, y } = body
         element.style.transform = `translate(${x}cqw, ${y}cqw)`
         element.classList.toggle(css.sunk!, body.doneAt !== null)
         // Kto stoi na mnie, robi się półprzezroczysty, żebym zawsze widział siebie.
@@ -156,8 +166,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         sound.cup()
         navigator.vibrate?.([30, 30, 30, 30, 90])
         burst(mine.x, mine.y, true)
-        const ahead = [...bodies.current.values()].filter((other) => other.doneAt !== null && other.doneAt < mine.doneAt!)
-        say(ahead.length ? `${ahead.length + 1}. miejsce!` : 'Pierwsze miejsce!', 'great')
+        say(mine.strokes === 1 ? 'Od pierwszego!' : `W ${strokesText(mine.strokes)}!`, 'great')
         if (!calm()) {
           table.current?.animate?.([{ transform: 'none' }, { transform: 'scale(1.04)' }, { transform: 'none' }], 260)
         }
@@ -168,10 +177,12 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       const moving = mine.vx !== 0 || mine.vy !== 0
       trail.current?.setAttribute('points', moving ? path(tail) : '')
 
-      const shot = planned()
-      const visible = !!shot && mine.doneAt === null
-      guide.current?.setAttribute('points', visible ? path(preview(mine, shot, now)) : '')
-      for (const part of [band.current, tip.current]) part?.setAttribute('opacity', visible ? '1' : '0')
+      const pulled = planned()
+      const shot = pulled ?? (locked.current && { ...locked.current, power: 0 })
+      const visible = !!shot && open && mine.doneAt === null
+      guide.current?.classList.toggle(css.ready!, !pulled)
+      guide.current?.setAttribute('points', visible ? path(preview(mine, shot, at)) : '')
+      for (const part of [band.current, tip.current]) part?.setAttribute('opacity', visible && pulled ? '1' : '0')
       if (visible) {
         const heat = shot.power > 0.8 ? '#d92b12' : shot.power > 0.45 ? '#ffe45c' : '#fff'
         const length = Math.sqrt(shot.vx ** 2 + shot.vy ** 2)
@@ -186,15 +197,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         tip.current?.setAttribute('cy', String(y))
         tip.current?.setAttribute('fill', heat)
       }
-      meter.current?.style.setProperty('--power', String(shot?.power ?? 0))
+      meter.current?.style.setProperty('--power', String(pulled?.power ?? 0))
     })
     return () => cancelAnimationFrame(frame)
   }, [over])
 
   /** Początek toru po strzale, razem z odbiciami. Im trudniej, tym krótszy. */
-  function preview(mine: Puck, { vx, vy }: Omit<Shot, 'at'>, now: number): Point[] {
-    const at = Math.max(mine.t, Math.floor(now / STEP_MS) * STEP_MS)
-    const ghost: Puck = { ...mine, vx, vy, t: at, next: null }
+  function preview(mine: Puck, { vx, vy }: Shot, at: number): Point[] {
+    const ghost: Puck = { ...mine, vx, vy, t: at }
     const points: Point[] = [[ghost.x, ghost.y]]
     let left = 74 - (difficulty - 1) * 5.5
     for (let step = 1; step < 90 && left > 0 && ghost.doneAt === null; step++) {
@@ -208,9 +218,23 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     return points
   }
 
+  /** Zapamiętuje strzał na tę turę. Do startu można wycelować od nowa. */
+  function lock() {
+    const shot = planned()
+    aim.current = null
+    setAiming(false)
+    const current = latest.current
+    if (!shot || !current || current.launchAt !== null || current.overAt !== null || seen.current.home) return
+    locked.current = { vx: shot.vx, vy: shot.vy }
+    send({ ...locked.current, round: current.round })
+    setAimed(current.round)
+    sound.lock()
+    navigator.vibrate?.(12)
+  }
+
   function press(event: PointerEvent<HTMLDivElement>) {
     unlock()
-    if (aim.current || over || home || !state) return
+    if (aim.current || over || home || rolling || !state) return
     event.currentTarget.setPointerCapture?.(event.pointerId)
     const { clientX: x, clientY: y } = event
     aim.current = { id: event.pointerId, fromX: x, fromY: y, x, y }
@@ -224,60 +248,56 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   function release(event: PointerEvent) {
     unlock()
     if (aim.current?.id !== event.pointerId) return
-    if (event.type !== 'pointercancel') {
-      aim.current.x = event.clientX
-      aim.current.y = event.clientY
+    if (event.type === 'pointercancel') {
+      aim.current = null
+      setAiming(false)
+      return
     }
-    const shot = event.type === 'pointercancel' ? null : planned()
-    aim.current = null
-    setAiming(false)
-    const now = clock()
-    const mine = bodies.current.get(me.id)
-    if (!shot || now === null || !mine || mine.doneAt !== null || over) return
-    // W ruchu można oddać jeden strzał na zapas: poleci, gdy krążek stanie.
-    if (mine.next) return
-    const at = Math.max(mine.restAt, Math.floor(now / STEP_MS) * STEP_MS)
-    const next = { vx: shot.vx, vy: shot.vy, at }
-    mine.next = next
-    send(next)
-    setShots(shots + 1)
-    sound.shot(shot.power)
-    navigator.vibrate?.(10 + Math.round(shot.power * 20))
+    aim.current.x = event.clientX
+    aim.current.y = event.clientY
+    lock()
   }
 
-  // Wieści o pozostałych: kto już siedzi w kuflu.
-  const finished = (state?.pucks ?? []).filter((puck) => puck.doneAt !== null).sort((a, b) => a.doneAt! - b.doneAt!)
-  const lastIn = finished.at(-1)
+  // Kto już siedzi w kuflu, od najmniejszej liczby uderzeń. Przy remisie najpierw ja.
+  const settled = !!state && !rolling
+  const finished = (state?.pucks ?? [])
+    .filter((puck) => puck.doneAt !== null)
+    .sort((a, b) => a.strokes - b.strokes || Number(b.id === me.id) - Number(a.id === me.id))
+  const rivals = finished.filter((puck) => puck.id !== me.id)
   useEffect(() => {
-    if (!lastIn || lastIn.id === me.id || over) return
+    // `strokes` w celowaniu to tura, która właśnie się skończyła.
+    const fresh = rivals.filter((puck) => puck.strokes === (over ? round : round - 1))
+    if (!fresh.length || over) return
     sound.rival()
-    if (!seen.current.home) say(`${players.find((player) => player.id === lastIn.id)?.name} w kuflu!`, 'bad')
-  }, [finished.length])
+    const name = players.find((player) => player.id === fresh[0]!.id)?.name
+    if (!seen.current.home) say(fresh.length === 1 ? `${name} w kuflu!` : `${name} i ${fresh.length - 1} więcej w kuflu!`, 'bad')
+  }, [rivals.length])
 
-  const deadline = state?.deadline ?? PLAY_MS
-  const seconds = state ? Math.max(0, Math.ceil((deadline - state.time) / 1000)) : PLAY_MS / 1000
-  const hurry = !over && seconds <= 5
+  const seconds = state && settled ? Math.max(0, Math.ceil((state.aimUntil - state.time) / 1000)) : 0
+  const ready = aimed === round
+  const hurry = settled && !over && !home && !ready && seconds <= 2
   useEffect(() => {
-    if (hurry && seconds > 0 && !home) sound.tick()
+    if (hurry && seconds > 0) sound.tick()
   }, [seconds])
   useEffect(() => {
     if (over && !finished.some((puck) => puck.id === me.id)) sound.lose()
   }, [over])
 
-  const place = finished.findIndex((puck) => puck.id === me.id) + 1
-  const title = over
-    ? place
-      ? `Koniec! Miejsce ${place}.`
-      : 'Czas minął!'
-    : home
-      ? 'Siedzisz w kuflu!'
-      : deadline < PLAY_MS
-        ? 'Szybko, zanim zamkną!'
-        : board.name
+  const mineDone = finished.find((puck) => puck.id === me.id)
+  const place = mineDone ? 1 + finished.filter((puck) => puck.strokes < mineDone.strokes).length : 0
+  const title = over ? (place === 1 ? 'Wygrywasz!' : place ? `Miejsce ${place}.` : 'Koniec gry!') : home ? 'Siedzisz w kuflu!' : `Uderzenie ${round}`
+  const waiting = (state?.pucks ?? []).filter((puck) => puck.doneAt === null && !puck.aim).length
+  const hint = home
+    ? 'Czekamy na resztę'
+    : rolling
+      ? 'Toczy się!'
+      : ready
+        ? `Gotowe! ${waiting ? `Celuje jeszcze: ${waiting}` : ''}`
+        : 'Celuj: pociągnij do tyłu i puść'
   const moodOf = (puck: Puck): Mood => {
     if (puck.doneAt !== null) return 'happy'
     if (over) return 'hit'
-    return Math.sqrt(puck.vx ** 2 + puck.vy ** 2) > 90 ? 'scared' : 'ok'
+    return rolling && Math.sqrt(puck.vx ** 2 + puck.vy ** 2) > 90 ? 'scared' : 'ok'
   }
 
   return (
@@ -293,19 +313,22 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         <p key={title} className={css.title} data-testid="golf-title">
           {title}
         </p>
-        <p className={css.clock} aria-label="Sekundy do końca">
-          {seconds}
-        </p>
+        {!over && <p className={css.board}>{board.name}</p>}
+        {settled && !over && !home && (
+          <p className={css.clock} aria-label="Sekundy na celowanie">
+            {seconds}
+          </p>
+        )}
       </div>
       <ul className={css.race}>
         {players.map((player) => {
           const puck = state?.pucks.find((one) => one.id === player.id)
-          const rank = finished.findIndex((one) => one.id === player.id) + 1
-          const share = rank ? 100 : puck ? progress(index, puck) : 0
+          const inCup = !!puck && puck.doneAt !== null
+          const share = inCup ? 100 : puck ? progress(index, puck) : 0
           return (
             <li key={player.id} className={player.id === me.id ? css.mine : ''}>
-              <Postac bg={player.bg} ink={player.ink} mood={rank ? 'happy' : 'ok'} />
-              {rank > 0 && <b>{rank}</b>}
+              <Postac bg={player.bg} ink={player.ink} mood={inCup ? 'happy' : 'ok'} />
+              {inCup ? <b>{puck.strokes}</b> : puck?.aim && settled && <b className={css.check}>✓</b>}
               <div>
                 <i style={{ width: `${share}%`, background: player.bg }} />
               </div>
@@ -351,7 +374,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                 <div className={css.disc} style={{ background: player.bg, '--size': `${RADIUS * 2}cqw` } as CSSProperties}>
                   <Postac bg={player.bg} ink={player.ink} mood={puck ? moodOf(puck) : 'ok'} />
                 </div>
-                {self && !home && !aiming && <i className={css.pointer} />}
+                {self && !home && !aiming && !rolling && <i className={css.pointer} />}
               </div>
             )
           })}
@@ -369,7 +392,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               })}
             </div>
           )}
-          {shots === 0 && !aiming && !over && (
+          {round === 1 && !ready && !aiming && !rolling && !over && (
             <div
               className={css.lesson}
               style={{ left: `${board.tee[0]}cqw`, top: `${board.tee[1]}cqw` } as CSSProperties}
@@ -393,6 +416,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                     <Imie bg={player.bg} ink={player.ink} me={player.id === me.id}>
                       {player.id === me.id ? 'Ty' : player.name}
                     </Imie>
+                    <span>{puck.strokes} ud.</span>
                   </li>
                 )
               })}
@@ -409,14 +433,12 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         </div>
       </div>
       <div className={css.foot}>
-        {over ? null : home ? (
-          <p>Strzały: {shots}. Czekamy na resztę.</p>
-        ) : aiming ? (
+        {over ? null : aiming ? (
           <div ref={meter} className={css.meter}>
             <i />
           </div>
         ) : (
-          <p>{shots === 0 ? 'Pociągnij palcem do tyłu i puść' : deadline < PLAY_MS ? `Zostało ${Math.min(seconds, CHASE_MS / 1000)} s` : `Strzały: ${shots}`}</p>
+          <p data-testid="golf-hint">{hint}</p>
         )}
       </div>
     </div>
