@@ -15,11 +15,14 @@ import {
   ROUNDS,
   WHEEL_MS,
 } from '../shared/config.ts'
+import type { SharedLogic } from '../shared/minigame.ts'
+import { roundPlayers } from '../shared/layouts.ts'
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
 import { difficultyOf, playable, settle, STAKES, type Phase } from '../shared/round.ts'
 import { GameState, Player } from '../shared/state.ts'
 import { TASKS } from '../shared/tasks.ts'
+import { SharedGame } from './sharedGame.ts'
 
 const CODES_IN_USE = 'game:codes'
 
@@ -45,6 +48,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Odlicza koniec koła albo minigry. W pozostałych fazach pokój czeka na przycisk. */
   private phaseTimer?: NodeJS.Timeout
   private phaseSince = 0
+  /** Koniec odliczania 3, 2, 1. */
+  private kickoffTimer?: NodeJS.Timeout
+  /** Tylko w trakcie minigry `shared`. */
+  private sharedGame?: SharedGame
   /** Wyniki tej rundy: id gracza → wynik. */
   private scores = new Map<string, number>()
   /** Kto choć przez chwilę był połączony w trakcie minigry. Nieobecny przez całą grę nie pije. */
@@ -74,10 +81,15 @@ export class GameRoom extends Room<{ state: GameState }> {
       const id = [...players.keys()].find((key) => players.get(key)!.sessionId === client.sessionId)
       const player = players.get(id ?? '')
       if (phase !== 'play' || !id || !player?.playing || player.done) return
+      if (this.game()?.mode === 'shared') return
       if (typeof score !== 'number' || !Number.isFinite(score)) return
       this.scores.set(id, score)
       player.done = true
       this.finishWhenAllDone()
+    },
+    input: (client: Client, input: unknown) => {
+      const [id, player] = [...this.state.players].find(([, p]) => p.sessionId === client.sessionId) ?? []
+      if (id && player?.playing) this.sharedGame?.input(id, input)
     },
     next: (client: Client) => {
       if (this.state.phase !== 'result' || !this.canPlay(client)) return
@@ -149,6 +161,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   async onDispose() {
     clearTimeout(this.emptyTimer)
     clearTimeout(this.phaseTimer)
+    clearTimeout(this.kickoffTimer)
+    this.sharedGame?.stop()
     await this.presence.srem(CODES_IN_USE, this.roomId)
   }
 
@@ -159,6 +173,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       nextPlayerId: this.nextPlayerId,
       scores: [...this.scores],
       present: [...this.present],
+      sharedMs: this.sharedGame?.elapsedMs ?? 0,
     }
   }
 
@@ -169,6 +184,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.present = new Set(cached.present)
     // Stan pokoju już wrócił, ale odliczanie fazy zginęło ze starym serwerem.
     this.enterPhase(this.state.phase)
+    // Wspólna gra idzie dalej od ostatniego stanu, bez drugiego odliczania.
+    const { shared } = this.state
+    if (shared) this.startShared(() => JSON.parse(shared), cached.sharedMs)
   }
 
   /** Nową rundę zaczyna gracz przy stole i tylko wtedy, gdy ma z kim grać. */
@@ -182,13 +200,52 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private enterPhase(phase: Phase) {
     clearTimeout(this.phaseTimer)
+    clearTimeout(this.kickoffTimer)
+    this.sharedGame?.stop()
+    this.sharedGame = undefined
+    if (phase !== 'play') this.state.shared = ''
     this.state.phase = phase
     this.phaseSince = Date.now()
     if (phase === 'wheel') this.phaseTimer = setTimeout(() => this.startPlay(), this.wheelMs)
     if (phase === 'play') {
-      const durationMs = this.games.find((game) => game.id === this.state.gameId)?.durationMs ?? 0
+      const { durationMs = 0, mode } = this.game() ?? {}
+      this.kickoffTimer = setTimeout(() => this.kickOff(), this.countdownMs)
+      // Wspólna gra liczy czas sama, a na wynik z telefonu nie czeka.
+      if (mode === 'shared') return
       this.phaseTimer = setTimeout(() => this.finishRound(), this.countdownMs + durationMs + this.graceMs)
     }
+  }
+
+  private game() {
+    return this.games.find((game) => game.id === this.state.gameId)
+  }
+
+  private kickOff() {
+    const { difficulty, seed } = this.state
+    this.startShared((logic) => logic.init(roundPlayers(this.state.players), difficulty, seed))
+  }
+
+  private startShared(init: (logic: SharedLogic) => unknown, elapsedMs = 0) {
+    const game = this.game()
+    clearTimeout(this.kickoffTimer)
+    if (game?.mode !== 'shared' || !game.server) return
+    const logic = game.server
+    this.sharedGame = new SharedGame({
+      logic,
+      durationMs: game.durationMs,
+      onState: (json) => {
+        this.state.shared = json
+        // Od razu, a nie przy najbliższej okazji: dwa niezależne zegary dawałyby nierówny ruch.
+        this.broadcastPatch()
+      },
+      onEnd: (scores) => {
+        // Bez wyników runda przepada: nikt nie pije i nikt nie dostaje punktów.
+        if (!scores) this.present.clear()
+        for (const [id, score] of Object.entries(scores ?? {})) if (Number.isFinite(score)) this.scores.set(id, score)
+        this.finishRound()
+      },
+    })
+    this.sharedGame.start(() => init(logic), elapsedMs)
   }
 
   private startEvening() {

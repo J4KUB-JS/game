@@ -14,6 +14,8 @@ export interface ClientMessages {
   start: null
   /** Wynik minigry, więcej znaczy lepiej. Liczy się pierwszy w rundzie. */
   score: number
+  /** Ruch gracza we wspólnej minigrze (`shared`). Co w nim jest, wie tylko minigra. */
+  input: unknown
   /** „Dalej” po wyniku. */
   next: null
   /** „Rewanż” na podium. */

@@ -8,9 +8,8 @@ export type Phase = 'lobby' | 'wheel' | 'play' | 'result' | 'podium'
 export const STAKES = ['sip', 'twoSips', 'task', 'give'] as const
 export type Stake = (typeof STAKES)[number]
 
-/** Minigry, które szkielet umie dziś poprowadzić. Pozostałe układy i tryb shared to krok 6. */
-export const playable = (games: Minigame[]) =>
-  games.filter((game) => game.mode === 'local' && game.layouts.includes('ffa'))
+/** Minigry, które szkielet umie dziś poprowadzić. */
+export const playable = (games: Minigame[]) => games.filter((game) => game.layouts.includes('ffa'))
 
 /** Od 1 w pierwszej rundzie do 10 w ostatniej. */
 export const difficultyOf = (round: number) => Math.round(1 + ((round - 1) * 9) / (ROUNDS - 1))

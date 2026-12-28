@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { minigames } from '../../minigames/index.ts'
-import { COLORS } from '../shared/config.ts'
-import type { MinigamePlayer } from '../shared/minigame.ts'
+import { roundPlayers } from '../shared/layouts.ts'
 import { Avatar, type ScreenProps } from './Game.tsx'
 import css from './game.module.css'
 import { MinigameStage } from './MinigameStage.tsx'
@@ -21,13 +20,14 @@ export function Play({ room, state, myId, live }: ScreenProps) {
     if (live && typeof score === 'number' && !me.done) send(room, 'score', score)
   }, [room, live, score])
 
+  const shared = game?.mode === 'shared'
+  // Ten sam obiekt, dopóki nie przyjdzie nowy stan: po jego zmianie minigra poznaje nowy ruch.
+  const sharedState = useMemo<unknown>(() => (state.shared ? JSON.parse(state.shared) : undefined), [state.shared])
+
   const inRound = Object.entries(state.players).filter(([, player]) => player.playing)
 
   if (game && me.playing && !me.done && score === undefined) {
-    const players = inRound.map(([id, { name, color }], team): MinigamePlayer => {
-      const { bg, ink } = COLORS[color]!
-      return { id, name, bg, ink, team }
-    })
+    const players = roundPlayers(Object.entries(state.players))
     return (
       <MinigameStage
         game={game}
@@ -36,8 +36,11 @@ export function Play({ room, state, myId, live }: ScreenProps) {
         difficulty={state.difficulty}
         handicap={me.handicap}
         seed={state.seed}
-        send={noop}
-        onEnd={setScore}
+        state={sharedState}
+        started={sharedState !== undefined}
+        send={shared ? (input) => send(room, 'input', input) : noop}
+        // Wspólną grę kończy serwer i sam zna wyniki.
+        onEnd={shared ? noop : setScore}
       />
     )
   }

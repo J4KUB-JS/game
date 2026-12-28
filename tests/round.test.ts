@@ -127,13 +127,12 @@ describe('2. przebieg wieczoru', () => {
 })
 
 describe('3. koło', () => {
-  test('losuje tylko gry local z układem ffa i nie powtarza ich pod rząd', async () => {
+  test('losuje tylko gry, w które da się zagrać, i nie powtarza ich pod rząd', async () => {
     const { room, phones } = await table('Anna', 'Bartek')
     room.games = [
       fake('a'),
       fake('b'),
       fake('c'),
-      fake('wspolna', { mode: 'shared' }),
       fake('para', { layouts: ['duel', '2v2'] }),
     ]
     const ids: string[] = []

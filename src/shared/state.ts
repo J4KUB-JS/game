@@ -41,5 +41,7 @@ export const GameState = schema({
   task: t.string().default(''),
   difficulty: t.number().default(1),
   seed: t.number().default(0),
+  /** Stan wspólnej minigry jako JSON. Pusty poza grą `shared` i w trakcie odliczania. */
+  shared: t.string().default(''),
 }, 'GameState')
 export type GameState = SchemaType<typeof GameState>
