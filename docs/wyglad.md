@@ -1,6 +1,6 @@
 # Wspólny wygląd gry
 
-Stan: plan z 29.12.2026. Wzór powstaje w kroku 1 na Nalej do kreski i Kapslach, potem przechodzą na niego pozostałe ekrany i gry. Zasady i trudność gier się nie zmieniają.
+Stan: 29.12.2026. Wzór jest gotowy na Nalej do kreski i Kapslach, czeka na zgodę Jakuba. Potem przechodzą na niego pozostałe ekrany i gry. Zasady i trudność gier się nie zmieniają.
 
 ## Świat
 
@@ -16,13 +16,27 @@ Jeden bar, jeden wieczór. Każda gra to inne miejsce w tym samym barze albo tu�
 | Kolory | wspólna lista materiałów w `style.css`; kolory graczy tylko na graczach i ich rzeczach |
 | Gracz | wszędzie postać z `minigames/wspolne/Postac.tsx`, ta sama w lobby, w grze, w wyniku i na podium; litera w kółku znika |
 | Napisy | tytuły i komunikaty czcionką `--display`, reszta Figtree; bez innych krojów |
-| Litera „ł” | w Titan One „łyk” czyta się jak „tyk”; krok 1 rozstrzyga: inna czcionka albo Figtree w tych słowach |
+| Litera „ł” | własna wersja z wyraźną kreską w `src/client/czcionka`, działa sama wszędzie, gdzie jest `--display` |
 | Pasek u góry | jeden dla wszystkich gier: gracz, czas, sabotaże |
 | Wynik w grze | jedna tabliczka, zawsze w lewym górnym rogu pod paskiem |
 | Podpowiedź | jedna tabliczka na dole, znika po pierwszym dobrym ruchu |
 | Trafienie i pudło | wspólne: napis z białą obwódką, rozbryzg, krótki wstrząs, reakcja miny postaci |
 | Ruch | nic nie stoi martwo: tło lekko żyje, przedmioty mają odbicie; przy `prefers-reduced-motion` ozdoby stoją |
 | Telefon | 360×640 bez przewijania, 60 klatek, czytelne przy trzech sabotażach |
+
+## Klocki
+
+- `minigames/wspolne/Klocki.tsx`: `Tabliczka` (wynik), `Podpowiedz`, `Okrzyk` (trafienie i pudło), `wstrzas`.
+- `minigames/wspolne/Postac.tsx`: postać gracza z miną i `Imie`.
+- Kolory materiałów: zmienne `--wall`, `--wood`, `--metal`, `--beer` i reszta w `src/client/style.css`.
+- Wzór sceny z boku: `minigames/nalej/Bar.tsx`. Wzór sceny z góry: `minigames/kapsle/Stol.tsx`.
+
+## Płynność
+
+- Tło jest osobnym, nieruchomym `<svg>` z `will-change: transform` i nie ma w nim animacji. Inaczej telefon rysuje cały ekran w każdej klatce.
+- Animujemy tylko `transform` i `opacity`. Bez `filter` i rozmytych cieni na tym, co się rusza.
+- `<canvas>` ma gęstość najwyżej 2.
+- Stan wspólnej gry przychodzi już w równym rytmie (`src/client/playout.ts`), gra wygładza tylko ruch między dwoma stanami.
 
 ## Co dziś odstaje
 
