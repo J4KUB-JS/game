@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Bar, Marks, type Mood } from './Bar.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
 import { PENALTY, SIGNAL, TOASTS, plan, praise, total, windowMs, wordAt } from './logic.ts'
 import css from './zdrowie.module.css'
@@ -31,7 +32,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       const fast = result.cost < 400
       play(fast ? [...WIN, 1319] : WIN)
       buzz(40)
-      burst(root.current, 50, 80, fast ? 44 : 24, ['#fff', '#f29a1f', me.bg, '#ffc928'])
+      burst(root.current, 50, 68, fast ? 44 : 24, ['#fff', '#f29a1f', me.bg, '#ffc928'])
     } else {
       play(FAIL, 110, 'sawtooth')
       buzz([80, 40, 80])
@@ -88,45 +89,18 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
 
   const result = results[index]
   const hit = result !== undefined && result.cost < PENALTY
-  const look = result ? (hit ? css.hit : css.fail) : word ? css.toast : ''
+  const mood: Mood = result ? (hit ? 'hit' : result.text === 'Falstart!' ? 'early' : 'late') : word ? 'shout' : 'wait'
+  const lines = result ? [result.text, result.note] : word ? ['NA', word] : ['Czekaj…']
 
   return (
-    <div ref={root} className={`${css.game} ${look}`} onPointerDown={tap}>
-      <p className={css.count}>
-        Toast {index + 1} z {TOASTS}
-      </p>
-      <p key={result ? `r${index}` : `d${dodged}`} className={`${css.note} ${css.pop}`}>
-        {result ? result.note : dodged > 0 ? `Ominięte zmyłki: ${dodged}` : ''}
-      </p>
-      <p key={result?.text ?? word} className={`${css.text} ${css.pop}`} data-testid="zdrowie-text">
-        {result ? (
-          result.text
-        ) : word ? (
-          <>
-            NA
-            <br />
-            {word}
-          </>
-        ) : (
-          'Czekaj…'
-        )}
-      </p>
-      <div className={css.mugs} aria-hidden="true">
-        <Mug color={me.bg} />
-        <Mug color="#fff" />
+    <div ref={root} className={css.game} onPointerDown={tap}>
+      <div className={css.top}>
+        <Marks costs={results.map((r) => r.cost)} current={index} />
+        <p key={dodged} className={`${css.dodged} ${css.pop}`}>
+          {dodged > 0 && `Zmyłki: ${dodged}`}
+        </p>
       </div>
+      <Bar mood={mood} lines={lines} color={me.bg} />
     </div>
-  )
-}
-
-/** Kontur jest zawsze czarny, a kolor gracza to pasek, więc kufel widać na każdym tle. */
-function Mug({ color }: { color: string }) {
-  return (
-    <svg className={css.mug} viewBox="0 0 100 110" stroke="var(--ink)" strokeWidth="6">
-      <path d="M28 40H16a10 10 0 0 0-10 10v24a10 10 0 0 0 10 10h12" fill="none" strokeWidth="9" />
-      <path d="M28 26h62v68a10 10 0 0 1-10 10H38a10 10 0 0 1-10-10z" fill="#f29a1f" />
-      <path d="M28 54h62v24H28z" fill={color} />
-      <path d="M22 28a12 12 0 0 1 14-16 15 15 0 0 1 27-2 14 14 0 0 1 24 6 9 9 0 0 1 8 14z" fill="#fff" />
-    </svg>
   )
 }
