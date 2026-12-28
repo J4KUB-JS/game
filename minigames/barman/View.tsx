@@ -1,13 +1,35 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
-import { LANES, PLAY_MS, RUSH_MS, SAFE_MS, cooldown, covers, isBarrel, laneAt, type Input, type State } from './logic.ts'
+import {
+  KINDS,
+  LANES,
+  PLAY_MS,
+  RUSH_MS,
+  SAFE_MS,
+  aim as aimAt,
+  cooldown,
+  covers,
+  laneAt,
+  menu,
+  warning,
+  type Input,
+  type Kind,
+  type State,
+} from './logic.ts'
 import { sound, unlock } from './sound.ts'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
-import shared from '../wspolne/wspolne.module.css'
+import { Towar } from './Towar.tsx'
 import css from './barman.module.css'
 
-/** Tyle przed uderzeniem tor świeci na czerwono. */
-const WARN_MS = 650
+/** Podpowiedź dla barmana i dla reszty, gdy dana rzecz jedzie. */
+const GOODS: Record<Kind, { name: string; serve: string; dodge: string }> = {
+  kufel: { name: 'Kufel', serve: 'Jedzie prosto', dodge: '' },
+  beczka: { name: 'Beczka', serve: 'Zajmuje dwa tory', dodge: 'Beczka! Dwa tory' },
+  precel: { name: 'Precel', serve: 'Skręci na żółty tor', dodge: 'Precel! Zaraz skręci' },
+  korek: { name: 'Korek', serve: 'Leci błyskawicznie', dodge: 'Korek! Szybko!' },
+  taca: { name: 'Taca', serve: 'Zostawia jeden tor', dodge: 'Taca! Uciekaj na brzeg' },
+  pizza: { name: 'Pizza', serve: 'Podrzuć z dala od nich', dodge: 'Pizza! Łap serce!' },
+}
 /** Unik w ostatniej chwili, który daje „Uff!”. */
 const CLOSE_MS = 380
 /** Pstryknięcie: tyle pikseli w tyle ms daje szybki rzut. */
@@ -20,7 +42,7 @@ const TO = 84
 type Look = 'great' | 'good' | 'bad'
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function View({ me, players, handicap, state: raw, send }: ViewProps) {
+export function View({ me, players, handicap, seed, state: raw, send }: ViewProps) {
   // Tuż po starcie stanu może jeszcze nie być.
   const state = raw as State | undefined
   const iServe = me.team === 0
@@ -32,7 +54,7 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
   const table = useRef<HTMLDivElement>(null)
   const ammo = useRef<HTMLDivElement>(null)
   const cells = useRef<(HTMLDivElement | null)[]>([])
-  const mugs = useRef(new Map<number, HTMLDivElement>())
+  const things = useRef(new Map<number, HTMLDivElement>())
   const live = useRef(state)
   live.current = state
 
@@ -63,26 +85,43 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
       const state = live.current
       if (now === null || !state) return
       const hot = new Set<number>()
-      for (const mug of state.mugs) {
-        const way = (now - mug.from) / (mug.to - mug.from)
-        const element = mugs.current.get(mug.id)
+      const yum = new Set<number>()
+      const warn = warning(state.difficulty)
+      for (const item of state.items) {
+        const way = (now - item.from) / (item.to - item.from)
+        const element = things.current.get(item.id)
         if (element) {
           const y = FROM + (TO - FROM) * way
+          // Precel skręca w połowie drogi, reszta jedzie prosto.
+          const turn = Math.max(0, Math.min(1, (way - 0.42) / 0.2))
+          const lane = item.start + (item.lane - item.start) * turn
           element.style.top = `${iServe ? 100 - y : y}%`
-          // Lider widzi kufel dopiero, gdy wyjedzie z dymu.
+          element.style.left = `${((lane + KINDS[item.kind].width / 2) / LANES) * 100}%`
+          // Lider widzi rzecz dopiero, gdy wyjedzie z dymu.
           element.style.opacity = !iServe && way < handicap * 0.45 ? '0' : '1'
         }
-        const left = mug.to - now
-        for (let i = 0; i < LANES; i++) if (covers(mug, i) && left > 0 && left < WARN_MS) hot.add(i)
+        const left = item.to - now
+        const pizza = item.kind === 'pizza'
+        for (let i = 0; i < LANES; i++) {
+          if (covers(item, i) && left > 0 && left < (pizza ? 1200 : warn)) (pizza ? yum : hot).add(i)
+        }
         // Własne trafienia i uniki telefon ocenia sam, więc reakcja jest bez czekania na serwer.
-        if (!iServe && left <= 0 && !judged.has(mug.id)) {
-          judged.add(mug.id)
-          arrive(covers(mug, hop.current.lane), covers(mug, hop.current.from) && mug.to - hop.current.at < CLOSE_MS, mug.to)
+        if (!iServe && left <= 0 && !judged.has(item.id)) {
+          judged.add(item.id)
+          const here = covers(item, hop.current.lane)
+          if (!pizza) arrive(here, covers(item, hop.current.from) && item.to - hop.current.at < CLOSE_MS, item.to)
+          else if (here) {
+            say('Mniam! +1', 'great')
+            sound.streak(6)
+          }
         }
       }
-      cells.current.forEach((cell, i) => cell?.classList.toggle(css.hot!, !iServe && handicap < 1 && hot.has(i)))
+      cells.current.forEach((cell, i) => {
+        cell?.classList.toggle(css.hot!, !iServe && handicap < 1 && hot.has(i))
+        cell?.classList.toggle(css.yum!, !iServe && yum.has(i) && !hot.has(i))
+      })
       if (ammo.current) {
-        const wait = Math.max(0, readyAt(state) - now) / cooldown(state.difficulty, false, now)
+        const wait = Math.max(0, readyAt(state) - now) / cooldown(state.difficulty, 'kufel', false, now)
         ammo.current.style.setProperty('--wait', String(Math.min(1, wait)))
         ammo.current.classList.toggle(css.loaded!, wait === 0)
       }
@@ -122,17 +161,21 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
     if (!lastHit || !state) return
     const fresh = state.hits.filter((hit) => hit.n > seenHit.current)
     seenHit.current = lastHit.n
-    if (!iServe) return
-    const names = fresh.map((hit) => players.find((player) => player.id === hit.id)?.name)
-    say(fresh.length > 1 ? `Trafieni: ${fresh.length}!` : `Trafienie: ${names[0]}!`, fresh.length > 1 ? 'great' : 'good')
+    const healed = fresh.find((hit) => hit.heal)
+    const nameOf = (id: string) => players.find((player) => player.id === id)?.name
+    if (healed && iServe) say(`${nameOf(healed.id)}: +1 serce`, 'bad')
+    const struck = fresh.filter((hit) => !hit.heal)
+    if (!iServe || struck.length === 0) return
+    say(struck.length > 1 ? `Trafieni: ${struck.length}!` : `Trafienie: ${nameOf(struck[0]!.id)}!`, struck.length > 1 ? 'great' : 'good')
     sound.crash()
-    navigator.vibrate?.(30 * fresh.length)
-    shake(6 + fresh.length * 3)
+    navigator.vibrate?.(30 * struck.length)
+    shake(6 + struck.length * 3)
   }, [lastHit?.n])
 
   const thrown = state?.thrown ?? 0
+  const next = menu(seed, thrown)
   useEffect(() => {
-    if (thrown > 0) sound.slide(isBarrel(thrown - 1))
+    if (thrown > 0) sound.slide(KINDS[menu(seed, thrown - 1)].width > 1)
   }, [thrown])
 
   const won = !!state && (state.hearts === 0) === iServe
@@ -198,16 +241,27 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
     if (now < readyAt(state)) return mark(event, 'skip')
     const fast = held.y - event.clientY > FLICK_PX && performance.now() - held.at < FLICK_MS
     mark(event, fast ? 'great' : 'good')
-    myReady.current = now + cooldown(state.difficulty, fast, now) * (1 + handicap * 0.5)
+    myReady.current = now + cooldown(state.difficulty, next, fast, now) * (1 + handicap * 0.5)
     navigator.vibrate?.(fast ? 25 : 12)
     act({ throw: held.lane, fast })
   }
 
   const rush = !!state && !over && state.time >= PLAY_MS - RUSH_MS
   const hearts = state?.hearts ?? 0
-  const title = over ? (won ? 'Wygrana!' : 'Przegrana!') : rush ? 'Ostatnie zamówienia!' : ''
+  // Ostrzeżenie przed najbliższą rzeczą, na którą trzeba zareagować inaczej niż na kufel.
+  const coming = iServe ? undefined : state?.items
+        .filter((item) => item.kind !== 'kufel' && item.to > state.time)
+        .sort((a, b) => a.to - b.to)[0]
+  const title = over
+    ? won
+      ? 'Wygrana!'
+      : 'Przegrana!'
+    : coming
+      ? GOODS[coming.kind].dodge
+      : rush
+        ? 'Ostatnie zamówienia!'
+        : ''
   const barman = players.find((player) => player.team === 0)
-  const next = isBarrel(thrown)
   // Mój tor bierzemy z telefonu, pozostałych z ostatniego stanu.
   const standing = (state?.dodgers ?? []).map((dodger) => ({
     dodger,
@@ -216,14 +270,16 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
   }))
 
   // Barman staje przy torze, w który celuje albo właśnie rzucił.
-  const lastMug = state?.mugs.at(-1)
+  const lastItem = state?.items.at(-1)
   const keeper = useRef(1.5)
-  if (lastMug) keeper.current = lastMug.lane + (lastMug.barrel ? 0.5 : 0)
+  if (lastItem) keeper.current = lastItem.start + (KINDS[lastItem.kind].width - 1) / 2
   const keeperLane = aim ?? keeper.current
   const moodOf = (safe: boolean, lane: number): Mood => {
     if (over) return hearts > 0 ? 'happy' : 'hit'
     if (safe) return 'hit'
-    const near = state?.mugs.some((mug) => covers(mug, lane) && mug.to > state.time && mug.to - state.time < WARN_MS)
+    const near = state?.items.some(
+      (item) => item.kind !== 'pizza' && covers(item, lane) && item.to > state.time && item.to - state.time < 600,
+    )
     return near ? 'scared' : 'ok'
   }
 
@@ -244,25 +300,28 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
         </div>
       </div>
       <p key={title} className={css.title} data-testid="barman-title">
-        {title || (iServe ? 'Zbij wszystkie serca' : 'Brońcie serc do końca')}
+        {title || (iServe ? (thrown % 2 && thrown < 8 ? 'Pstryknij w górę: szybciej' : 'Zbij wszystkie serca') : 'Brońcie serc do końca')}
       </p>
       <div className={css.field}>
         <div ref={table} className={css.table}>
           {Array.from({ length: LANES }, (_, i) => (
-            <div key={i} className={`${css.lane} ${aim !== null && covers({ lane: next ? Math.min(aim, LANES - 2) : aim, barrel: next } as never, i) ? css.aimed : ''}`}>
+            <div key={i} className={`${css.lane} ${aim !== null && covers({ kind: next, lane: aimAt(next, aim, thrown).lane }, i) ? css.aimed : ''}`}>
               <div ref={(cell) => void (cells.current[i] = cell)} className={css.cell} />
             </div>
           ))}
-          {state?.mugs.map((mug) => (
+          {state?.items.map((item) => (
             <div
-              key={mug.id}
+              key={item.id}
               ref={(element) => {
-                if (element) mugs.current.set(mug.id, element)
-                else mugs.current.delete(mug.id)
+                if (element) things.current.set(item.id, element)
+                else things.current.delete(item.id)
               }}
-              className={`${css.mug} ${mug.barrel ? `${css.barrel} ${shared.beczka}` : shared.kufel} ${mug.fast ? css.fast : ''}`}
-              style={{ left: `${((mug.lane + (mug.barrel ? 1 : 0.5)) / LANES) * 100}%`, top: '-20%' }}
-            />
+              className={`${css.item} ${css[item.kind]} ${item.fast || item.kind === 'korek' ? css.fast : ''}`}
+              style={{ width: `${KINDS[item.kind].width * 25 - 4}%`, top: '-20%' }}
+              data-kind={item.kind}
+            >
+              <Towar kind={item.kind} />
+            </div>
           ))}
           {standing.map(({ dodger, player, lane }) => {
             // Kilka osób na jednym torze rozsuwa się na boki.
@@ -302,7 +361,7 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
                 const style = { '--dx': `${Math.cos(angle) * far}px`, '--dy': `${Math.sin(angle) * far}px` }
                 return <i key={i} style={style as CSSProperties} />
               })}
-              <b>-1</b>
+              <b>{hit.heal ? '+1' : '-1'}</b>
             </div>
           ))}
           {barman && (
@@ -333,13 +392,22 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
         {iServe ? (
           <>
             <div ref={ammo} className={css.ammo}>
-              <div className={`${css.shell} ${next ? `${css.shellBarrel} ${shared.beczka}` : shared.kufel}`} />
+              <div key={thrown} className={`${css.shell} ${css[next]}`}>
+                <Towar kind={next} />
+              </div>
             </div>
-            <p>
-              <b>{next ? 'Beczka na dwa tory!' : 'Stuknij tor'}</b>
+            <p className={css.about}>
+              <b>{GOODS[next].name}</b>
               <br />
-              Pstryknij w górę: szybki rzut
+              {GOODS[next].serve}
             </p>
+            <div className={css.queue} aria-label="Następne">
+              {[1, 2].map((step) => (
+                <div key={step} className={css[menu(seed, thrown + step)]}>
+                  <Towar kind={menu(seed, thrown + step)} />
+                </div>
+              ))}
+            </div>
           </>
         ) : (
           <>

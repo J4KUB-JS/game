@@ -2,7 +2,23 @@ import { expect, test } from 'vitest'
 import type { MinigamePlayer } from '../../src/shared/minigame.ts'
 import { seededRandom } from '../../src/shared/random.ts'
 import { barmanBot, dodgerBot } from './bots.ts'
-import { BARREL_EVERY, DURATION_MS, GRACE_MS, SAFE_MS, cooldown, laneAt, server, startHearts, travel, type State } from './logic.ts'
+import {
+  DURATION_MS,
+  GRACE_MS,
+  KINDS,
+  SAFE_MS,
+  aim,
+  cooldown,
+  covers,
+  laneAt,
+  menu,
+  server,
+  startHearts,
+  travel,
+  type Item,
+  type Kind,
+  type State,
+} from './logic.ts'
 
 const group = (count: number): MinigamePlayer[] =>
   Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `Gracz ${i}`, bg: '#fff', ink: '#000', team: Math.min(i, 1) }))
@@ -20,16 +36,16 @@ function ready(difficulty = 1): State {
 
 test('kufel trafia tego, kto stoi na jego torze', () => {
   let state = server.input(ready(), 'p0', { throw: 0, fast: false })
-  expect(state.mugs).toHaveLength(1)
-  state = run(state, travel(1, false) + GRACE_MS + 50)
+  expect(state.items).toHaveLength(1)
+  state = run(state, travel(1, 'kufel', false) + GRACE_MS + 50)
   expect(state.hearts).toBe(startHearts(2, 1) - 1)
-  expect(state.hits).toEqual([{ n: 1, id: 'p1', lane: 0 }])
-  expect(state.mugs).toEqual([])
+  expect(state.hits).toEqual([{ n: 1, id: 'p1', lane: 0, heal: false }])
+  expect(state.items).toEqual([])
 })
 
 test('liczy się miejsce w chwili, gdy kufel dojeżdża, nawet gdy unik dotarł później', () => {
   const thrown = server.input(ready(), 'p0', { throw: 0, fast: false })
-  const { to } = thrown.mugs[0]!
+  const { to } = thrown.items[0]!
   const late = run(thrown, to - thrown.time + 100)
   const dodged = run(server.input(late, 'p1', { lane: 1, at: to - 40 }), 300)
   const tooLate = run(server.input(late, 'p1', { lane: 1, at: to + 40 }), 300)
@@ -43,21 +59,48 @@ test('nie da się cofnąć skoku dalej niż o czas podróży przez sieć', () =>
   expect(laneAt(state.dodgers[0]!, state.time)).toBe(2)
 })
 
-test('barman czeka między rzutami, a co piąty rzut to beczka na dwa tory', () => {
-  let state = ready()
-  state = server.input(state, 'p0', { throw: 3, fast: true })
+test('barman czeka między rzutami', () => {
+  const state = server.input(ready(), 'p0', { throw: 3, fast: true })
   expect(server.input(state, 'p0', { throw: 3, fast: true })).toBe(state)
-  for (let i = 1; i < BARREL_EVERY; i++) {
-    state = run(state, cooldown(1, true, 0) + 50)
-    state = server.input(state, 'p0', { throw: 3, fast: true })
+  const later = run(state, cooldown(1, 'kufel', true, 0) + 50)
+  expect(server.input(later, 'p0', { throw: 3, fast: true }).thrown).toBe(2)
+})
+
+test('w każdej ósemce jest wszystko, u wszystkich to samo, a na start zwykły kufel', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    const drawn = Array.from({ length: 16 }, (_, i) => menu(seed, i))
+    expect(drawn[0]).toBe('kufel')
+    expect(new Set(drawn.slice(8)).size).toBe(Object.keys(KINDS).length)
   }
-  expect(state.thrown).toBe(BARREL_EVERY)
-  expect(state.mugs.at(-1)).toMatchObject({ barrel: true, lane: 2 })
+})
+
+test('tory: beczka zajmuje dwa, taca trzy, a precel skręca o jeden', () => {
+  const lanes = (kind: Kind, lane: number, index = 0) => {
+    const { start, lane: end } = aim(kind, lane, index)
+    return [start, [0, 1, 2, 3].filter((l) => covers({ kind, lane: end }, l))]
+  }
+  expect(lanes('kufel', 3)).toEqual([3, [3]])
+  expect(lanes('beczka', 3)).toEqual([2, [2, 3]])
+  expect(lanes('taca', 0)).toEqual([0, [0, 1, 2]])
+  expect(lanes('taca', 2)).toEqual([1, [1, 2, 3]])
+  expect(lanes('precel', 1, 1)).toEqual([1, [2]])
+  expect(lanes('precel', 1, 2)).toEqual([1, [0]])
+  expect(lanes('precel', 3, 1)).toEqual([3, [2]])
+  expect(lanes('precel', 0, 2)).toEqual([0, [1]])
+})
+
+const item = (kind: Kind, to: number, id = 0): Item => ({ id, kind, start: 0, lane: 0, fast: false, from: 0, to })
+
+test('złapana pizza oddaje jedno serce, ale nie ponad pulę', () => {
+  const state = { ...ready(), items: [item('pizza', 700)] }
+  const hurt = run({ ...state, hearts: 2 }, 400)
+  expect(hurt.hearts).toBe(3)
+  expect(hurt.hits).toEqual([{ n: 1, id: 'p1', lane: 0, heal: true }])
+  expect(run(state, 400).hearts).toBe(state.maxHearts)
 })
 
 test('po trafieniu gracz jest chwilę bezpieczny', () => {
-  const mug = { lane: 0, barrel: false, fast: false, from: 0 }
-  let state: State = { ...ready(), mugs: [{ ...mug, id: 0, to: 700 }, { ...mug, id: 1, to: 700 + SAFE_MS / 2 }] }
+  let state: State = { ...ready(), items: [item('kufel', 700), item('kufel', 700 + SAFE_MS / 2, 1)] }
   state = run(state, 2000)
   expect(state.hits).toHaveLength(1)
 })
@@ -80,7 +123,7 @@ test('barman wygrywa po zbiciu wszystkich serc, a bezczynny przegrywa', () => {
 })
 
 /** Jak często barman wygrywa z udawanymi graczami. */
-function barmanWins(count: number, difficulty: number, missRate = 0.25, games = 60) {
+function barmanWins(count: number, difficulty: number, missRate = 0.15, games = 60) {
   let wins = 0
   for (let seed = 0; seed < games; seed++) {
     const random = seededRandom(seed * 77 + count)
@@ -106,5 +149,5 @@ test('szanse barmana i reszty są podobne przy każdej liczbie osób i trudnośc
 })
 
 test('im uważniejsi gracze, tym trudniej barmanowi', () => {
-  expect(barmanWins(4, 5, 0.1)).toBeLessThan(barmanWins(4, 5, 0.5))
+  expect(barmanWins(4, 5, 0.05)).toBeLessThan(barmanWins(4, 5, 0.4))
 })

@@ -108,38 +108,81 @@
   inset: 0 0 72%;
 }
 
+/* Tu wyląduje pizza. */
+.cell.yum {
+  background: repeating-linear-gradient(-45deg, #ffe45c 0 14px, #fff 14px 28px);
+}
+
 .cell.hot {
   background: repeating-linear-gradient(-45deg, var(--red) 0 14px, #f0553c 14px 28px);
 }
 
-.mug {
+.item {
   position: absolute;
   z-index: 2;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+}
+
+.glass {
   width: 46px;
   height: 46px;
-  margin: -23px 0 0 -23px;
   border: 4px solid var(--ink);
   border-radius: 5px 5px 11px 11px;
 }
 
 .barrel {
-  width: 40%;
+  width: 94%;
   height: 58px;
-  margin: -29px 0 0 -20%;
+  border: 4px solid var(--ink);
   border-radius: 16px;
 }
 
-.fast {
-  box-shadow: 0 0 0 4px #fff;
+.drawing {
+  width: 58px;
+  height: 58px;
 }
 
-/* Smuga za szybkim kuflem. */
+.korek .drawing {
+  width: 44px;
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+/* Srebrna taca z kieliszkami. */
+.tray {
+  width: 98%;
+  height: 50px;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  border: 4px solid var(--ink);
+  border-radius: 25px;
+  background: linear-gradient(#f4f6f8, #aeb6be);
+}
+
+.tray i {
+  width: 11%;
+  height: 26px;
+  border: 3px solid var(--ink);
+  border-radius: 3px 3px 7px 7px;
+  background: linear-gradient(#fff 0 30%, #ff3d8b 30%);
+}
+
+.tray i:nth-child(even) {
+  background: linear-gradient(#fff 0 30%, #2fd3c9 30%);
+}
+
+/* Smuga za szybkim rzutem. */
 .fast::before {
   content: '';
   position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: calc(100% + 8px);
+  left: 22%;
+  right: 22%;
+  bottom: calc(100% + 4px);
   height: 54px;
   border-radius: 20px 20px 0 0;
   background: linear-gradient(transparent, rgb(255 255 255 / 0.8));
@@ -147,7 +190,7 @@
 
 .serving .fast::before {
   bottom: auto;
-  top: calc(100% + 8px);
+  top: calc(100% + 4px);
   rotate: 180deg;
 }
 
@@ -271,8 +314,8 @@
   align-items: center;
   gap: 16px;
   width: min(100%, 480px);
-  height: 96px;
-  padding: 0 16px;
+  height: 100px;
+  padding: 0 12px;
   font-size: 1rem;
 }
 
@@ -324,15 +367,55 @@
 }
 
 .shell {
-  width: 40px;
-  height: 40px;
-  border: 4px solid var(--ink);
-  border-radius: 5px 5px 10px 10px;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  animation: pop 200ms ease-out;
 }
 
-.shellBarrel {
-  width: 68px;
-  border-radius: 14px;
+.shell .barrel,
+.shell .tray {
+  width: 76px;
+  height: 46px;
+}
+
+.about {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+
+/* Dwa następne rzuty, żeby barman mógł planować. */
+.queue {
+  display: flex;
+  gap: 4px;
+}
+
+.queue > div {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.5);
+  overflow: hidden;
+}
+
+.queue > div > * {
+  flex: none;
+  scale: 0.52;
+}
+
+.queue .barrel,
+.queue .tray {
+  width: 72px;
+}
+
+.queue .spin {
+  animation: none;
 }
 
 /* Ślad dokładnie tam, gdzie dotknął palec. */
@@ -380,6 +463,12 @@
 @keyframes pop {
   from {
     transform: scale(1.35);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
@@ -466,6 +555,7 @@
   .hearts,
   .title,
   .pointer,
+  .spin,
   .toss,
   .dizzy > svg {
     animation: none;

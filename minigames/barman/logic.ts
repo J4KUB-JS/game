@@ -8,18 +8,33 @@ export const PLAY_MS = 28_000
 export const FINALE_MS = 1300
 /** Ostatnie zamówienia: barman rzuca wtedy częściej. */
 export const RUSH_MS = 6000
-/** Tyle serwer czeka z oceną kufla na uniki, które idą przez sieć. */
+/** Tyle serwer czeka z oceną trafienia na uniki, które idą przez sieć. */
 export const GRACE_MS = 200
 /** Tyle po trafieniu gracza nie da się trafić znowu. */
 export const SAFE_MS = 1000
-/** Co który rzut to beczka na dwa tory. */
-export const BARREL_EVERY = 5
 
-export interface Mug {
+export type Kind = 'kufel' | 'beczka' | 'precel' | 'korek' | 'taca' | 'pizza'
+
+/** width: ile torów zajmuje, slow: ile razy dłużej jedzie od kufla, wait: ile razy dłuższa przerwa po rzucie. */
+export const KINDS: Record<Kind, { width: number; slow: number; wait: number }> = {
+  kufel: { width: 1, slow: 1, wait: 1 },
+  beczka: { width: 2, slow: 1.1, wait: 1.15 },
+  /** W połowie drogi skręca na sąsiedni tor. */
+  precel: { width: 1, slow: 1.05, wait: 1 },
+  korek: { width: 1, slow: 0.6, wait: 1.1 },
+  /** Zostawia tylko jeden wolny tor, z brzegu. */
+  taca: { width: 3, slow: 1.3, wait: 1.35 },
+  /** Kto ją złapie, oddaje drużynie serce. Dla barmana to przynęta. */
+  pizza: { width: 1, slow: 1, wait: 0.5 },
+}
+const BAG: Kind[] = ['kufel', 'kufel', 'kufel', 'beczka', 'precel', 'korek', 'taca', 'pizza']
+
+export interface Item {
   id: number
-  /** Beczka zajmuje też następny tor. */
+  kind: Kind
+  /** Tor, z którego rusza, i pierwszy tor, na który dojedzie. */
+  start: number
   lane: number
-  barrel: boolean
   fast: boolean
   /** Kiedy ruszył i kiedy dojedzie do graczy. */
   from: number
@@ -38,52 +53,88 @@ export interface State {
   barmen: string[]
   dodgers: Dodger[]
   difficulty: number
+  seed: number
   time: number
-  mugs: Mug[]
+  items: Item[]
   thrown: number
   /** Od kiedy barman może rzucić znowu. */
   readyAt: number
   /** Wspólne serca wszystkich unikających. */
   hearts: number
   maxHearts: number
-  /** Ostatnie trafienia, do efektów. */
-  hits: { n: number; id: string; lane: number }[]
+  /** Ostatnie trafienia i złapane pizze, do efektów. */
+  hits: { n: number; id: string; lane: number; heal: boolean }[]
   overAt: number | null
 }
 
 export type Input = { throw: number; fast: boolean } | { lane: number; at: number }
 
-/** Ile ms kufel jedzie przez bar. */
-export function travel(difficulty: number, fast: boolean): number {
-  return (1700 - (difficulty - 1) * 90) * (fast ? 0.7 : 1)
+/** Ile ms rzecz jedzie przez bar. */
+export function travel(difficulty: number, kind: Kind, fast: boolean): number {
+  return (1500 - (difficulty - 1) * 85) * KINDS[kind].slow * (fast ? 0.75 : 1)
 }
 
 /** Przerwa po rzucie. Szybki rzut kosztuje dłuższą. */
-export function cooldown(difficulty: number, fast: boolean, time: number): number {
+export function cooldown(difficulty: number, kind: Kind, fast: boolean, time: number): number {
   const rush = time >= PLAY_MS - RUSH_MS ? 0.7 : 1
-  return (720 - (difficulty - 1) * 30) * (fast ? 1.4 : 1) * rush
+  return (620 - (difficulty - 1) * 24) * KINDS[kind].wait * (fast ? 1.35 : 1) * rush
+}
+
+/** Tyle przed uderzeniem tor świeci na czerwono. Im trudniej, tym później. */
+export const warning = (difficulty: number) => 560 - (difficulty - 1) * 22
+
+/** Co barman ma pod ręką jako rzut numer `index`. W każdej ósemce jest wszystko, a na start zwykły kufel. */
+export function menu(seed: number, index: number): Kind {
+  const random = seededRandom(seed + 7919 * Math.floor(index / BAG.length))
+  const bag = [...BAG]
+  for (let i = bag.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[bag[i], bag[j]] = [bag[j]!, bag[i]!]
+  }
+  return index === 0 ? 'kufel' : bag[index % BAG.length]!
+}
+
+/** Skąd ruszy i gdzie dojedzie rzecz rzucona na tor `lane`. */
+export function aim(kind: Kind, lane: number, index: number): { start: number; lane: number } {
+  if (kind === 'precel') {
+    const side = index % 2 ? 1 : -1
+    const end = lane + side
+    return { start: lane, lane: end < 0 || end >= LANES ? lane - side : end }
+  }
+  const { width } = KINDS[kind]
+  const first = Math.max(0, Math.min(LANES - width, width === 3 ? (lane < 2 ? 0 : 1) : lane))
+  return { start: first, lane: first }
 }
 
 /** Wspólna pula serc. Przy szybszych kuflach jest większa, żeby obie strony miały podobne szanse. */
 export function startHearts(dodgers: number, difficulty: number): number {
-  return Math.round(dodgers * (3.2 + (difficulty - 1) * 0.15))
+  return Math.round(dodgers * (2 + (difficulty - 1) * 0.15))
 }
 
-export const isBarrel = (thrown: number) => thrown % BARREL_EVERY === BARREL_EVERY - 1
-export const covers = (mug: Mug, lane: number) => lane === mug.lane || (mug.barrel && lane === mug.lane + 1)
+export const covers = ({ kind, lane: first }: Pick<Item, 'kind' | 'lane'>, lane: number) =>
+  lane >= first && lane < first + KINDS[kind].width
 
 export function laneAt({ moves }: Dodger, time: number): number {
   return (moves.findLast((move) => move.at <= time) ?? moves[0]!).lane
 }
 
-function settle(state: State, mug: Mug): State {
+function settle(state: State, item: Item): State {
   let { hearts, hits } = state
+  const note = (id: string, lane: number, heal: boolean) => {
+    hits = [...hits, { n: (hits.at(-1)?.n ?? 0) + 1, id, lane, heal }].slice(-8)
+  }
+  if (item.kind === 'pizza') {
+    const lucky = state.dodgers.find((dodger) => covers(item, laneAt(dodger, item.to)))
+    if (!lucky) return state
+    note(lucky.id, item.lane, true)
+    return { ...state, hearts: Math.min(state.maxHearts, hearts + 1), hits }
+  }
   const dodgers = state.dodgers.map((dodger) => {
-    const lane = laneAt(dodger, mug.to)
-    if (hearts === 0 || mug.to < dodger.safeUntil || !covers(mug, lane)) return dodger
+    const lane = laneAt(dodger, item.to)
+    if (hearts === 0 || item.to < dodger.safeUntil || !covers(item, lane)) return dodger
     hearts--
-    hits = [...hits, { n: (hits.at(-1)?.n ?? 0) + 1, id: dodger.id, lane }].slice(-8)
-    return { ...dodger, safeUntil: mug.to + SAFE_MS }
+    note(dodger.id, lane, false)
+    return { ...dodger, safeUntil: item.to + SAFE_MS }
   })
   return { ...state, dodgers, hearts, hits, overAt: hearts === 0 ? state.time : null }
 }
@@ -99,8 +150,9 @@ export const server = {
       barmen: players.filter((player) => player.team === 0).map(({ id }) => id),
       dodgers: rest.map(({ id }) => ({ id, moves: [{ at: 0, lane: Math.floor(random() * LANES) }], safeUntil: 0 })),
       difficulty,
+      seed,
       time: 0,
-      mugs: [],
+      items: [],
       thrown: 0,
       readyAt: 600,
       hearts,
@@ -118,20 +170,14 @@ export const server = {
     if (state.barmen.includes(playerId)) {
       const { throw: lane, fast } = input as { throw?: unknown; fast?: unknown }
       if (!isLane(lane) || time < state.readyAt - 60 || time >= PLAY_MS) return state
-      const barrel = isBarrel(thrown)
-      const mug: Mug = {
-        id: thrown,
-        lane: barrel ? Math.min(lane, LANES - 2) : lane,
-        barrel,
-        fast: fast === true,
-        from: time,
-        to: time + travel(difficulty, fast === true),
-      }
+      const kind = menu(state.seed, thrown)
+      const quick = fast === true
+      const to = time + travel(difficulty, kind, quick)
       return {
         ...state,
-        mugs: [...state.mugs, mug],
+        items: [...state.items, { id: thrown, kind, ...aim(kind, lane, thrown), fast: quick, from: time, to }],
         thrown: thrown + 1,
-        readyAt: time + cooldown(difficulty, mug.fast, time),
+        readyAt: time + cooldown(difficulty, kind, quick, time),
       }
     }
 
@@ -155,9 +201,9 @@ export const server = {
     let state = raw as State
     state = { ...state, time: state.time + dtMs }
     if (state.overAt !== null) return state
-    const due = state.mugs.filter((mug) => mug.to + GRACE_MS <= state.time).sort((a, b) => a.to - b.to)
-    for (const mug of due) if (state.overAt === null) state = settle(state, mug)
-    if (due.length) state = { ...state, mugs: state.mugs.filter((mug) => !due.includes(mug)) }
+    const due = state.items.filter((item) => item.to + GRACE_MS <= state.time).sort((a, b) => a.to - b.to)
+    for (const item of due) if (state.overAt === null) state = settle(state, item)
+    if (due.length) state = { ...state, items: state.items.filter((item) => !due.includes(item)) }
     return state.overAt === null && state.time >= PLAY_MS ? { ...state, overAt: state.time } : state
   },
 
