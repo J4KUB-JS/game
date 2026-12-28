@@ -25,7 +25,7 @@ import {
 import css from './rzut.module.css'
 
 const PAUSE_MS = 1000
-/** Kto nie zdąży z piątym rzutem, oddaje wynik z poprzednich tuż przed końcem czasu. */
+/** Kto nie zdąży z piątym rzutem, oddaje tuż przed końcem czasu wynik dotychczasowych, razem z piłką w locie. */
 const LIMIT_MS = DURATION_MS - 300
 /** Tak daleko piłka idzie za palcem, zanim gracz ją puści. */
 const LEASH = 0.16
@@ -48,12 +48,18 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [scores, setScores] = useState<number[]>([])
   const field = useRef<HTMLDivElement>(null)
   const swipe = useRef<{ id: number; samples: Sample[] } | null>(null)
+  /** Wyniki razem z piłką w locie: gdzie spadnie, wiadomo już przy puszczeniu. */
   const live = useRef(scores)
+  const done = useRef(false)
 
   const r = radius(difficulty, handicap)
   const cup = table[scores.length]!
   const golden = scores.length === THROWS - 1
-  const end = () => finish(total(live.current))
+  const end = () => {
+    if (done.current) return
+    done.current = true
+    finish(total(live.current))
+  }
 
   useEffect(() => {
     let frame = requestAnimationFrame(function draw() {
@@ -71,9 +77,9 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   useEffect(() => {
     if (!flight) return
     const score = points(flight.to, cupAt(cup, flight.at + FLIGHT_MS), r)
+    live.current = [...scores, score]
     play([330, 494], 60, 'sine')
     const land = setTimeout(() => {
-      live.current = [...scores, score]
       const x = flight.to.x * 100
       const y = (flight.to.y / HEIGHT) * 100
       if (isHit(score)) {
@@ -94,6 +100,9 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       if (live.current.length === THROWS) return end()
       setScores(live.current)
       setFlight(null)
+      // Palec już czeka na stole: do nowego rzutu liczy się dopiero ruch od tej chwili.
+      if (swipe.current) swipe.current.samples = swipe.current.samples.slice(-1)
+      setHeld(swipe.current && BALL)
     }, FLIGHT_MS + PAUSE_MS)
     return () => {
       clearTimeout(land)
@@ -108,7 +117,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     return {
       x: offsetX / width,
       y: offsetY / width,
-      ms: performance.now(),
+      // Czas samego dotyku. Gdy telefon się przytnie, zdarzenia przychodzą naraz i zegar pokazałby bzdury.
+      ms: event.timeStamp,
     }
   }
   /** Piłka idzie za palcem, ale tylko kawałek, więc nie da się jej donieść do kubka. */
@@ -122,10 +132,15 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }
   function press(event: PointerEvent<HTMLDivElement>) {
     unlock()
-    if (flight || swipe.current) return
-    event.currentTarget.setPointerCapture(event.pointerId)
+    // Drugi palec nie przeszkadza. Gdy telefon zgubił puszczenie pierwszego, nowy pierwszy palec zaczyna od nowa.
+    if (swipe.current && !event.isPrimary) return
     swipe.current = { id: event.pointerId, samples: [sample(event)] }
     setHeld(BALL)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Palec zdążył już zniknąć. Bez przechwycenia rzut działa, dopóki palec jest nad polem gry.
+    }
   }
   function move(event: PointerEvent) {
     if (event.pointerId !== swipe.current?.id) return
@@ -133,12 +148,14 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     setHeld(follow(swipe.current.samples))
   }
   function release(event: PointerEvent) {
+    // Przy dotyku przeglądarka może włączyć dźwięk dopiero po puszczeniu palca.
+    unlock()
     if (event.pointerId !== swipe.current?.id) return
     const samples = [...swipe.current.samples, sample(event)]
     const to = landing(samples)
     swipe.current = null
     setHeld(null)
-    if (to) setFlight({ from: follow(samples), to, at: performance.now() - begin })
+    if (to && !flight) setFlight({ from: follow(samples), to, at: performance.now() - begin })
   }
   function cancel(event: PointerEvent) {
     if (event.pointerId !== swipe.current?.id) return
@@ -187,7 +204,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const ball = <Ball {...ballAt(progress)} color={me.bg} fire={fire} shadow={!hit} sunk={hit ? clamp(after * 4) : 0} spin={progress * 540} />
 
   return (
-    <div className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={cancel}>
+    <div className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={cancel} onLostPointerCapture={cancel}>
       <div className={css.top}>
         <Marks scores={all} current={scores.length} />
         <p key={total(all)} className={`${css.sum} ${css.pop}`}>
