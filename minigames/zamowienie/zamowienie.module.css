@@ -1,0 +1,363 @@
+.game {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  touch-action: none;
+}
+
+/* Dotyk trafia tylko w całe przyciski, więc lustro, trzęsawka i kciuk nie mają czego przesunąć. */
+.game svg,
+.game span,
+.scene,
+.pass {
+  pointer-events: none;
+}
+
+.drink,
+.person {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* Sala z gośćmi */
+.scene {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--blue);
+}
+
+.scene.happy {
+  background: #12a150;
+}
+
+.scene.angry {
+  background: var(--red);
+}
+
+.count {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  color: #fff;
+  font: 400 1.125rem / 1 var(--display);
+}
+
+.count b {
+  display: inline-block;
+  font-size: 2rem;
+  font-weight: 400;
+  animation: pop 0.25s ease-out;
+}
+
+.guest {
+  position: absolute;
+  left: 2%;
+  bottom: -6px;
+  height: min(68%, 260px);
+  aspect-ratio: 1;
+  animation: arrive 0.4s cubic-bezier(0.3, 1.4, 0.6, 1);
+}
+
+.guest > div {
+  height: 100%;
+  transform-origin: 50% 100%;
+}
+
+.guest .talk {
+  animation: talk 0.3s ease-in-out infinite alternate;
+}
+
+.guest .happy {
+  animation: jump 0.32s ease-out 2 alternate;
+}
+
+.guest .angry {
+  animation: rage 0.09s linear 8 alternate;
+}
+
+.queue {
+  position: absolute;
+  right: 6px;
+  bottom: -8px;
+  height: min(40%, 150px);
+  display: flex;
+}
+
+.queue svg {
+  flex: none;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 1;
+  margin-left: -18px;
+}
+
+/* Dymek siedzi u samej góry, bo tam kciuk z sabotażu prawie nie sięga. */
+.bubble {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  width: 50%;
+  height: 118px;
+  display: grid;
+  place-items: center;
+  border: 4px solid var(--ink);
+  border-radius: 28px;
+  background: #fff;
+  font: 400 1.625rem / 1 var(--display);
+}
+
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  bottom: -15px;
+  width: 24px;
+  height: 24px;
+  border: solid var(--ink);
+  border-width: 0 0 4px 4px;
+  background: #fff;
+  transform: skewX(35deg);
+}
+
+.bubble p {
+  position: relative;
+  z-index: 1;
+  animation: pop 0.2s ease-out;
+}
+
+.shown,
+.missed {
+  position: relative;
+  z-index: 1;
+  width: 98px;
+  height: 98px;
+  animation: pop 0.12s ease-out;
+}
+
+.missed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.missed small {
+  font-size: 1rem;
+  color: var(--red);
+  white-space: nowrap;
+}
+
+.missed svg {
+  flex: 1;
+  min-height: 0;
+}
+
+.stars {
+  position: absolute;
+  left: 27%;
+  bottom: 34%;
+}
+
+.stars i {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.stars i::after {
+  content: '';
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  background: var(--bg);
+  clip-path: polygon(50% 0, 63% 36%, 100% 38%, 70% 61%, 81% 98%, 50% 76%, 19% 98%, 30% 61%, 0 38%, 37% 36%);
+  opacity: 0;
+  animation: star 0.6s ease-out;
+}
+
+/* Taca z podanymi napojami */
+.pass {
+  position: relative;
+  flex: none;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 10px;
+  border-block: 5px solid var(--ink);
+}
+
+.slot {
+  flex: 1;
+  min-width: 0;
+  max-width: 46px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--red);
+  font: 400 1.75rem / 1 var(--display);
+}
+
+.slot svg {
+  min-width: 0;
+  min-height: 0;
+  stroke-width: 6;
+  animation: pop 0.2s ease-out;
+}
+
+.lit {
+  background: var(--bg);
+  transform: translateY(-4px);
+}
+
+.next {
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+/* Przyciski */
+.tray {
+  flex: 1.05 1 0;
+  min-height: 0;
+  display: grid;
+  grid-auto-rows: minmax(64px, 1fr);
+  gap: 10px 8px;
+  padding: 12px 10px 18px;
+}
+
+.tray button {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: #ffe591;
+  touch-action: none;
+}
+
+.tray svg {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  opacity: 0.55;
+}
+
+.open button {
+  background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.open svg {
+  opacity: 1;
+}
+
+.tray .held {
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.yes,
+.no {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: #fff;
+  font: 400 2.5rem / 1 var(--display);
+  opacity: 0;
+}
+
+.yes {
+  background: #12a150;
+  animation: fade 0.35s ease-in;
+}
+
+.no {
+  background: var(--red);
+  font-size: 4rem;
+  animation: fade 0.9s ease-in;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0.95;
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+  }
+  70% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes arrive {
+  from {
+    transform: translateX(-110%);
+  }
+}
+
+@keyframes talk {
+  to {
+    transform: scale(1.03, 0.96);
+  }
+}
+
+@keyframes jump {
+  to {
+    transform: translateY(-14%) scale(0.96, 1.06);
+  }
+}
+
+@keyframes rage {
+  from {
+    transform: translateX(-5px);
+  }
+  to {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes star {
+  from {
+    transform: translateY(-30px) scale(0.4);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-130px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+/* Zostają tylko zmiany koloru i zanikanie. */
+@media (prefers-reduced-motion: reduce) {
+  .guest,
+  .guest > div,
+  .bubble p,
+  .shown,
+  .missed,
+  .count b,
+  .slot svg,
+  .stars i::after {
+    animation: none !important;
+  }
+}
