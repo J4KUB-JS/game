@@ -1,0 +1,111 @@
+.game {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 12px;
+}
+
+.count {
+  font: 400 4rem / 1 var(--display);
+}
+
+.text {
+  min-height: 2.25rem;
+  font: 400 1.75rem / 2.25rem var(--display);
+  color: var(--blue);
+}
+
+/* 1cqw to jeden procent szerokości pola, czyli jednostka z logic.ts. */
+.field {
+  position: relative;
+  flex: 1;
+  width: min(100%, 480px);
+  container-type: size;
+}
+
+.world {
+  --mug: 14cqw;
+  position: absolute;
+  inset: 0;
+  transform: translateY(calc(var(--camera) * var(--mug)));
+  transition: transform 200ms ease-out;
+}
+
+.bar {
+  position: absolute;
+  left: -100vw;
+  right: -100vw;
+  bottom: 0;
+  height: 8cqw;
+  background: var(--ink);
+}
+
+.keg,
+.mug {
+  position: absolute;
+  bottom: calc(8cqw + var(--level) * var(--mug));
+  height: var(--mug);
+  border: 3px solid var(--ink);
+}
+
+.keg {
+  border-radius: 10px;
+}
+
+/* Piana na górze, piwo pod nią. */
+.mug {
+  border-radius: 4px 4px 8px 8px;
+  background: linear-gradient(#fff 0 28%, #f29a1f 28%);
+}
+
+/* Ucho kufla. */
+.mug::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 25%;
+  width: 3cqw;
+  height: 50%;
+  border: 3px solid var(--ink);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.fall {
+  transform: translateY(calc(1.4 * var(--mug)));
+  transition: transform 180ms ease-in;
+}
+
+.miss {
+  animation: miss 800ms ease-in forwards;
+}
+
+.cut {
+  animation: cut 600ms ease-in forwards;
+}
+
+.cut::after {
+  display: none;
+}
+
+@keyframes miss {
+  from {
+    transform: translateY(calc(1.4 * var(--mug)));
+  }
+  to {
+    transform: translateY(120cqh) rotate(50deg);
+  }
+}
+
+@keyframes cut {
+  to {
+    transform: translateY(100cqh) rotate(80deg);
+  }
+}
