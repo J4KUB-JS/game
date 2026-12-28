@@ -1,0 +1,372 @@
+.game {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: background 500ms;
+}
+
+.head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 12px;
+}
+
+.score {
+  font: 400 4.5rem / 1 var(--display);
+  animation: pop 220ms ease-out;
+}
+
+.hurry .score {
+  color: var(--red);
+}
+
+.text {
+  min-height: 2.25rem;
+  font: 400 1.75rem / 2.25rem var(--display);
+  animation: pop 260ms ease-out;
+}
+
+/* Pięć lampek serii idealnych trafień. */
+.streak {
+  display: flex;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.streak span {
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
+
+.streak .lit {
+  background: #fff;
+  animation: pop 260ms ease-out;
+}
+
+/* Promienie i półki z butelkami za wieżą. Blade, żeby nie konkurowały z kuflami. */
+.sun {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 220vmax;
+  height: 220vmax;
+  margin: -110vmax 0 0 -110vmax;
+  background: repeating-conic-gradient(rgb(255 255 255 / 0.2) 0 10deg, transparent 10deg 20deg);
+}
+
+.shelves {
+  position: absolute;
+  left: -100vw;
+  right: -100vw;
+  bottom: 8cqw;
+  height: 640cqw;
+  opacity: 0.13;
+  background:
+    linear-gradient(transparent 95px, var(--ink) 95px) 0 0 / 100px 100px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cpath d='M14 95V62l6-10V38h8v14l6 10v33zM52 95V66h28v29zM56 60h20v6H56z' fill='%2317120e'/%3E%3C/svg%3E");
+}
+
+/* Moja postać kibicuje z lewego rogu. */
+.me {
+  position: absolute;
+  left: 1cqw;
+  bottom: 5cqw;
+  width: 21cqw;
+}
+
+.jump {
+  animation: jump 420ms ease-out;
+}
+
+/* 1cqw to jeden procent szerokości pola, czyli jednostka z logic.ts. */
+.field {
+  position: relative;
+  flex: 1;
+  width: min(100%, 480px);
+  container-type: size;
+}
+
+.world {
+  --mug: 14cqw;
+  position: absolute;
+  inset: 0;
+  transform: translateY(calc(var(--camera) * var(--mug)));
+  transition: transform 200ms ease-out;
+}
+
+.bar {
+  position: absolute;
+  left: -100vw;
+  right: -100vw;
+  bottom: 0;
+  height: 8cqw;
+  border-top: 4px solid var(--ink);
+  background:
+    linear-gradient(rgb(255 255 255 / 0.35) 0 5px, transparent 5px),
+    repeating-linear-gradient(90deg, #8a4b20 0 58px, #6f3a16 58px 61px);
+}
+
+.keg,
+.mug {
+  position: absolute;
+  bottom: calc(8cqw + var(--level) * var(--mug));
+  height: var(--mug);
+  border: 3px solid var(--ink);
+}
+
+.keg {
+  border-radius: 10px;
+}
+
+.mug {
+  border-radius: 4px 4px 8px 8px;
+}
+
+.gold {
+  box-shadow: 0 0 0 4px #fff;
+}
+
+.landed {
+  transform-origin: bottom;
+  animation: squash 240ms ease-out;
+}
+
+/* Ucho kufla. */
+.mug::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 25%;
+  width: 3cqw;
+  height: 50%;
+  border: 3px solid var(--ink);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.fall {
+  transform: translateY(calc(1.4 * var(--mug)));
+  transition: transform 170ms ease-in;
+}
+
+.miss {
+  animation: miss 800ms ease-in forwards;
+}
+
+.cut {
+  animation: cut 600ms ease-in forwards;
+}
+
+.cut::after {
+  display: none;
+}
+
+/* Ślad dokładnie tam, gdzie dotknął palec. */
+.touch {
+  position: absolute;
+  z-index: 2;
+  width: 88px;
+  height: 88px;
+  margin: -44px 0 0 -44px;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: none;
+  animation: touch 340ms ease-out forwards;
+}
+
+/* Smuga pod spadającym kuflem pokazuje, gdzie dokładnie wyląduje. */
+.beam {
+  position: absolute;
+  bottom: calc(8cqw + var(--level) * var(--mug));
+  height: calc(1.9 * var(--mug));
+  background: rgb(255 255 255 / 0.75);
+}
+
+/* Punkt, z którego po postawieniu kufla lecą piana, iskry i punkty. */
+.effects {
+  position: absolute;
+  bottom: calc(8cqw + var(--level) * var(--mug));
+  width: 0;
+  height: 0;
+}
+
+.foam,
+.spark {
+  position: absolute;
+  width: 3.4cqw;
+  height: 3.4cqw;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  animation: burst 520ms ease-out forwards;
+}
+
+.spark {
+  border-radius: 2px;
+  background: #ffe45c;
+}
+
+.ring {
+  position: absolute;
+  left: -30cqw;
+  top: -30cqw;
+  width: 60cqw;
+  height: 60cqw;
+  border: 6px solid #fff;
+  border-radius: 50%;
+  animation: ring 420ms ease-out forwards;
+}
+
+.gain {
+  position: absolute;
+  bottom: 12cqw;
+  z-index: 1;
+  font: 400 2.25rem / 1 var(--display);
+  color: #fff;
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  animation: gain 750ms ease-out forwards;
+}
+
+.grow {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 800;
+  animation: pop 260ms ease-out;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+}
+
+.confetti i {
+  position: absolute;
+  top: -40%;
+  width: 12px;
+  height: 18px;
+  background: var(--blue);
+  animation: confetti 950ms ease-in both;
+}
+
+.confetti i:nth-child(3n) {
+  background: var(--red);
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+
+@keyframes jump {
+  40% {
+    transform: translateY(-9cqw) rotate(-8deg);
+  }
+}
+
+@keyframes touch {
+  from {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.5);
+  }
+}
+
+@keyframes squash {
+  from {
+    transform: scale(1.1, 0.65);
+  }
+  60% {
+    transform: scale(0.97, 1.08);
+  }
+}
+
+@keyframes burst {
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes ring {
+  from {
+    transform: scale(0.2);
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes gain {
+  from {
+    transform: translateX(-50%) scale(0.6);
+  }
+  30% {
+    transform: translate(-50%, -6cqw) scale(1.2);
+  }
+  to {
+    transform: translate(-50%, -16cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti {
+  to {
+    transform: translateY(150cqh) rotate(540deg);
+  }
+}
+
+@keyframes miss {
+  from {
+    transform: translateY(calc(1.4 * var(--mug)));
+  }
+  to {
+    transform: translateY(120cqh) rotate(50deg);
+  }
+}
+
+@keyframes cut {
+  to {
+    transform: translateY(100cqh) rotate(80deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foam,
+  .spark,
+  .ring,
+  .confetti,
+  .touch {
+    display: none;
+  }
+
+  .score,
+  .text,
+  .landed,
+  .jump,
+  .streak .lit,
+  .grow {
+    animation: none;
+  }
+}

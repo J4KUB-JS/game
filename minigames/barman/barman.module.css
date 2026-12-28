@@ -1,0 +1,567 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: background 400ms;
+}
+
+.rush {
+  background: #ffa552;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 480px);
+  padding: 8px 16px 0;
+}
+
+.hearts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 2rem / 1 var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.hearts i {
+  width: 30px;
+  height: 27px;
+  background: var(--red);
+  clip-path: path('M15 27 C-6 11 1 -3 10 1 C13 2 15 5 15 7 C15 5 17 2 20 1 C29 -3 36 11 15 27 Z');
+}
+
+.life {
+  flex: 1;
+  height: 18px;
+  border: 3px solid var(--ink);
+  border-radius: 9px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.life div {
+  height: 100%;
+  background: var(--red);
+  transition: width 250ms ease-out;
+}
+
+.title {
+  height: 2.25rem;
+  font: 400 1.375rem / 2.25rem var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.field {
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 480px);
+  padding: 0 10px;
+}
+
+.table {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 5px solid var(--ink);
+  border-radius: 18px;
+  background: #dc9c5c;
+  overflow: hidden;
+}
+
+.lane {
+  position: relative;
+}
+
+.lane {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='180' fill='none' stroke='%237a421a' stroke-width='2' opacity='.28'%3E%3Cpath d='M12 0q10 45 0 90t0 90M34 0q-8 50 2 90t-2 90M58 0q12 40 0 80 -14 30 0 100M78 0q-6 60 0 180'/%3E%3Cellipse cx='58' cy='92' rx='7' ry='15'/%3E%3C/svg%3E"),
+    linear-gradient(90deg, rgb(255 255 255 / 0.22), transparent 18% 82%, rgb(23 18 14 / 0.14));
+}
+
+.lane:nth-child(even) {
+  background-color: #cb8a49;
+}
+
+.lane + .lane {
+  border-left: 3px solid rgb(23 18 14 / 0.35);
+}
+
+.lane.aimed {
+  background-color: #ffe45c;
+}
+
+/* Pole na końcu toru, na którym stoją unikający. */
+.cell {
+  position: absolute;
+  inset: 72% 0 0;
+  background: rgb(255 255 255 / 0.28);
+}
+
+.serving .cell {
+  inset: 0 0 72%;
+}
+
+/* Tu wyląduje pizza. */
+.cell.yum {
+  background: repeating-linear-gradient(-45deg, #ffe45c 0 14px, #fff 14px 28px);
+}
+
+.cell.hot {
+  background: repeating-linear-gradient(-45deg, var(--red) 0 14px, #f0553c 14px 28px);
+}
+
+.item {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+}
+
+.glass {
+  width: 46px;
+  height: 46px;
+  border: 4px solid var(--ink);
+  border-radius: 5px 5px 11px 11px;
+}
+
+.barrel {
+  width: 94%;
+  height: 58px;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+}
+
+.drawing {
+  width: 58px;
+  height: 58px;
+}
+
+.korek .drawing {
+  width: 44px;
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+/* Srebrna taca z kieliszkami. */
+.tray {
+  width: 98%;
+  height: 50px;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  border: 4px solid var(--ink);
+  border-radius: 25px;
+  background: linear-gradient(#f4f6f8, #aeb6be);
+}
+
+.tray i {
+  width: 11%;
+  height: 26px;
+  border: 3px solid var(--ink);
+  border-radius: 3px 3px 7px 7px;
+  background: linear-gradient(#fff 0 30%, #ff3d8b 30%);
+}
+
+.tray i:nth-child(even) {
+  background: linear-gradient(#fff 0 30%, #2fd3c9 30%);
+}
+
+/* Smuga za szybkim rzutem. */
+.fast::before {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: calc(100% + 4px);
+  height: 54px;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(transparent, rgb(255 255 255 / 0.8));
+}
+
+.serving .fast::before {
+  bottom: auto;
+  top: calc(100% + 4px);
+  rotate: 180deg;
+}
+
+.player,
+.keeper {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 62px;
+  margin: -40px 0 0 -31px;
+  transition: left 110ms ease-out;
+}
+
+.player > svg,
+.keeper > div {
+  flex: none;
+  width: 58px;
+}
+
+.player > span {
+  margin-top: -6px;
+}
+
+.keeper {
+  z-index: 3;
+  top: 11%;
+  width: 76px;
+  margin-left: -38px;
+  transition: left 180ms ease-out;
+}
+
+.serving .keeper {
+  top: calc(100% - 70px);
+}
+
+.toss {
+  animation: toss 260ms ease-out;
+}
+
+/* Strzałka nad moją postacią. */
+.pointer {
+  position: absolute;
+  bottom: 100%;
+  width: 26px;
+  height: 17px;
+  margin-bottom: -4px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: point 500ms ease-in-out infinite alternate;
+}
+
+.dizzy > svg {
+  animation: dizzy 330ms linear infinite;
+}
+
+.splash {
+  position: absolute;
+  z-index: 3;
+}
+
+.splash i {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  animation: splash 520ms ease-out forwards;
+}
+
+.splash b {
+  position: absolute;
+  font: 400 2rem / 1 var(--display);
+  color: #fff;
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  animation: lost 800ms ease-out forwards;
+}
+
+/* Kolor zawsze znaczy to samo: złoty świetnie, biały dobrze, czerwony źle. */
+.great {
+  --look: #ffe45c;
+}
+
+.good {
+  --look: #fff;
+}
+
+.bad {
+  --look: var(--red);
+}
+
+.skip {
+  --look: transparent;
+}
+
+.note {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 44%;
+  padding: 4px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: var(--look);
+  font: 400 1.75rem / 1.2 var(--display);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: note 800ms ease-out forwards;
+}
+
+.note.bad {
+  color: #fff;
+}
+
+.controls {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  width: min(100%, 480px);
+  height: 100px;
+  padding: 0 12px;
+  font-size: 1rem;
+}
+
+.controls b {
+  font: 400 1.25rem / 1.2 var(--display);
+}
+
+.arrow {
+  flex: 1;
+  height: 72px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.arrow::before {
+  content: '';
+  width: 34px;
+  height: 38px;
+  background: var(--ink);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+
+.right::before {
+  clip-path: polygon(100% 50%, 0 0, 0 100%);
+}
+
+.off {
+  opacity: 0.3;
+}
+
+/* Kufel barmana napełnia się, aż można rzucić. */
+.ammo {
+  --wait: 0;
+  flex: none;
+  width: 92px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: linear-gradient(to top, #fff calc((1 - var(--wait)) * 100%), transparent 0);
+}
+
+.ammo.loaded {
+  background: #ffe45c;
+}
+
+.shell {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  animation: pop 200ms ease-out;
+}
+
+.shell .barrel,
+.shell .tray {
+  width: 76px;
+  height: 46px;
+}
+
+.about {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+
+/* Dwa następne rzuty, żeby barman mógł planować. */
+.queue {
+  display: flex;
+  gap: 4px;
+}
+
+.queue > div {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.5);
+  overflow: hidden;
+}
+
+.queue > div > * {
+  flex: none;
+  scale: 0.52;
+}
+
+.queue .barrel,
+.queue .tray {
+  width: 72px;
+}
+
+.queue .spin {
+  animation: none;
+}
+
+/* Ślad dokładnie tam, gdzie dotknął palec. */
+.touch {
+  position: absolute;
+  z-index: 5;
+  width: 88px;
+  height: 88px;
+  margin: -44px 0 0 -44px;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--look);
+  pointer-events: none;
+  animation: touch 340ms ease-out forwards;
+}
+
+.touch.skip {
+  border-style: dashed;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  container-type: size;
+}
+
+.confetti i {
+  position: absolute;
+  top: -40%;
+  width: 12px;
+  height: 18px;
+  background: var(--blue);
+  animation: confetti 1100ms ease-in both;
+}
+
+.confetti i:nth-child(3n) {
+  background: var(--red);
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes toss {
+  40% {
+    transform: scale(1.18, 0.85) translateY(8px);
+  }
+}
+
+@keyframes point {
+  to {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes dizzy {
+  25% {
+    transform: rotate(-16deg);
+  }
+  75% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes splash {
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes lost {
+  from {
+    transform: translate(-50%, -20px) scale(1.5);
+  }
+  to {
+    transform: translate(-50%, -80px);
+    opacity: 0;
+  }
+}
+
+@keyframes note {
+  from {
+    transform: translateX(-50%) scale(0.5);
+  }
+  20% {
+    transform: translateX(-50%) scale(1.2);
+  }
+  35%,
+  75% {
+    transform: translateX(-50%);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -20px);
+    opacity: 0;
+  }
+}
+
+@keyframes touch {
+  from {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti {
+  to {
+    transform: translateY(170cqh) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti,
+  .touch,
+  .splash i {
+    display: none;
+  }
+
+  .hearts,
+  .title,
+  .pointer,
+  .spin,
+  .toss,
+  .dizzy > svg {
+    animation: none;
+  }
+
+  .dizzy > svg {
+    opacity: 0.5;
+  }
+}

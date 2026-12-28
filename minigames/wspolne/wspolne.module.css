@@ -1,0 +1,85 @@
+.postac {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.bob {
+  transform-origin: 50px 105px;
+  animation: bob 900ms ease-in-out infinite alternate;
+}
+
+.blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 3.4s infinite;
+}
+
+.imie {
+  position: relative;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 2.5px solid #17120e;
+  border-radius: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.ja {
+  outline: 3px solid #fff;
+}
+
+/* Kufel piwa dowolnej szerokości: piana z zaciekami, bąbelki i blask na szkle. */
+.kufel {
+  --beer: linear-gradient(#ffb52e, #ee8a12);
+  background:
+    linear-gradient(90deg, transparent 6px, rgb(255 255 255 / 0.6) 6px 11px, transparent 11px) 0 100% / 100% 52% no-repeat,
+    radial-gradient(circle at 50% 0, #fff 6px, transparent 6.5px) 0 calc(30% + 1px) / 15px 32% repeat-x,
+    linear-gradient(#fff, #fff) 0 0 / 100% 30% no-repeat,
+    radial-gradient(circle, rgb(255 255 255 / 0.75) 1.8px, transparent 2.3px) 3px 4px / 17px 13px,
+    var(--beer);
+}
+
+.zloty {
+  --beer: linear-gradient(#fff27a, #ffd21f);
+}
+
+/* Dębowa beczka z obręczami. */
+.beczka {
+  background:
+    linear-gradient(90deg, transparent 12%, #17120e 12% 15%, #b9bec4 15% 21%, #17120e 21% 24%, transparent 24% 76%, #17120e 76% 79%, #b9bec4 79% 85%, #17120e 85% 88%, transparent 88%),
+    linear-gradient(rgb(255 255 255 / 0.35), transparent 35% 65%, rgb(23 18 14 / 0.3)),
+    repeating-linear-gradient(transparent 0 11px, rgb(23 18 14 / 0.4) 11px 13px),
+    var(--wood, #a5622d);
+}
+
+@keyframes bob {
+  from {
+    transform: scale(1.03, 0.97);
+  }
+  to {
+    transform: scale(0.98, 1.03);
+  }
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bob,
+  .blink {
+    animation: none;
+  }
+}

@@ -1,0 +1,514 @@
+.game {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: background 400ms;
+}
+
+.rush {
+  background: #ffa552;
+}
+
+.title {
+  position: relative;
+  z-index: 1;
+  height: 2.75rem;
+  padding-top: 8px;
+  font: 400 1.75rem / 2.25rem var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.field {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 480px);
+  container-type: size;
+}
+
+/* Granica między połówkami jedzie z chorągiewką: kto zajmie cały ekran, wygrywa. */
+.rope {
+  --mid: calc(50cqh + var(--lead) * 30cqh);
+  position: absolute;
+  inset: 0;
+}
+
+.theirs,
+.ours {
+  position: absolute;
+  left: -100vw;
+  right: -100vw;
+  height: 200cqh;
+  transform: translateY(var(--mid));
+  transition: transform 320ms cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+
+.theirs {
+  bottom: 100%;
+  background: repeating-linear-gradient(-45deg, #ff9db0 0 26px, #ff8ba1 26px 52px);
+}
+
+.ours {
+  top: 0;
+  height: 100cqh;
+  border-top: 5px solid var(--ink);
+  box-shadow: inset 0 12px 0 #fff;
+  background: repeating-linear-gradient(45deg, #8fd3ff 0 26px, #7ac6f7 26px 52px);
+}
+
+/* Wzór liny przesuwa się razem z nią, więc widać każde szarpnięcie. */
+.cord {
+  position: absolute;
+  left: calc(50% - 10px);
+  top: -100cqh;
+  height: 300cqh;
+  width: 20px;
+  border: 3px solid var(--ink);
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.5) 4px, transparent 4px 10px, rgb(23 18 14 / 0.2) 10px),
+    repeating-linear-gradient(24deg, #f3d09a 0 9px, #b97f3c 9px 11px, #e2b679 11px 20px);
+  transform: translateY(calc(var(--lead) * 30cqh));
+  transition: transform 320ms cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+
+.flag {
+  position: absolute;
+  left: calc(50% - 30px);
+  top: -16px;
+  width: 60px;
+  height: 32px;
+  border: 4px solid var(--ink);
+  border-radius: 8px;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.35) 0 7px, transparent 7px),
+    repeating-linear-gradient(90deg, var(--red) 0 13px, #fff 13px 26px);
+  transform: translateY(var(--mid));
+  transition: transform 320ms cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+
+.team {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  transition: transform 320ms ease-out;
+}
+
+.up {
+  top: 6%;
+  transform: translateY(calc(var(--lead) * 8cqh));
+}
+
+.down {
+  bottom: 3%;
+  transform: translateY(calc(var(--lead) * 8cqh));
+}
+
+/* Przegrani lecą na drugą stronę. */
+.won .up {
+  transform: translateY(60cqh) rotate(200deg);
+  transition: transform 700ms ease-in;
+}
+
+.lost .down {
+  transform: translateY(-60cqh) rotate(-200deg);
+  transition: transform 700ms ease-in;
+}
+
+.player {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(92px, 23cqh);
+}
+
+/* Para stoi po obu stronach liny, druga osoba trochę bliżej środka. */
+.down .player:nth-child(2) {
+  top: -5cqh;
+}
+
+.up .player:nth-child(2) {
+  top: 5cqh;
+}
+
+.body {
+  width: 100%;
+}
+
+/* Dłoń na linie. */
+.hand {
+  position: absolute;
+  top: 46%;
+  width: 19px;
+  height: 19px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
+
+.player:nth-child(1) .hand {
+  right: -16px;
+}
+
+.player:nth-child(2) .hand {
+  left: -16px;
+}
+
+.up .heave {
+  --pull: -16px;
+  --lean: 1;
+}
+
+.down .heave {
+  --pull: 16px;
+  --lean: -1;
+}
+
+.heave {
+  animation: heave 260ms ease-out;
+}
+
+.together {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 1.25rem);
+  text-align: center;
+  font: 400 2.5rem / 1 var(--display);
+  color: #fff;
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+  animation: together 650ms ease-out forwards;
+}
+
+/* Piana i iskry po każdym pociągnięciu mojej pary. */
+.dust {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.dust i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  animation: dust 480ms ease-out forwards;
+}
+
+.dust .spark {
+  border-radius: 3px;
+  background: #ffe45c;
+}
+
+.drum {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 8px 16px 0;
+  border-top: 5px solid var(--ink);
+  background: var(--bg);
+}
+
+.rush .drum {
+  background: #ffa552;
+}
+
+.word,
+.hint {
+  position: relative;
+  z-index: 1;
+  height: 2.25rem;
+  text-align: center;
+}
+
+.word {
+  padding: 0 14px;
+  border: 3px solid var(--ink);
+  border-radius: 1.125rem;
+  background: var(--look);
+  font: 400 1.5rem / calc(2.25rem - 6px) var(--display);
+  animation: pop 200ms ease-out;
+}
+
+.word.bad {
+  color: #fff;
+}
+
+.hint {
+  font-weight: 800;
+  line-height: 2.25rem;
+}
+
+.target {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: clamp(150px, 29dvh, 230px);
+}
+
+.pad,
+.ring,
+.wave {
+  position: absolute;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+}
+
+.pad {
+  display: grid;
+  place-items: center;
+  border: 5px solid var(--ink);
+}
+
+.pad b {
+  font: 400 1.5rem / 1 var(--display);
+  opacity: 0;
+}
+
+/* Tylko wtedy stuknięcie się liczy. */
+.now {
+  outline: 10px solid #fff;
+}
+
+.now b {
+  opacity: 1;
+}
+
+.ring {
+  border: 8px solid var(--red);
+  opacity: 0;
+}
+
+.goldRing {
+  border-color: #ffe45c;
+  outline: 3px solid var(--ink);
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+
+.wave {
+  border: 12px solid var(--look);
+  animation: wave 380ms ease-out forwards;
+}
+
+/* Kolor zawsze znaczy to samo: złoty idealnie, biały dobrze, czerwony pudło. */
+.perfect {
+  --look: #ffe45c;
+}
+
+.good {
+  --look: #fff;
+}
+
+.bad {
+  --look: var(--red);
+}
+
+.skip {
+  --look: transparent;
+}
+
+/* Stempel z wynikiem na kole: gwiazda, kółko albo krzyżyk. */
+.verdict {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--look);
+  animation: verdict 420ms ease-in forwards;
+}
+
+/* Przy szybkim rytmie następne „Teraz!” jest ważniejsze niż stary stempel. */
+.now .verdict {
+  display: none;
+}
+
+.verdict::before {
+  content: '';
+  width: 56px;
+  height: 56px;
+  background: var(--ink);
+}
+
+.verdict.perfect::before {
+  clip-path: polygon(50% 0, 63% 34%, 100% 36%, 71% 59%, 81% 95%, 50% 74%, 19% 95%, 29% 59%, 0 36%, 37% 34%);
+}
+
+.verdict.good::before {
+  border: 12px solid var(--ink);
+  border-radius: 50%;
+  background: none;
+}
+
+.verdict.bad::before {
+  background: #fff;
+  clip-path: polygon(18% 0, 50% 32%, 82% 0, 100% 18%, 68% 50%, 100% 82%, 82% 100%, 50% 68%, 18% 100%, 0 82%, 32% 50%, 0 18%);
+}
+
+.rays {
+  position: absolute;
+}
+
+.rays i {
+  position: absolute;
+  left: -5px;
+  top: 0;
+  width: 10px;
+  height: 0;
+}
+
+.rays i::before {
+  content: '';
+  position: absolute;
+  top: 58px;
+  width: 10px;
+  height: 34px;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  background: #ffe45c;
+  animation: ray 380ms ease-out forwards;
+}
+
+/* Ślad dokładnie tam, gdzie dotknął palec. */
+.touch {
+  position: absolute;
+  z-index: 2;
+  width: 88px;
+  height: 88px;
+  margin: -44px 0 0 -44px;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--look);
+  pointer-events: none;
+  animation: touch 340ms ease-out forwards;
+}
+
+.touch.skip {
+  border-style: dashed;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+}
+
+.confetti i {
+  position: absolute;
+  top: -40%;
+  width: 12px;
+  height: 18px;
+  background: var(--blue);
+  animation: confetti 1100ms ease-in both;
+}
+
+.confetti i:nth-child(3n) {
+  background: var(--red);
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.4);
+  }
+}
+
+@keyframes heave {
+  40% {
+    transform: translateY(var(--pull)) rotate(calc(var(--lean) * 9deg)) scale(1.14, 0.88);
+  }
+}
+
+@keyframes together {
+  from {
+    transform: scale(0.5);
+  }
+  35% {
+    transform: scale(1.25);
+  }
+  to {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+@keyframes dust {
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes verdict {
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes ray {
+  from {
+    transform: translateY(-20px) scaleY(0.3);
+  }
+  to {
+    transform: translateY(46px);
+    opacity: 0;
+  }
+}
+
+@keyframes touch {
+  from {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes wave {
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti {
+  to {
+    transform: translateY(170cqh) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti,
+  .wave,
+  .rays,
+  .touch {
+    display: none;
+  }
+
+  .title,
+  .word,
+  .heave {
+    animation: none;
+  }
+}
