@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { BALL, THROWS, cupAt, cups, landing, points, radius, streak, total, type Point } from './logic.ts'
+import { BALL, OVAL, THROWS, bounce, cupAt, cups, landing, miss, points, radius, streak, total, type Point } from './logic.ts'
 
 const seeds = Array.from({ length: 200 }, (_, i) => i)
 
@@ -84,4 +84,18 @@ test('seria trafień i złoty kubek na końcu dają więcej', () => {
   expect(total([100, 100, 10])).toBe(235)
   expect(total([100, 10, 100])).toBe(210)
   expect(total([10, 10, 10, 10, 100])).toBe(240)
+})
+
+test('otwór kubka jest spłaszczony tak samo na ekranie i w punktach', () => {
+  const cup = { x: 0.5, y: 0.5 }
+  expect(points({ x: 0.5, y: 0.5 - 0.1 * OVAL * 0.99 }, cup, 0.1)).toBe(100)
+  expect(points({ x: 0.5, y: 0.5 - 0.1 * OVAL * 1.01 }, cup, 0.1)).toBeLessThan(100)
+})
+
+test('po pudle piłka nigdy nie wpada do kubka', () => {
+  const cup = { x: 0.5, y: 0.5 }
+  for (let i = 0; i < 60; i++) {
+    const ball = { x: 0.5 + Math.cos(i / 9.5) * 0.13, y: 0.5 + Math.sin(i / 9.5) * 0.13 }
+    expect(miss(bounce(ball, cup, 0.1, BALL), cup)).toBeGreaterThan(0.1)
+  }
 })

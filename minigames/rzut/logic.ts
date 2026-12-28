@@ -22,7 +22,10 @@ export interface Cup extends Point {
   phase: number
 }
 
-/** Promień kubka: trafia piłka, której środek wpadnie w kółko. */
+/** Na stół patrzymy trochę z ukosa, więc otwór kubka jest niższy niż szerszy. */
+export const OVAL = 0.8
+
+/** Połowa szerokości kubka. Trafia piłka, której środek wpadnie w otwór. */
 export function radius(difficulty: number, handicap: number): number {
   return (0.17 - (difficulty - 1) * 0.0095) * (1 - handicap * 0.3)
 }
@@ -61,9 +64,14 @@ export function landing(samples: Sample[]): Point | null {
   return { x: BALL.x + (dx / length) * distance, y: BALL.y + (dy / length) * distance }
 }
 
+/** Odległość piłki od środka kubka, liczona tak, że brzeg otworu jest wszędzie w odległości `radius`. */
+export function miss(ball: Point, cup: Point): number {
+  return Math.hypot(ball.x - cup.x, (ball.y - cup.y) / OVAL)
+}
+
 /** Trafienie to 100 i do 20 za sam środek, pudło do 40 za bliskość. Dzięki temu rzadko jest remis. */
 export function points(ball: Point, cup: Point, r: number): number {
-  const off = Math.hypot(ball.x - cup.x, ball.y - cup.y)
+  const off = miss(ball, cup)
   if (off <= r) return 100 + Math.round(20 * (1 - off / r))
   return Math.round(40 * Math.max(0, 1 - (off - r) / 0.5))
 }
@@ -84,3 +92,12 @@ export function gains(scores: number[]): number[] {
 }
 
 export const total = (scores: number[]) => gains(scores).reduce((a, b) => a + b, 0)
+
+/** Gdzie leży piłka po pudle. Obok kubka odbija się od niego, a dalej toczy się w kierunku rzutu. */
+export function bounce(ball: Point, cup: Point, r: number, from: Point): Point {
+  const near = miss(ball, cup) < r * 2
+  const dx = near ? ball.x - cup.x : ball.x - from.x
+  const dy = near ? ball.y - cup.y : ball.y - from.y
+  const length = Math.hypot(dx, dy) || 1
+  return { x: ball.x + (dx / length) * 0.24, y: ball.y + (dy / length) * 0.24 }
+}
