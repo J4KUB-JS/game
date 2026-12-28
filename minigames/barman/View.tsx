@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import {
   KINDS,
@@ -17,7 +17,9 @@ import {
   type State,
 } from './logic.ts'
 import { sound, unlock } from './sound.ts'
+import { Okrzyk, Tabliczka } from '../wspolne/Klocki.tsx'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
+import { Blat, Glab } from './Scena.tsx'
 import { Towar } from './Towar.tsx'
 import css from './barman.module.css'
 
@@ -47,7 +49,7 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
   const state = raw as State | undefined
   const iServe = me.team === 0
   const over = state ? state.overAt !== null : false
-  const [note, setNote] = useState<{ n: number; text: string; look: Look } | null>(null)
+  const [note, setNote] = useState<{ n: number; text: ReactNode; look: Look } | null>(null)
   const [touch, setTouch] = useState<{ n: number; x: number; y: number; look: Look | 'skip' } | null>(null)
   const [aim, setAim] = useState<number | null>(null)
   const [myLane, setMyLane] = useState<number | null>(null)
@@ -58,7 +60,7 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
   const live = useRef(state)
   live.current = state
 
-  const say = (text: string, look: Look) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
+  const say = (text: ReactNode, look: Look) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
 
   // Stan przychodzi skokami co kilkadziesiąt ms, więc między nimi czas gry odmierza zegar telefonu.
   const offset = useRef<number | null>(null)
@@ -95,8 +97,8 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
           // Precel skręca w połowie drogi, reszta jedzie prosto.
           const turn = Math.max(0, Math.min(1, (way - 0.42) / 0.2))
           const lane = item.start + (item.lane - item.start) * turn
-          element.style.top = `${iServe ? 100 - y : y}%`
-          element.style.left = `${((lane + KINDS[item.kind].width / 2) / LANES) * 100}%`
+          const x = ((lane + KINDS[item.kind].width / 2) / LANES) * 100
+          element.style.transform = `translate(${x}cqw, ${iServe ? 100 - y : y}cqh) translate(-50%, -50%)`
           // Lider widzi rzecz dopiero, gdy wyjedzie z dymu.
           element.style.opacity = !iServe && way < handicap * 0.45 ? '0' : '1'
         }
@@ -111,7 +113,7 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
           const here = covers(item, hop.current.lane)
           if (!pizza) arrive(here, covers(item, hop.current.from) && item.to - hop.current.at < CLOSE_MS, item.to)
           else if (here) {
-            say('Mniam! +1', 'great')
+            say(<Kto name="+1 serce">Mniam!</Kto>, 'great')
             sound.streak(6)
           }
         }
@@ -163,10 +165,13 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
     seenHit.current = lastHit.n
     const healed = fresh.find((hit) => hit.heal)
     const nameOf = (id: string) => players.find((player) => player.id === id)?.name
-    if (healed && iServe) say(`${nameOf(healed.id)}: +1 serce`, 'bad')
+    if (healed && iServe) say(<Kto name={nameOf(healed.id)}>+1 serce</Kto>, 'bad')
     const struck = fresh.filter((hit) => !hit.heal)
     if (!iServe || struck.length === 0) return
-    say(struck.length > 1 ? `Trafieni: ${struck.length}!` : `Trafienie: ${nameOf(struck[0]!.id)}!`, struck.length > 1 ? 'great' : 'good')
+    say(
+      <Kto name={struck.length > 1 ? `x${struck.length}` : nameOf(struck[0]!.id)}>Trafienie!</Kto>,
+      struck.length > 1 ? 'great' : 'good',
+    )
     sound.crash()
     navigator.vibrate?.(30 * struck.length)
     shake(6 + struck.length * 3)
@@ -252,15 +257,15 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
   const coming = iServe ? undefined : state?.items
         .filter((item) => item.kind !== 'kufel' && item.to > state.time)
         .sort((a, b) => a.to - b.to)[0]
-  const title = over
-    ? won
-      ? 'Wygrana!'
-      : 'Przegrana!'
-    : coming
-      ? GOODS[coming.kind].dodge
-      : rush
-        ? 'Ostatnie zamówienia!'
-        : ''
+  const title = coming
+    ? GOODS[coming.kind].dodge
+    : rush
+      ? 'Ostatnie zamówienia!'
+      : iServe
+        ? thrown % 2 && thrown < 8
+          ? 'Pstryknij w górę: szybciej'
+          : 'Zbij wszystkie serca'
+        : 'Brońcie serc do końca'
   const barman = players.find((player) => player.team === 0)
   // Mój tor bierzemy z telefonu, pozostałych z ostatniego stanu.
   const standing = (state?.dodgers ?? []).map((dodger) => ({
@@ -291,19 +296,26 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
       onPointerCancel={release}
       data-testid="barman"
     >
-      <div className={css.head}>
-        <p key={hearts} className={css.hearts} data-testid="barman-hearts" aria-label={`Serca: ${hearts}`}>
+      <Glab sala={iServe} />
+      <Tabliczka label="Serca">
+        <span key={hearts} className={css.hearts} data-testid="barman-hearts" aria-label={`Serca: ${hearts}`}>
           <i /> {hearts}
-        </p>
-        <div className={css.life}>
-          <div style={{ width: `${(100 * hearts) / (state?.maxHearts || 1)}%` }} />
+        </span>
+        <span className={css.life}>
+          <i style={{ transform: `scaleX(${hearts / (state?.maxHearts || 1)})` }} />
+        </span>
+      </Tabliczka>
+      {!over && (
+        <div className={css.board}>
+          <p key={title} data-testid="barman-title">
+            {title}
+          </p>
         </div>
-      </div>
-      <p key={title} className={css.title} data-testid="barman-title">
-        {title || (iServe ? (thrown % 2 && thrown < 8 ? 'Pstryknij w górę: szybciej' : 'Zbij wszystkie serca') : 'Brońcie serc do końca')}
-      </p>
+      )}
       <div className={css.field}>
         <div ref={table} className={css.table}>
+          <Blat />
+          <div className={css.glow} />
           {Array.from({ length: LANES }, (_, i) => (
             <div key={i} className={`${css.lane} ${aim !== null && covers({ kind: next, lane: aimAt(next, aim, thrown).lane }, i) ? css.aimed : ''}`}>
               <div ref={(cell) => void (cells.current[i] = cell)} className={css.cell} />
@@ -316,8 +328,8 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
                 if (element) things.current.set(item.id, element)
                 else things.current.delete(item.id)
               }}
-              className={`${css.item} ${css[item.kind]} ${item.fast || item.kind === 'korek' ? css.fast : ''}`}
-              style={{ width: `${KINDS[item.kind].width * 25 - 4}%`, top: '-20%' }}
+              className={`${css.item} ${item.fast || item.kind === 'korek' ? css.fast : ''}`}
+              style={{ width: `${KINDS[item.kind].width * 25 - 4}%`, opacity: 0 }}
               data-kind={item.kind}
             >
               <Towar kind={item.kind} />
@@ -335,7 +347,7 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
               <div
                 key={dodger.id}
                 data-testid={self ? 'barman-me' : undefined}
-                className={`${css.player} ${safe ? css.dizzy : ''}`}
+                className={`${css.player} ${self ? css.self : here.length > 2 ? css.crowd : ''} ${safe ? css.dizzy : ''}`}
                 style={{ left: `${x}%`, top: `${(iServe ? 100 - TO : TO) + (order % 2) * 5}%`, zIndex: self ? 2 : 1 }}
               >
                 {self && <i className={css.pointer} />}
@@ -374,11 +386,6 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
               </Imie>
             </div>
           )}
-          {note && !over && (
-            <p key={note.n} className={`${css.note} ${css[note.look]}`} data-testid="barman-note">
-              {note.text}
-            </p>
-          )}
           {over && won && (
             <div className={css.confetti}>
               {Array.from({ length: 36 }, (_, i) => (
@@ -388,12 +395,25 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
           )}
         </div>
       </div>
+      {/* Okrzyk nie zasłania miejsca, na które trzeba patrzeć: u unikających jest przy barmanie, u barmana na środku lady. */}
+      {note && !over && (
+        <div className={css.shout} data-testid="barman-note">
+          <Okrzyk key={note.n} ton={note.look === 'bad' ? 'bad' : note.look === 'great' ? 'good' : 'ok'} znika>
+            {note.text}
+          </Okrzyk>
+        </div>
+      )}
+      {over && (
+        <div className={css.finish} data-testid="barman-title">
+          <Okrzyk ton={won ? 'good' : 'bad'}>{won ? 'Wygrana!' : 'Przegrana!'}</Okrzyk>
+        </div>
+      )}
       <div className={css.controls}>
         {iServe ? (
           <>
             <div ref={ammo} className={css.ammo}>
-              <div key={thrown} className={`${css.shell} ${css[next]}`}>
-                <Towar kind={next} />
+              <div key={thrown} className={css.shell}>
+                <Towar kind={next} maly />
               </div>
             </div>
             <p className={css.about}>
@@ -403,8 +423,8 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
             </p>
             <div className={css.queue} aria-label="Następne">
               {[1, 2].map((step) => (
-                <div key={step} className={css[menu(seed, thrown + step)]}>
-                  <Towar kind={menu(seed, thrown + step)} />
+                <div key={step}>
+                  <Towar kind={menu(seed, thrown + step)} maly />
                 </div>
               ))}
             </div>
@@ -422,3 +442,11 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
     </div>
   )
 }
+
+/** Okrzyk z imieniem pod spodem. */
+const Kto = ({ name, children }: { name?: string; children: ReactNode }) => (
+  <>
+    {children}
+    <small className={css.who}>{name}</small>
+  </>
+)
