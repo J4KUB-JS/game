@@ -102,10 +102,12 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }, [flight])
 
   function sample(event: PointerEvent): Sample {
-    const box = field.current!.getBoundingClientRect()
+    // Liczą się tylko różnice, więc początek układu może być rogiem całego ekranu gry.
+    const { offsetX, offsetY } = event.nativeEvent
+    const width = field.current!.clientWidth
     return {
-      x: (event.clientX - box.left) / box.width,
-      y: (event.clientY - box.top) / box.width,
+      x: offsetX / width,
+      y: offsetY / width,
       ms: performance.now(),
     }
   }
