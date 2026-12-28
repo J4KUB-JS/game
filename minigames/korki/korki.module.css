@@ -1,0 +1,142 @@
+/* Rozmiar planszy liczy się z pola gry (cqw, cqh), więc wszystko mieści się bez przewijania. */
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  touch-action: none;
+}
+
+/* Dotyk zawsze trafia w .game, więc offsetX i offsetY mają jeden układ współrzędnych. */
+.game * {
+  pointer-events: none;
+}
+
+.top,
+.board {
+  width: min(100cqw - 14px, (100cqh - 104px) * 7 / 9);
+}
+
+.top {
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.board {
+  display: block;
+  flex: none;
+  aspect-ratio: 7 / 9;
+  border-radius: 14px;
+  background: #35306b;
+  box-shadow: 0 0 0 4px var(--ink);
+}
+
+.points {
+  font: 400 2.75rem / 1 var(--display);
+}
+
+.points small {
+  margin-left: 6px;
+  font-size: 1.125rem;
+}
+
+.bump {
+  display: inline-block;
+  animation: bump 0.2s ease-out;
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.25) rotate(-3deg);
+  }
+}
+
+.stock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 92px;
+  height: 44px;
+  padding: 0 14px 5px 12px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff;
+  font: 400 1.625rem / 1 var(--display);
+  overflow: hidden;
+}
+
+.stock svg {
+  width: 21px;
+  height: 25px;
+  fill: #dca566;
+  stroke: #8a5a2b;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.none {
+  background: var(--red);
+}
+
+.shake {
+  animation: shake 0.25s linear;
+}
+
+@keyframes shake {
+  25%,
+  75% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+
+.refill {
+  position: absolute;
+  inset: auto 0 0;
+  height: 6px;
+  background: rgb(255 255 255 / 0.25);
+}
+
+.refill div {
+  height: 100%;
+  background: #dca566;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.text {
+  height: 24px;
+  flex: none;
+  font-weight: 800;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  font: 400 3.5rem / 1.15 var(--display);
+  color: #fff;
+  background: rgb(23 18 14 / 0.72);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bump,
+  .shake {
+    animation: none;
+  }
+}
