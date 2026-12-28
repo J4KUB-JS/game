@@ -1,0 +1,281 @@
+.game {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: background 400ms;
+}
+
+.rush {
+  background: #ffa552;
+}
+
+.title {
+  height: 2.75rem;
+  padding-top: 8px;
+  font: 400 1.75rem / 2.25rem var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.field {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 480px);
+  container-type: size;
+}
+
+/* Kto przeciągnie chorągiewkę za swoją linię, wygrywa. */
+.line {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: var(--ink);
+  opacity: 0.35;
+}
+
+.theirLine {
+  top: 35%;
+}
+
+.ourLine {
+  top: 65%;
+}
+
+.rope {
+  position: absolute;
+  inset: 0;
+  transform: translateY(calc(var(--lead) * 15cqh));
+  transition: transform 220ms ease-out;
+}
+
+.rope::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 14%;
+  bottom: 14%;
+  width: 14px;
+  margin-left: -7px;
+  border: 3px solid var(--ink);
+  border-radius: 7px;
+  background: repeating-linear-gradient(20deg, #fff 0 8px, #e2b679 8px 16px);
+}
+
+.flag {
+  position: absolute;
+  left: calc(50% - 22px);
+  top: calc(50% - 12px);
+  width: 44px;
+  height: 24px;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: var(--red);
+}
+
+.team {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}
+
+.up {
+  top: 26%;
+  transform: translateY(-50%);
+}
+
+.down {
+  top: 74%;
+  transform: translateY(-50%);
+}
+
+.player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 84px;
+}
+
+/* Kufelek z pianą i oczami w kolorze gracza. */
+.body {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--ink);
+  border-radius: 6px 6px 12px 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.body::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -8px;
+  height: 16px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.body i {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.up .heave {
+  --pull: -12px;
+}
+
+.down .heave {
+  --pull: 12px;
+}
+
+.heave {
+  animation: heave 240ms ease-out;
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.together {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 1.25rem);
+  text-align: center;
+  font: 400 2.5rem / 1 var(--display);
+  color: #fff;
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+  animation: together 650ms ease-out forwards;
+}
+
+.drum {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: clamp(170px, 34dvh, 260px);
+}
+
+.pad,
+.ring {
+  position: absolute;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+}
+
+.pad {
+  display: grid;
+  place-items: center;
+  border: 5px solid var(--ink);
+  text-align: center;
+}
+
+.ring {
+  border: 6px solid var(--ink);
+  opacity: 0;
+}
+
+.goldRing {
+  border-color: #fff;
+  box-shadow: 0 0 0 4px var(--red);
+}
+
+.word {
+  padding: 0 6px;
+  font: 400 1.25rem / 1.1 var(--display);
+  animation: pop 200ms ease-out;
+}
+
+.bad {
+  opacity: 0.7;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+}
+
+.confetti i {
+  position: absolute;
+  top: -40%;
+  width: 12px;
+  height: 18px;
+  background: var(--blue);
+  animation: confetti 1100ms ease-in both;
+}
+
+.confetti i:nth-child(3n) {
+  background: var(--red);
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.4);
+  }
+}
+
+@keyframes heave {
+  40% {
+    transform: translateY(var(--pull)) scale(1.12, 0.9);
+  }
+}
+
+@keyframes together {
+  from {
+    transform: scale(0.5);
+  }
+  35% {
+    transform: scale(1.25);
+  }
+  to {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti {
+  to {
+    transform: translateY(170cqh) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+
+  .title,
+  .word,
+  .heave {
+    animation: none;
+  }
+}

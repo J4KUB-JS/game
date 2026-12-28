@@ -134,6 +134,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       className={`${css.game} ${hurry && !over ? css.hurry : ''}`}
       style={{ background: SKIES[Math.floor(placed / 5) % SKIES.length] }}
       onPointerDown={press}
+      onPointerUp={unlock}
     >
       <div className={css.head}>
         <p key={`score${score}`} className={css.score} data-testid="wieza-score">

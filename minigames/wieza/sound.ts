@@ -1,7 +1,7 @@
 // Własne dźwięki liczone w przeglądarce, bez plików. Na telefonie ruszają dopiero po dotknięciu.
 let audio: AudioContext | null = null
 
-/** Wołaj przy dotyku. Bez dźwięku gra działa tak samo. */
+/** Wołaj przy dotknięciu i puszczeniu: iPhone włącza dźwięk dopiero po puszczeniu palca. */
 export function unlock() {
   try {
     audio ??= new AudioContext()
