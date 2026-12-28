@@ -443,7 +443,7 @@
 .foot {
   flex: none;
   width: min(100%, 480px);
-  height: 38px;
+  height: 46px;
   padding: 0 16px 6px;
   display: grid;
   place-items: center;
@@ -452,18 +452,46 @@
 
 .meter {
   --power: 0;
+  position: relative;
   width: 100%;
-  height: 22px;
+  height: 36px;
   border: 3px solid var(--ink);
-  border-radius: 11px;
+  border-radius: 18px;
   background: #fff;
   overflow: hidden;
+}
+
+.meter p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  place-content: center;
+  align-items: center;
+  gap: 0.3em;
+  white-space: pre;
+  -webkit-text-stroke: 4px #fff;
+  paint-order: stroke;
+}
+
+.meter b {
+  min-width: 3.1ch;
+  font: 400 1.25rem / 1 var(--display);
+}
+
+.percent {
+  fill: var(--ink);
+  stroke: #fff;
+  stroke-width: 1.8;
+  paint-order: stroke;
+  text-anchor: middle;
+  font: 400 7px var(--display);
 }
 
 .meter i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #fff, #ffe45c 45%, var(--red) 85%);
+  background: linear-gradient(90deg, #ffe45c 30%, #ff9a2e 60%, var(--red) 90%);
   clip-path: inset(0 calc((1 - var(--power)) * 100%) 0 0);
 }
 
