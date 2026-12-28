@@ -5,7 +5,7 @@ Zasady gry, kontrakt minigry i podział minigier: `docs/specyfikacja.md`. Przecz
 
 ## Start: „Cześć, tu [imię]”
 
-Gdy rozmowa zaczyna się od przywitania z imieniem (np. „Czesc tu Konrad, lets goooo”), od razu przygotuj tej osobie pracę:
+Gdy rozmowa zaczyna się od przywitania albo samego „lets go” (np. „Czesc tu Konrad, lets goooo”), od razu przygotuj tej osobie pracę. Jeśli nie padło imię, zapytaj tylko: „Konrad, Michał czy Jakub?”. Start jest zawsze na `main`, gałąź zakładasz Ty w kroku 5.
 
 1. `git pull` na `main`, `npm install`, `npm run check`. Potrzebny Node 22 lub nowszy. Jeśli coś nie przechodzi, napisz co i napraw środowisko, nie kod gry.
 2. Przeczytaj `docs/specyfikacja.md`, `src/shared/minigame.ts` i wzorcową minigrę `minigames/nalej/`.
