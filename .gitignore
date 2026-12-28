@@ -1,0 +1,7 @@
+node_modules/
+dist/
+scratch/
+.env*
+.DS_Store
+.devmode.json
+.claude/settings.local.json

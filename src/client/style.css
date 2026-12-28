@@ -1,0 +1,32 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #17120d;
+  color: #fff4e0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+main {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom);
+  text-align: center;
+  font-size: 1.25rem;
+}
+
+h1,
+p {
+  margin: 0;
+}
