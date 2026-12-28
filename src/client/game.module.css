@@ -77,6 +77,27 @@
   transform: translateX(-50%);
 }
 
+/* Dwie strony muszą się zmieścić pod kołem na ekranie 360×640. */
+.wheelScreen:not([data-layout='ffa']) {
+  gap: 10px;
+}
+
+.wheelScreen:not([data-layout='ffa']) .wheelBox {
+  width: min(56vw, 240px);
+}
+
+.wheelScreen:not([data-layout='ffa']) .field {
+  font-size: 1.125rem;
+}
+
+.lineup {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: reveal 0.3s 3s backwards;
+}
+
 .stake {
   font: 400 1.5rem / 1.15 var(--display);
   animation: reveal 0.3s 3s backwards;
@@ -96,6 +117,8 @@
 
 @keyframes reveal {
   from {
+    /* Niewidocznego nie da się też nacisnąć. */
+    visibility: hidden;
     opacity: 0;
     transform: scale(0.7);
   }
@@ -104,9 +127,55 @@
 @media (prefers-reduced-motion: reduce) {
   .strip,
   .wheel,
-  .stake {
+  .stake,
+  .lineup {
     animation: none;
   }
+}
+
+/* Dwie strony w pojedynku, 2 na 2 i jednym na resztę */
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.side {
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 800;
+  text-align: center;
+}
+
+.side[aria-pressed='true'],
+.side[data-bet='true'] {
+  background: var(--blue);
+  color: #fff;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  font-size: 0.9375rem;
+}
+
+.member :global(.avatar) {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--ink);
+  font-size: 0.875rem;
 }
 
 /* Lista osób: kto pije, kto jeszcze gra */

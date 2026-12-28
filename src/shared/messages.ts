@@ -18,6 +18,10 @@ export interface ClientMessages {
   score: number
   /** Sabotaż od zwycięzcy na następną rundę. null cofa wybór. */
   sabotage: Pick<Hit, 'target' | 'sabotage'> | null
+  /** Ruch gracza we wspólnej minigrze (`shared`). Co w nim jest, wie tylko minigra. */
+  input: unknown
+  /** Kto nie gra, obstawia drużynę: 0 albo 1. Do końca odliczania typ można zmienić. */
+  bet: number
   /** „Dalej” po wyniku. */
   next: null
   /** „Rewanż” na podium. */

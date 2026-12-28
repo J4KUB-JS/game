@@ -16,12 +16,24 @@ import {
   WHEEL_MS,
 } from '../shared/config.ts'
 import { handicapOf } from '../shared/handicap.ts'
+import type { SharedLogic } from '../shared/minigame.ts'
+import {
+  drawTeams,
+  hasBets,
+  isLineupReady,
+  layoutsFor,
+  playable,
+  roundPlayers,
+  settleBet,
+  settleLayout,
+} from '../shared/layouts.ts'
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
-import { difficultyOf, playable, settle, STAKES, type Phase } from '../shared/round.ts'
+import { difficultyOf, STAKES, type Phase } from '../shared/round.ts'
 import { canHit, SABOTAGES, winnersOf, type Hit } from '../shared/sabotage.ts'
 import { GameState, HitState, Player } from '../shared/state.ts'
 import { TASKS } from '../shared/tasks.ts'
+import { SharedGame } from './sharedGame.ts'
 
 const CODES_IN_USE = 'game:codes'
 
@@ -47,6 +59,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Odlicza koniec koła albo minigry. W pozostałych fazach pokój czeka na przycisk. */
   private phaseTimer?: NodeJS.Timeout
   private phaseSince = 0
+  /** Koniec odliczania 3, 2, 1. */
+  private kickoffTimer?: NodeJS.Timeout
+  /** Tylko w trakcie minigry `shared`. */
+  private sharedGame?: SharedGame
   /** Wyniki tej rundy: id gracza → wynik. */
   private scores = new Map<string, number>()
   /** Kto choć przez chwilę był połączony w trakcie minigry. Nieobecny przez całą grę nie pije. */
@@ -76,12 +92,22 @@ export class GameRoom extends Room<{ state: GameState }> {
       const id = [...players.keys()].find((key) => players.get(key)!.sessionId === client.sessionId)
       const player = players.get(id ?? '')
       if (phase !== 'play' || !id || !player?.playing || player.done) return
+      if (this.game()?.mode === 'shared') return
       if (typeof score !== 'number' || !Number.isFinite(score)) return
       this.scores.set(id, score)
       player.done = true
       this.finishWhenAllDone()
     },
     sabotage: (client: Client, choice: unknown) => this.chooseSabotage(client, choice),
+    input: (client: Client, input: unknown) => {
+      const [id, player] = [...this.state.players].find(([, p]) => p.sessionId === client.sessionId) ?? []
+      if (id && player?.playing) this.sharedGame?.input(id, input)
+    },
+    bet: (client: Client, team: unknown) => {
+      const player = this.playerOf(client)
+      if (!this.state.betsOpen || !player || player.playing) return
+      if (team === 0 || team === 1) player.bet = team
+    },
     next: (client: Client) => {
       if (this.state.phase !== 'result' || !this.canPlay(client)) return
       if (Date.now() - this.phaseSince < this.resultMinMs) return
@@ -128,12 +154,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
 
     const id = `p${this.nextPlayerId++}`
+    // Kto dołącza później, zaczyna od najmniejszej liczby rund, żeby nie grał teraz w każdej.
+    const others = [...this.state.players.values()]
+    const least = (key: 'plays' | 'solos') => (others.length ? Math.min(...others.map((p) => p[key])) : 0)
     this.seats.set(key, id)
     this.state.players.set(id, new Player().assign({
       name: uniqueName(name, [...this.state.players.values()].map((p) => p.name)),
       color: this.freeColors()[0]!,
       noAlcohol: options?.noAlcohol === true,
       sessionId: client.sessionId,
+      plays: least('plays'),
+      solos: least('solos'),
     }))
   }
 
@@ -152,6 +183,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   async onDispose() {
     clearTimeout(this.emptyTimer)
     clearTimeout(this.phaseTimer)
+    clearTimeout(this.kickoffTimer)
+    this.sharedGame?.stop()
     await this.presence.srem(CODES_IN_USE, this.roomId)
   }
 
@@ -162,6 +195,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       nextPlayerId: this.nextPlayerId,
       scores: [...this.scores],
       present: [...this.present],
+      sharedMs: this.sharedGame?.elapsedMs ?? 0,
     }
   }
 
@@ -172,6 +206,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.present = new Set(cached.present)
     // Stan pokoju już wrócił, ale odliczanie fazy zginęło ze starym serwerem.
     this.enterPhase(this.state.phase)
+    // Wspólna gra idzie dalej od ostatniego stanu, bez drugiego odliczania.
+    const { shared } = this.state
+    if (shared) this.startShared(() => JSON.parse(shared), cached.sharedMs)
   }
 
   /** Nową rundę zaczyna gracz przy stole i tylko wtedy, gdy ma z kim grać. */
@@ -185,35 +222,90 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private enterPhase(phase: Phase) {
     clearTimeout(this.phaseTimer)
+    clearTimeout(this.kickoffTimer)
+    this.sharedGame?.stop()
+    this.sharedGame = undefined
+    if (phase !== 'play') this.state.shared = ''
+    if (phase !== 'play' && phase !== 'wheel') this.state.betsOpen = false
     this.state.phase = phase
     this.phaseSince = Date.now()
     if (phase === 'wheel') this.phaseTimer = setTimeout(() => this.startPlay(), this.wheelMs)
     if (phase === 'play') {
-      const durationMs = this.games.find((game) => game.id === this.state.gameId)?.durationMs ?? 0
+      const { durationMs = 0, mode } = this.game() ?? {}
+      this.kickoffTimer = setTimeout(() => this.kickOff(), this.countdownMs)
+      // Wspólna gra liczy czas sama, a na wynik z telefonu nie czeka.
+      if (mode === 'shared') return
       this.phaseTimer = setTimeout(() => this.finishRound(), this.countdownMs + durationMs + this.graceMs)
     }
   }
 
+  private game() {
+    return this.games.find((game) => game.id === this.state.gameId)
+  }
+
+  private kickOff() {
+    this.state.betsOpen = false
+    const { difficulty, seed } = this.state
+    this.startShared((logic) => logic.init(roundPlayers(this.state.players), difficulty, seed))
+  }
+
+  private startShared(init: (logic: SharedLogic) => unknown, elapsedMs = 0) {
+    const game = this.game()
+    clearTimeout(this.kickoffTimer)
+    if (game?.mode !== 'shared' || !game.server) return
+    const logic = game.server
+    this.sharedGame = new SharedGame({
+      logic,
+      durationMs: game.durationMs,
+      onState: (json) => {
+        this.state.shared = json
+        // Od razu, a nie przy najbliższej okazji: dwa niezależne zegary dawałyby nierówny ruch.
+        this.broadcastPatch()
+      },
+      onEnd: (scores) => {
+        // Bez wyników runda przepada: nikt nie pije i nikt nie dostaje punktów.
+        if (!scores) this.present.clear()
+        for (const [id, score] of Object.entries(scores ?? {})) if (Number.isFinite(score)) this.scores.set(id, score)
+        this.finishRound()
+      },
+    })
+    this.sharedGame.start(() => init(logic), elapsedMs)
+  }
+
   private startEvening() {
-    for (const player of this.state.players.values()) player.points = 0
+    for (const player of this.state.players.values()) player.assign({ points: 0, plays: 0, solos: 0 })
     this.state.round = 0
     this.startRound()
   }
 
   private startRound() {
+    this.state.round++
+    this.drawRound()
+  }
+
+  /** Kręci kołem. Drugi raz w tej samej rundzie, gdy do końca kręcenia zabrakło kogoś z wylosowanych. */
+  private drawRound() {
     const { state } = this
-    const pool = playable(this.games)
+    const here = this.connected().length
+    const pool = playable(this.games, here)
+    if (!pool.length) return this.backToLobby()
     const fresh = pool.filter((game) => game.id !== state.gameId)
-    state.round++
-    state.gameId = pick(fresh.length ? fresh : pool).id
+    const game = pick(fresh.length ? fresh : pool)
+    state.gameId = game.id
+    state.layout = pick(layoutsFor(game, here))
+    state.betsOpen = hasBets(state.layout)
     state.stake = pick(STAKES)
     state.task = pick(TASKS)
     state.difficulty = difficultyOf(state.round)
     state.seed = randomInt(2 ** 31)
     this.scores.clear()
     this.present.clear()
-    for (const player of state.players.values()) {
-      player.assign({ playing: true, done: false, gained: 0, sips: 0, hasTask: false, gives: false, won: false })
+    // W układzie każdy na każdego miejsce ma też rozłączony, bo może zdążyć wrócić.
+    const seats = [...state.players].filter(([, player]) => player.sessionId || state.layout === 'ffa')
+    const teams = drawTeams(state.layout, seats.map(([id, { plays, solos }]) => ({ id, plays, solos })))
+    for (const [id, player] of state.players) {
+      player.assign({ playing: teams.has(id), team: teams.get(id) ?? 0, bet: -1 })
+      player.assign({ done: false, gained: 0, sips: 0, hasTask: false, gives: false, won: false })
     }
     for (const [id, player] of state.players) {
       const others = [...state.players].filter(([other]) => other !== id).map(([, { points }]) => points)
@@ -225,26 +317,39 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private startPlay() {
-    this.present = new Set(this.connected())
+    const { players, layout } = this.state
+    const here = this.connected()
+    const teams = here.map((id) => players.get(id)!).filter((p) => p.playing).map((p) => p.team)
+    if (here.length >= MIN_PLAYERS && !isLineupReady(layout, teams)) return this.drawRound()
+    for (const player of players.values()) {
+      if (!player.playing) continue
+      player.plays++
+      if (layout === '1vRest' && player.team === 0) player.solos++
+    }
+    this.present = new Set(here)
     this.enterPhase('play')
   }
 
   private finishWhenAllDone() {
     if (this.state.phase !== 'play') return
-    const online = [...this.state.players.values()].filter((p) => p.playing && p.sessionId)
+    const playing = [...this.state.players.values()].filter((p) => p.playing)
+    // Przeciwnicy wyszli na dobre, więc nie ma już z kim grać.
+    if (new Set(playing.map((p) => p.team)).size < 2) return this.finishRound()
+    const online = playing.filter((p) => p.sessionId)
     // Gdy zniknęli wszyscy, czekamy do końca czasu: może ktoś zdąży wrócić.
     if (online.length > 0 && online.every((p) => p.done)) this.finishRound()
   }
 
   private finishRound() {
-    const { players, stake } = this.state
+    const { players, stake, layout } = this.state
     for (const [id, player] of players) if (!this.present.has(id)) player.playing = false
     const entries = [...players]
       .filter(([, player]) => player.playing)
-      .map(([id, { noAlcohol }]) => ({ id, noAlcohol, score: this.scores.get(id) ?? null }))
-    const verdicts = settle(entries, stake)
-    for (const [id, verdict] of verdicts) {
-      const player = players.get(id)!
+      .map(([id, { noAlcohol, team }]) => ({ id, noAlcohol, team, score: this.scores.get(id) ?? null }))
+    const verdicts = settleLayout(layout, entries, stake)
+    const winner = entries.find(({ id }) => verdicts.get(id)!.gained > 0)?.team
+    for (const [id, player] of players) {
+      const verdict = verdicts.get(id) ?? settleBet(player.bet, winner, player.noAlcohol)
       player.assign(verdict)
       player.points += verdict.gained
     }
