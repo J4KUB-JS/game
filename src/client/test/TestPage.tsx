@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { minigames } from '../../../minigames/index.ts'
 import { COLORS, MAX_PLAYERS } from '../../shared/config.ts'
 import type { Layout, Minigame, MinigamePlayer } from '../../shared/minigame.ts'
+import { MAX_SABOTAGES, SABOTAGES, toggleSabotage, type SabotageId } from '../../shared/sabotage.ts'
 import { MinigameStage } from '../MinigameStage.tsx'
 
 const NAMES = ['Ty', 'Ola', 'Bartek', 'Zosia', 'Wojtek', 'Kasia', 'Tomek', 'Ania']
@@ -20,6 +21,7 @@ interface Setup {
   meIndex: number
   difficulty: number
   handicap: number
+  sabotages: SabotageId[]
 }
 
 function makePlayers({ layout, count }: Setup): MinigamePlayer[] {
@@ -37,7 +39,7 @@ export function TestPage() {
   const [setup, setSetup] = useState<Setup>(() => {
     const wanted = new URLSearchParams(window.location.search).get('test')
     const game = minigames.find((g) => g.id === wanted) ?? minigames[0]!
-    return { id: game.id, layout: game.layouts[0]!, count: 4, meIndex: 0, difficulty: 3, handicap: 0 }
+    return { id: game.id, layout: game.layouts[0]!, count: 4, meIndex: 0, difficulty: 3, handicap: 0, sabotages: [] }
   })
   const [run, setRun] = useState<{ seed: number } | null>(null)
   const [result, setResult] = useState<string | null>(null)
@@ -55,6 +57,7 @@ export function TestPage() {
       seed: run.seed,
       difficulty: setup.difficulty,
       handicap: setup.handicap,
+      sabotages: setup.sabotages,
       onResult: (text: string) => {
         setResult(text)
         setRun(null)
@@ -104,6 +107,24 @@ export function TestPage() {
         Utrudnienie lidera: {setup.handicap}
         <input type="range" min={0} max={1} step={0.1} value={setup.handicap} onChange={(e) => change({ handicap: +e.target.value })} />
       </label>
+      <h2>Sabotaże, najwyżej {MAX_SABOTAGES} naraz</h2>
+      {SABOTAGES.map(({ id, name, description }) => {
+        const on = setup.sabotages.includes(id)
+        return (
+          <label key={id} className="toggle">
+            <input
+              type="checkbox"
+              style={{ flex: 'none' }}
+              checked={on}
+              disabled={!on && setup.sabotages.length >= MAX_SABOTAGES}
+              onChange={() => change({ sabotages: toggleSabotage(setup.sabotages, id) })}
+            />
+            <span>
+              {name}: <span style={{ fontWeight: 400 }}>{description}</span>
+            </span>
+          </label>
+        )
+      })}
       <label>
         Układ
         <select value={setup.layout} onChange={(e) => change({ layout: e.target.value as Layout })}>
@@ -141,6 +162,7 @@ interface RunProps {
   seed: number
   difficulty: number
   handicap: number
+  sabotages: SabotageId[]
   onResult(text: string): void
 }
 
