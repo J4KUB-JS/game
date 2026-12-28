@@ -1,11 +1,21 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Podpowiedz, Tabliczka, wstrzas } from '../wspolne/Klocki.tsx'
+import { Postac, type Mood } from '../wspolne/Postac.tsx'
+import { Bar } from './Bar.tsx'
 import { GLASSES, OVERFLOW, level, miss, targets } from './logic.ts'
 import css from './nalej.module.css'
 
 const PAUSE_MS = 900
+/** Dno kufla na rysunku i wysokość jednego milimetra. */
+const BOTTOM = 446
+const MM = 2.5
+/** Do tylu milimetrów błędu gracz jest zadowolony. */
+const NICE = 3
 
-export function View({ difficulty, handicap, seed, finish }: ViewProps) {
+const heightOf = (mm: number) => BOTTOM - mm * MM
+
+export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [lines] = useState(() => targets(seed))
   const [misses, setMisses] = useState<number[]>([])
   const [poured, setPoured] = useState(0)
@@ -57,22 +67,105 @@ export function View({ difficulty, handicap, seed, finish }: ViewProps) {
   }
   const release = (event: PointerEvent) => event.pointerId === finger.current && stop()
 
-  const last = misses[misses.length - 1]
-  const text =
-    phase === 'wait' ? 'Przytrzymaj' : phase === 'pour' ? 'Puść!' : last === OVERFLOW ? 'Przelane!' : last === 0 ? 'Idealnie!' : `${last} mm`
+  const last = misses[misses.length - 1] ?? 0
+  const done = phase === 'done'
+  const spilled = done && poured > 100
+  const mood: Mood = done ? (last <= NICE ? 'happy' : last > 12 ? 'hit' : 'ok') : phase === 'pour' ? (poured > 88 ? 'scared' : 'effort') : 'ok'
 
   return (
     <div className={css.game} onPointerDown={press} onPointerUp={release} onPointerCancel={release}>
-      <p className={css.count}>
-        Kufel {glass + 1} z {GLASSES}
-      </p>
-      <div className={css.glass}>
-        <div className={css.beer} style={{ transform: `scaleY(${Math.min(poured, 100) / 100})` }} />
-        <div className={css.line} style={{ bottom: `${target}%` }} />
+      <svg className={`${css.scene} ${done && last > 12 ? wstrzas : ''}`} viewBox="0 0 360 584" preserveAspectRatio="xMidYMax meet">
+        <Bar bg={me.bg} />
+        <svg x="2" y="372" width="90" height="108" overflow="visible">
+          <Postac bg={me.bg} ink={me.ink} mood={mood} />
+        </svg>
+        <Mug key={glass} poured={poured} target={target} pouring={phase === 'pour'} done={done} spilled={spilled} />
+      </svg>
+      <Tabliczka label={`${glass + 1} z ${GLASSES}`}>
+        <span>{misses.reduce((a, b) => a + b, 0)} mm</span>
+      </Tabliczka>
+      <div data-testid="nalej-text">
+        {phase === 'wait' && misses.length === 0 && <Podpowiedz>Przytrzymaj</Podpowiedz>}
+        {phase === 'pour' && misses.length === 0 && <Podpowiedz>Puść na kresce!</Podpowiedz>}
+        {done && (
+          <Okrzyk ton={last <= NICE ? 'good' : last > 12 ? 'bad' : 'ok'}>
+            {spilled ? 'Przelane!' : last === 0 ? 'Idealnie!' : `${last} mm`}
+          </Okrzyk>
+        )}
       </div>
-      <p className={css.text} data-testid="nalej-text">
-        {text}
-      </p>
     </div>
   )
 }
+
+interface MugProps {
+  poured: number
+  target: number
+  pouring: boolean
+  done: boolean
+  spilled: boolean
+}
+
+function Mug({ poured, target, pouring, done, spilled }: MugProps) {
+  const inside = useId()
+  const top = heightOf(Math.min(poured, 100))
+  const line = heightOf(target)
+  return (
+    <g className={css.mug}>
+      <clipPath id={inside}>
+        <path d={`M106 0h148v${BOTTOM - 18}q0 18-18 18H124q-18 0-18-18z`} />
+      </clipPath>
+      <ellipse className={css.shadow} cx="200" cy="463" rx="116" ry="11" />
+      {spilled && <path className={css.puddle} d="M70 474q-6-13 22-12 90-9 180 0 40-3 34 11 6 13-30 10-90 8-170 0-34 4-36-9z" />}
+
+      {/* Ucho za szkłem */}
+      <path className={css.handleInk} d="M258 246h26q30 0 30 32v74q0 34-32 34h-24" />
+      <path className={css.handle} d="M258 246h26q30 0 30 32v74q0 34-32 34h-24" />
+
+      <path className={css.back} d={`M106 196h148v${BOTTOM - 214}q0 18-18 18H124q-18 0-18-18z`} />
+      <g clipPath={`url(#${inside})`}>
+        {pouring && <Stream to={top} />}
+        {poured > 0 && (
+          <g transform={`translate(0 ${top})`}>
+            <rect fill="var(--beer)" x="100" y="0" width="160" height="280" />
+            <rect fill="var(--beer-dark)" x="226" y="0" width="34" height="280" />
+            <g className={css.bubbles}>
+              {[122, 143, 158, 176, 191, 207, 218, 134, 199].map((x, i) => (
+                <circle key={x} cx={x} cy="262" r={2 + (i % 3)} style={{ animationDelay: `${-i * 0.31}s` }} />
+              ))}
+            </g>
+            <path className={css.foam} d="M98 1v-9q6-9 16-5 6-9 18-4 9-7 19 0 10-8 21-1 11-7 21 1 9-7 19-1 11-5 17 3 14-6 33 7v9z" />
+            <path className={css.surface} d="M100 1h160" />
+          </g>
+        )}
+      </g>
+      {pouring && <Stream to={Math.min(top, 192)} />}
+
+      {/* Szkło */}
+      <path className={css.wallGlass} d={`M108 200v${BOTTOM - 216}q0 18 20 18h104q20 0 20-18V200`} />
+      <path className={css.ticks} d={[20, 40, 60, 80].map((mm) => `M112 ${heightOf(mm)}h14`).join('')} />
+      <path className={css.glare} d="M121 214v172M121 402v14" />
+      <path className={css.glass} d={`M101 194v${BOTTOM - 208}q0 24 24 24h110q24 0 24-24V194`} />
+      <path className={css.rim} d="M96 194h18M246 194h18" />
+      {spilled && (
+        <path
+          className={css.spill}
+          d="M92 206q-8-22 14-22 6-17 28-11 12-15 32-5 18-13 33 1 20-9 29 8 32-6 36 16 8 9 3 24v62q-1 12-9 12t-9-12v-30q-1-9-8-9t-8-9q-60 8-122 0-1 9-6 10t-5 11v58q-1 11-8 11t-8-11z"
+        />
+      )}
+
+      {/* Kreska leży na wszystkim, żeby piana jej nie zasłoniła */}
+      <path className={css.lineEdge} d={`M100 ${line}h160`} />
+      <path className={css.line} d={`M100 ${line}h160`} />
+      <path className={css.pointer} d={`M99 ${line}l-20-11v22zM261 ${line}l20-11v22z`} />
+      {done && !spilled && Math.abs(top - line) > 6 && <path className={css.gap} d={`M180 ${top}V${line}M168 ${top}h24`} />}
+    </g>
+  )
+}
+
+const Stream = ({ to }: { to: number }) => (
+  <g>
+    <path className={css.streamInk} d={`M180 134V${to}`} />
+    <path className={css.stream} d={`M180 134V${to}`} />
+    <path className={css.streamShine} d={`M177 136V${to}`} />
+  </g>
+)

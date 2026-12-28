@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Postac } from '../../minigames/wspolne/Postac.tsx'
 import type { Minigame, MinigamePlayer, ViewProps } from '../shared/minigame.ts'
 import { SABOTAGES, activeSabotages, type SabotageId } from '../shared/sabotage.ts'
 import { SabotageLayer } from './sabotage/SabotageLayer.tsx'
@@ -89,8 +90,8 @@ function Hud({ me, durationMs, sabotages, late }: HudProps) {
   const ending = !late && seconds <= ENDING_S
   return (
     <div className={`${css.hud} ${ending ? css.ending : ''}`}>
-      <span className={css.me} style={{ background: me.bg, color: me.ink }}>
-        {Array.from(me.name)[0]}
+      <span className={css.me}>
+        <Postac bg={me.bg} ink={me.ink} />
       </span>
       <div className={css.time}>
         {!late && <div className={css.fill} style={{ animationDuration: `${durationMs}ms` }} />}

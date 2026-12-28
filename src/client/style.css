@@ -3,7 +3,22 @@
   --ink: #17120e;
   --blue: #1f3bff;
   --red: #d92b12;
-  --display: 'Titan One', 'Figtree Variable', sans-serif;
+  --display: 'Gra L', 'Titan One', 'Figtree Variable', sans-serif;
+  /* Materiały baru: jasny i ciemny ton każdego. Kolory graczy tylko na graczach i ich rzeczach. */
+  --wall: #43286b;
+  --wall-dark: #331c55;
+  --floor: #2b3a67;
+  --floor-dark: #223056;
+  --wood: #d08a48;
+  --wood-dark: #a9662f;
+  --wood-deep: #6e3d1c;
+  --metal: #d3dae2;
+  --metal-dark: #929daa;
+  --beer: #ffb32e;
+  --beer-dark: #ec8d14;
+  --foam: #fffaf0;
+  --light: #ffe9a8;
+  --good: #12a150;
   font-family: 'Figtree Variable', system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.35;

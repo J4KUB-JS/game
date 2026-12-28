@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/titan-one'
+import './czcionka/gra-l.css'
 import '@fontsource-variable/figtree'
 import './style.css'
 

@@ -11,15 +11,11 @@
   background: var(--bg);
 }
 
+/* Postać gracza lekko wystaje poza pasek. */
 .me {
   flex: none;
   width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border: 3px solid var(--ink);
-  border-radius: 50%;
-  font: 400 1.125rem var(--display);
+  margin: -4px 2px -8px;
 }
 
 .time {
