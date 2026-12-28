@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { MinigamePlayer, ViewProps } from '../../src/shared/minigame.ts'
 import { PLAY_MS, RUSH_MS, WIN, judge, makeBeats, tolerance, type State, type Tap } from './logic.ts'
 import { sound, unlock } from './sound.ts'
+import { Okrzyk, Podpowiedz, Tabliczka, wstrzas, type Ton } from '../wspolne/Klocki.tsx'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
 import css from './lina.module.css'
+import { Dol, Kaluza, Podworko, Publicznosc } from './Podworko.tsx'
 
 /** Najdłużej tyle przed uderzeniem rusza obręcz. Przy szybkim rytmie rusza dopiero po poprzednim. */
 const LEAD_MS = 900
@@ -139,33 +141,43 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           : 'Za późno'
   const rush = !!state && !over && state.time >= PLAY_MS - RUSH_MS
   const title = over ? (result > 0 ? 'Wygrana!' : result < 0 ? 'Przegrana!' : 'Remis!') : rush ? 'Finał: siła x2!' : lead > 55 ? 'Dociągnij!' : lead < -55 ? 'Trzymaj!' : ''
+  const ton: Ton = over ? (result > 0 ? 'good' : result < 0 ? 'bad' : 'ok') : rush ? 'ok' : lead > 0 ? 'good' : 'bad'
   const ours = players.filter((player) => player.team === me.team)
   const theirs = players.filter((player) => player.team !== me.team)
 
   return (
     <div
-      className={`${css.game} ${rush ? css.rush : ''}`}
+      className={`${css.game} ${over && result < 0 ? wstrzas : ''}`}
       onPointerDown={press}
       onPointerUp={unlock}
       data-testid="lina"
     >
-      <p key={title} className={css.title} data-testid="lina-title">
-        {title}
-      </p>
+      <Podworko />
+      <Publicznosc />
+      <Dol />
+      <div className={`${css.night} ${rush ? css.rush : ''}`} />
       <div ref={field} className={css.field}>
+        <Kaluza />
         <div
           className={`${css.rope} ${over && result > 0 ? css.won : over && result < 0 ? css.lost : ''}`}
           data-testid="lina-rope"
           data-lead={Math.round(lead)}
           style={{ '--lead': lead / WIN } as CSSProperties}
         >
-          <div className={css.theirs} />
-          <div className={css.ours} />
           <div className={css.cord} />
-          <Team players={theirs} me={me} up over={over ? 0 - result : null} pulling={last?.pulls[1 - me.team]?.force ? last.beat : -1} />
+          <Team players={theirs} me={me} up over={over ? 0 - result : null} edge={lead > 55} pulling={last?.pulls[1 - me.team]?.force ? last.beat : -1} />
           <div className={css.flag} />
-          <Team players={ours} me={me} over={over ? result : null} pulling={tap && tap.quality > 0 ? tap.beat : -1} />
+          <Team players={ours} me={me} over={over ? result : null} edge={lead < -55} pulling={tap && tap.quality > 0 ? tap.beat : -1} />
         </div>
+        {over && result !== 0 && !calm() && (
+          <div className={`${css.dust} ${css.mud}`}>
+            {Array.from({ length: 18 }, (_, i) => {
+              const angle = (i / 18) * 2 * Math.PI
+              const far = 90 + (i % 3) * 34
+              return <i key={i} style={{ '--dx': `${Math.cos(angle) * far}px`, '--dy': `${Math.sin(angle) * far * 0.7 - 30}px` } as CSSProperties} />
+            })}
+          </div>
+        )}
         {last && mine?.together && !over && (
           <p key={last.beat} className={css.together}>
             Razem!{streak > 1 ? ` x${streak}` : ''}
@@ -181,23 +193,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             })}
           </div>
         )}
-        {over && result > 0 && (
-          <div className={css.confetti}>
-            {Array.from({ length: 36 }, (_, i) => (
-              <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 50}ms` }} />
-            ))}
-          </div>
-        )}
       </div>
       <div className={css.drum}>
-        <p
-          key={tap?.beat ?? -1}
-          className={tap ? `${css.word} ${css[lookOf(tap)]}` : css.hint}
-          data-testid="lina-word"
-        >
-          {word}
-          {tap?.quality === 1 && perfects.current > 1 ? ` x${perfects.current}` : ''}
-        </p>
         <div className={css.target}>
           {tap && tap.quality > 0 && <div key={tap.beat} className={`${css.wave} ${css[lookOf(tap)]}`} />}
           {tap?.quality === 1 && (
@@ -214,6 +211,38 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           {!over && <div ref={ring} className={css.ring} data-testid="lina-ring" />}
         </div>
       </div>
+      <Tabliczka label={rush ? 'Przewaga, siła x2' : 'Przewaga'}>
+        {result > 0 ? '+' : ''}
+        {result}
+      </Tabliczka>
+      <div className={css.shout} data-testid="lina-title">
+        {title && (
+          <Okrzyk key={title} ton={ton} znika={!over}>
+            {title}
+          </Okrzyk>
+        )}
+      </div>
+      {!over && (
+        <div data-testid="lina-word">
+          {tap ? (
+            <p key={tap.beat} className={`${css.word} ${css[lookOf(tap)]}`}>
+              {word}
+              {tap.quality === 1 && perfects.current > 1 ? ` x${perfects.current}` : ''}
+            </p>
+          ) : (
+            <Podpowiedz>
+              <span className={css.hint}>{word}</span>
+            </Podpowiedz>
+          )}
+        </div>
+      )}
+      {over && result > 0 && (
+        <div className={css.confetti}>
+          {Array.from({ length: 36 }, (_, i) => (
+            <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 50}ms` }} />
+          ))}
+        </div>
+      )}
       {touch && (
         <div key={touch.n} className={`${css.touch} ${css[touch.look]}`} style={{ left: touch.x, top: touch.y }} />
       )}
@@ -227,12 +256,14 @@ interface TeamProps {
   up?: boolean
   /** Wynik tej pary po końcu gry albo null. */
   over: number | null
+  /** Para stoi już przy samej kałuży. */
+  edge: boolean
   /** Numer uderzenia, w którym para pociągnęła: jego zmiana odpala animację. */
   pulling: number
 }
 
-function Team({ players, me, up, over, pulling }: TeamProps) {
-  const mood: Mood = over === null ? (pulling >= 0 ? 'effort' : 'ok') : over > 0 ? 'happy' : over < 0 ? 'hit' : 'ok'
+function Team({ players, me, up, over, edge, pulling }: TeamProps) {
+  const mood: Mood = over === null ? (edge ? 'scared' : pulling >= 0 ? 'effort' : 'ok') : over > 0 ? 'happy' : over < 0 ? 'hit' : 'ok'
   return (
     <div className={`${css.team} ${up ? css.up : css.down}`}>
       {players.map((player) => (
