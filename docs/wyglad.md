@@ -1,6 +1,6 @@
 # Wspólny wygląd gry
 
-Stan: 29.12.2026. Wzór jest gotowy na Nalej do kreski i Kapslach, czeka na zgodę Jakuba. Potem przechodzą na niego pozostałe ekrany i gry. Zasady i trudność gier się nie zmieniają.
+Stan: 29.12.2026. Wzór jest gotowy na Nalej do kreski i Kapslach, przyjęty przez Jakuba 29.12. Teraz przechodzą na niego pozostałe ekrany i gry. Zasady i trudność gier się nie zmieniają.
 
 ## Świat
 
