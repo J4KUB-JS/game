@@ -1,14 +1,14 @@
-/* Rozmiar planszy liczy się z pola gry (cqw, cqh), więc wszystko mieści się bez przewijania. */
+/* Stół wypełnia cały ekran, a mata z planszą leży pośrodku. Jej rozmiar liczy się z pola gry (cqw, cqh). */
 .game {
   position: relative;
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   container-type: size;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--wood);
   touch-action: none;
 }
 
@@ -17,35 +17,42 @@
   pointer-events: none;
 }
 
-.top,
-.board {
-  width: min(100cqw - 14px, (100cqh - 104px) * 7 / 9);
-}
-
-.top {
-  height: 48px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.table {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
 }
 
 .board {
-  display: block;
-  flex: none;
+  position: relative;
+  width: min(100cqw - 14px, (100cqh - 132px) * 7 / 9);
   aspect-ratio: 7 / 9;
-  border-radius: 14px;
-  background: #35306b;
-  box-shadow: 0 0 0 4px var(--ink);
 }
 
-.points {
-  font: 400 2.75rem / 1 var(--display);
+.roads,
+.moving {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
 }
 
-.points small {
-  margin-left: 6px;
-  font-size: 1.125rem;
+/* Warstwa ruchu wystaje o pół pola z każdej strony, tak jak BLEED w draw.ts. */
+.moving {
+  inset: calc(-100% / 18) auto auto calc(-100% / 14);
+  width: calc(100% * 8 / 7);
+  height: calc(100% * 10 / 9);
+}
+
+.who {
+  position: absolute;
+  left: 48%;
+  bottom: 99%;
+  width: 12%;
 }
 
 .bump {
@@ -59,23 +66,10 @@
   }
 }
 
+/* Dłuższe zdania mieszczą się w jednej linii na najmniejszym telefonie. */
 .text {
-  height: 24px;
-  flex: none;
-  font-weight: 800;
-  line-height: 24px;
+  font-size: 0.9rem;
   white-space: nowrap;
-}
-
-.over {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  font: 400 3.5rem / 1.15 var(--display);
-  color: #fff;
-  background: rgb(23 18 14 / 0.72);
 }
 
 @media (prefers-reduced-motion: reduce) {
