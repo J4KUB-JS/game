@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { MIN_PLAYERS, RESULT_MIN_MS, ROUNDS } from '../shared/config.ts'
 import { Avatar, type GameView, type PlayerView, type ScreenProps } from './Game.tsx'
+import { taskSeconds } from '../shared/tasks.ts'
+import { TaskTimer } from './TaskTimer.tsx'
 import css from './game.module.css'
 import { SabotagePicker } from './SabotagePicker.tsx'
 import { leaveRoom, send } from './session.ts'
@@ -84,10 +86,11 @@ export function Result({ room, state, myId }: ScreenProps) {
         </ul>
       )}
       {showTask && (
-        <p className="result">
+        <div className="result">
           {giveaway ? 'Bez alkoholu? Zamiast łyków: ' : 'Zadanie: '}
           {state.task}
-        </p>
+          {taskSeconds(state.task) && <TaskTimer seconds={taskSeconds(state.task)!} />}
+        </div>
       )}
       {state.round < ROUNDS && <SabotagePicker room={room} state={state} myId={myId} />}
       <Table state={state} myId={myId} gains />

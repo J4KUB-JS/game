@@ -74,8 +74,11 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
 
   return (
     <div className={css.game} onPointerDown={press} onPointerUp={release} onPointerCancel={release}>
-      <svg className={`${css.scene} ${done && last > 12 ? wstrzas : ''}`} viewBox="0 0 360 584" preserveAspectRatio="xMidYMax meet">
+      {/* Tło na osobnej warstwie: ruch kufla nie każe rysować go od nowa. */}
+      <svg className={`${css.scene} ${css.still}`} viewBox="0 0 360 584" preserveAspectRatio="xMidYMax meet">
         <Bar bg={me.bg} />
+      </svg>
+      <svg className={`${css.scene} ${done && last > 12 ? wstrzas : ''}`} viewBox="0 0 360 584" preserveAspectRatio="xMidYMax meet">
         <svg x="2" y="372" width="90" height="108" overflow="visible">
           <Postac bg={me.bg} ink={me.ink} mood={mood} />
         </svg>

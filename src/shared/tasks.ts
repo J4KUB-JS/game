@@ -16,3 +16,9 @@ export const TASKS = [
   'Wymień pięć rodzajów sera w 10 sekund.',
   'Przedstaw osobę po lewej jak gwiazdę wieczoru.',
 ]
+
+/** Ile sekund trwa zadanie, jeśli jest na czas. */
+export function taskSeconds(task: string): number | null {
+  const found = /(\d+) sekund/.exec(task)
+  return found ? Number(found[1]) : null
+}

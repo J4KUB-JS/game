@@ -91,8 +91,11 @@ export function View({ me, players, handicap, state, send }: ViewProps) {
   return (
     <div className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={cancel}>
       <div className={css.board} ref={board}>
-        <svg className={`${css.svg} ${game && !playing ? wstrzas : ''}`} viewBox={`${-HALF} ${-HALF} ${HALF * 2} ${HALF * 2}`}>
+        {/* Podłoga na osobnej warstwie: ruch kapsli nie każe rysować jej od nowa. */}
+        <svg className={`${css.svg} ${css.still}`} viewBox={`${-HALF} ${-HALF} ${HALF * 2} ${HALF * 2}`}>
           <Podloga />
+        </svg>
+        <svg className={`${css.svg} ${game && !playing ? wstrzas : ''}`} viewBox={`${-HALF} ${-HALF} ${HALF * 2} ${HALF * 2}`}>
           <Stol ref={tableRef} />
           {game &&
             order.map((player) => {

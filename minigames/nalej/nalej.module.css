@@ -15,6 +15,10 @@
   pointer-events: none;
 }
 
+.still {
+  will-change: transform;
+}
+
 .ink,
 .ink > * {
   stroke: var(--ink);
@@ -53,8 +57,7 @@
 
 .cone {
   fill: var(--light);
-  opacity: 0.16;
-  animation: lamp 3.2s ease-in-out infinite alternate;
+  opacity: 0.18;
 }
 
 .plank {
@@ -236,14 +239,7 @@
   }
 }
 
-@keyframes lamp {
-  to {
-    opacity: 0.23;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .cone,
   .mug,
   .bubbles circle,
   .streamShine,

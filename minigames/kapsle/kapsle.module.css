@@ -16,11 +16,14 @@
 }
 
 .board {
+  position: relative;
   width: min(100%, 60dvh);
   aspect-ratio: 1;
 }
 
 .svg {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -28,8 +31,8 @@
 }
 
 /* Podłoga */
-.lamp {
-  animation: lamp 3.2s ease-in-out infinite alternate;
+.still {
+  will-change: transform;
 }
 
 .stool {
@@ -226,14 +229,7 @@
   }
 }
 
-@keyframes lamp {
-  from {
-    opacity: 0.8;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .lamp,
   .ready {
     animation: none;
   }

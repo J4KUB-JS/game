@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { minigames } from '../../minigames/index.ts'
 import { hasBets, roundPlayers } from '../shared/layouts.ts'
 import { Avatar, type ScreenProps } from './Game.tsx'
 import css from './game.module.css'
 import { MinigameStage } from './MinigameStage.tsx'
 import { HitNotice, hitsOn } from './SabotagePicker.tsx'
+import { useSteadyState } from './playout.ts'
 import { leaveRoom, send } from './session.ts'
 import { canBet, LAYOUT_NAMES, Sides, teamNames } from './Sides.tsx'
+import { Watch } from './Watch.tsx'
 
 const noop = () => {}
 
@@ -25,7 +27,8 @@ export function Play(props: ScreenProps) {
 
   const shared = game?.mode === 'shared'
   // Ten sam obiekt, dopóki nie przyjdzie nowy stan: po jego zmianie minigra poznaje nowy ruch.
-  const sharedState = useMemo<unknown>(() => (state.shared ? JSON.parse(state.shared) : undefined), [state.shared])
+  const sharedState = useSteadyState(room, shared && Boolean(state.shared), state.shared)
+  const [watching, setWatching] = useState(false)
 
   const inRound = Object.entries(state.players).filter(([, player]) => player.playing)
 
@@ -53,6 +56,19 @@ export function Play(props: ScreenProps) {
   // W pojedynku i 2 na 2 reszta stołu patrzy. Kto dołączył do innego układu w trakcie, czeka na swoją rundę.
   if (!me.playing && state.layout !== 'ffa') {
     const betting = canBet(props)
+    const canWatch = game && sharedState !== undefined
+    if (canWatch && watching) {
+      return (
+        <Watch
+          game={game}
+          players={roundPlayers(Object.entries(state.players))}
+          state={sharedState}
+          difficulty={state.difficulty}
+          seed={state.seed}
+          onClose={() => setWatching(false)}
+        />
+      )
+    }
     return (
       <main>
         <h1 className="title">{betting ? 'Kto wygra?' : LAYOUT_NAMES[state.layout]}</h1>
@@ -67,6 +83,11 @@ export function Play(props: ScreenProps) {
         </p>
         <Sides {...props} />
         {game && <p className={css.note}>Minigra: {game.name}</p>}
+        {canWatch && (
+          <button type="button" className="primary" onClick={() => setWatching(true)}>
+            Oglądaj grę
+          </button>
+        )}
         <button type="button" className="quiet" onClick={leaveRoom}>
           Wyjdź z pokoju
         </button>

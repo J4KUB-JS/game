@@ -18,7 +18,7 @@ export const Podloga = memo(function Podloga() {
         </radialGradient>
       </defs>
       <rect x="-600" y="-600" width="1200" height="1200" fill={`url(#${id}p)`} />
-      <circle className={css.lamp} r="190" cy="-10" fill={`url(#${id}l)`} />
+      <circle r="190" cy="-10" fill={`url(#${id}l)`} />
       {[[78, -140], [-78, -140], [-84, 142], [84, 142], [172, 0], [-172, 0], [0, -196], [0, 200]].map(([x, y]) => (
         <g key={`${x},${y}`} transform={`translate(${x} ${y})`}>
           <ellipse className={css.shadow} cx="5" cy="9" rx="28" ry="27" />
