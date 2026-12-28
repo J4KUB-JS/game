@@ -2,13 +2,18 @@ import { seededRandom } from '../../src/shared/random.ts'
 
 // Szerokości i pozycje są w procentach szerokości pola, więc każdy telefon gra na tym samym.
 export const DURATION_MS = 30_000
-/** Tuż przed końcem czasu oddajemy wynik sami, bo szkielet uznałby gracza za bezczynnego. */
-export const LIMIT_MS = DURATION_MS - 700
+/** Wtedy kończymy sami i pokazujemy finał. Szkielet uznałby gracza bez wyniku za bezczynnego. */
+export const LIMIT_MS = DURATION_MS - 1500
 /** Taki błąd liczy się jako idealne trafienie: kufel się nie zwęża. */
-export const PERFECT = 1.5
-export const PERFECT_BONUS = 0.5
+export const PERFECT = 1.8
 /** Węższy skrawek nie ustoi. */
 export const MIN_WIDTH = 2
+/** Od tylu idealnych z rzędu kufel odrasta o `REGROW` za każde kolejne. */
+export const REGROW_FROM = 3
+export const REGROW = 3
+export const MAX_STREAK = 5
+/** W każdej piątce kufli jeden jest złoty i wart dwa razy tyle. */
+export const GOLD_EVERY = 5
 
 export interface Mug {
   /** Lewa krawędź. */
@@ -30,12 +35,16 @@ export function base(handicap: number): Mug {
   return { x: (100 - width) / 2, width }
 }
 
-/** Czy kolejny kufel rusza z prawej strony. Tak samo u wszystkich graczy. */
-export function sides(seed: number): (index: number) => boolean {
+/** Z której strony rusza kolejny kufel i czy jest złoty. Tak samo u wszystkich graczy. */
+export function mugs(seed: number): (index: number) => { fromRight: boolean; gold: boolean } {
   const random = seededRandom(seed)
-  const drawn: boolean[] = []
+  const drawn: { fromRight: boolean; gold: boolean }[] = []
   return (index) => {
-    while (drawn.length <= index) drawn.push(random() < 0.5)
+    while (drawn.length <= index) {
+      // Pierwszy w piątce nigdy nie jest złoty, żeby nikt nie dostał złotego na dzień dobry.
+      const golden = 1 + Math.floor(random() * (GOLD_EVERY - 1))
+      for (let i = 0; i < GOLD_EVERY; i++) drawn.push({ fromRight: random() < 0.5, gold: i === golden })
+    }
     return drawn[index]!
   }
 }
@@ -66,4 +75,35 @@ export function land(top: Mug, x: number): Landing {
   }
 }
 
-export const points = (placed: number, perfects: number) => placed + perfects * PERFECT_BONUS
+/** Kufel to 10 punktów, idealny dodatkowo 5 za każdy stopień serii. Złoty liczy się podwójnie. */
+export function points(streak: number, gold: boolean): number {
+  return (10 + 5 * Math.min(streak, MAX_STREAK)) * (gold ? 2 : 1)
+}
+
+export interface Run {
+  /** Na dole stoi beczka, dlatego kufli jest o jeden mniej niż pięter. */
+  tower: Mug[]
+  /** Idealne trafienia z rzędu. */
+  streak: number
+  score: number
+  /** Ostatni upuszczony kufel. */
+  last: (Landing & { gained: number; gold: boolean }) | null
+}
+
+export const newRun = (handicap: number): Run => ({ tower: [base(handicap)], streak: 0, score: 0, last: null })
+
+export function drop(run: Run, x: number, gold: boolean): Run {
+  const landing = land(run.tower.at(-1)!, x)
+  if (!landing.mug) return { ...run, streak: 0, last: { ...landing, gained: 0, gold } }
+  const streak = landing.perfect ? run.streak + 1 : 0
+  const mug = streak >= REGROW_FROM ? grow(landing.mug, run.tower[0]!.width) : landing.mug
+  const gained = points(streak, gold)
+  return { tower: [...run.tower, mug], streak, score: run.score + gained, last: { ...landing, mug, gained, gold } }
+}
+
+/** Odrasta równo z obu stron, najwyżej do szerokości beczki i nie poza pole. */
+function grow(mug: Mug, max: number): Mug {
+  const width = Math.min(max, mug.width + REGROW)
+  const x = mug.x - (width - mug.width) / 2
+  return { x: Math.max(0, Math.min(100 - width, x)), width }
+}

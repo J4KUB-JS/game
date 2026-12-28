@@ -1,11 +1,14 @@
 import { expect, test } from 'vitest'
 import { seededRandom } from '../../src/shared/random.ts'
-import { base, land, points, position, sides, speed } from './logic.ts'
+import { GOLD_EVERY, drop, land, mugs, newRun, points, position, speed } from './logic.ts'
 
-test('strony startu są te same dla wszystkich', () => {
-  const draw = (seed: number) => Array.from({ length: 30 }, (_, i) => sides(seed)(i))
+test('kufle są te same dla wszystkich, a w każdej piątce jeden jest złoty', () => {
+  const draw = (seed: number) => Array.from({ length: 30 }, (_, i) => mugs(seed)(i))
   expect(draw(7)).toEqual(draw(7))
   expect(draw(7)).not.toEqual(draw(8))
+  for (let i = 0; i < 30; i += GOLD_EVERY) {
+    expect(draw(3).slice(i, i + GOLD_EVERY).filter((mug) => mug.gold)).toHaveLength(1)
+  }
 })
 
 test('kufel jeździ od ściany do ściany i nie wychodzi poza pole', () => {
@@ -32,10 +35,27 @@ test('równe trafienie nie zwęża kufla, a pudło kończy grę', () => {
   expect(land(top, 69).mug).toBeNull()
 })
 
-test('kufel jest zawsze wart więcej niż bonus', () => {
-  expect(points(0, 0)).toBe(0)
-  expect(points(5, 2)).toBe(6)
-  expect(points(1, 0)).toBeGreaterThan(points(1, 1) - points(1, 0))
+test('seria podbija punkty, a złoty kufel je podwaja', () => {
+  expect([0, 1, 2, 5, 9].map((streak) => points(streak, false))).toEqual([10, 15, 20, 35, 35])
+  expect(points(2, true)).toBe(40)
+})
+
+test('po trzecim idealnym z rzędu kufel odrasta, ale nie ponad beczkę', () => {
+  let run = drop(newRun(0), 39, false)
+  expect(run.tower[1]).toEqual({ x: 39, width: 32 })
+  for (let i = 0; i < 2; i++) run = drop(run, 39, false)
+  expect(run.tower.at(-1)!.width).toBe(32)
+  run = drop(run, 39, false)
+  expect(run.tower.at(-1)).toEqual({ x: 37.5, width: 35 })
+  for (let i = 0; i < 9; i++) run = drop(run, run.tower.at(-1)!.x, false)
+  expect(run.tower.at(-1)!.width).toBe(42)
+  expect(run.streak).toBe(12)
+})
+
+test('pudło zeruje serię, a punkty i wieża zostają', () => {
+  const run = drop(drop(newRun(0), 29, false), 90, true)
+  expect(run).toMatchObject({ score: 15, streak: 0, last: { mug: null, gained: 0 } })
+  expect(run.tower).toHaveLength(2)
 })
 
 /** Średnia wysokość wieży gracza, który myli się w czasie średnio o kilkadziesiąt ms. */
@@ -44,13 +64,12 @@ function averageTower(difficulty: number, handicap: number): number {
   const games = 400
   let total = 0
   for (let game = 0; game < games; game++) {
-    let top = base(handicap)
+    let run = newRun(handicap)
     // W 30 s mieści się około 20 kufli.
     for (let placed = 0; placed < 20; placed++) {
       const errorMs = (random() + random() + random() - 1.5) * 120
-      const { mug } = land(top, top.x + (errorMs / 1000) * speed(difficulty, placed))
-      if (!mug) break
-      top = mug
+      run = drop(run, run.tower.at(-1)!.x + (errorMs / 1000) * speed(difficulty, placed), false)
+      if (!run.last!.mug) break
       total++
     }
   }

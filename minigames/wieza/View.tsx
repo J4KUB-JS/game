@@ -1,33 +1,41 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
-import { LIMIT_MS, base, land, points, position, sides, speed, type Landing, type Mug } from './logic.ts'
+import { LIMIT_MS, MAX_STREAK, REGROW_FROM, drop, mugs, newRun, position, speed, type Mug, type Run } from './logic.ts'
+import { sound, unlock } from './sound.ts'
 import css from './wieza.module.css'
 
-/** Lot kufla i chwila spokoju, w której przypadkowe drugie stuknięcie nic nie robi. */
-const FALL_MS = 240
-const OVER_MS = 900
+/** Lot kufla. W tym czasie przypadkowe drugie stuknięcie nic nie robi. */
+const FALL_MS = 180
+const FINALE_MS = 1000
+const HURRY_MS = 5000
 /** Od tylu poziomów kamera jedzie w górę razem z wieżą. */
-const VISIBLE = 4
+const VISIBLE = 3
+/** Co pięć kufli zmienia się tło. */
+const SKIES = ['#ffc928', '#ffa552', '#ff9db0', '#8fd3ff', '#b6ee8a']
+const PRAISE = ['Idealnie!', 'Pięknie!', 'Mistrz!', 'Szaleństwo!', 'Legenda!']
 
 const place = ({ x, width }: Mug, level: number) =>
   ({ left: `${x}cqw`, width: `${width}cqw`, '--level': level }) as CSSProperties
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
-  const [side] = useState(() => sides(seed))
-  // Na dole stoi beczka, dlatego postawionych kufli jest o jeden mniej niż pięter.
-  const [tower, setTower] = useState<Mug[]>(() => [base(handicap)])
-  const [perfects, setPerfects] = useState(0)
-  const [phase, setPhase] = useState<'move' | 'fall' | 'over'>('move')
-  const [dropX, setDropX] = useState(0)
-  const [last, setLast] = useState<Landing | null>(null)
-  const mover = useRef<HTMLDivElement>(null)
-  const start = useRef(0)
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+  const [next] = useState(() => mugs(seed))
+  const [run, setRun] = useState<Run>(() => newRun(handicap))
+  const [phase, setPhase] = useState<'move' | 'fall' | 'miss' | 'end'>('move')
+  const [dropX, setDropX] = useState(0)
+  const [hurry, setHurry] = useState(false)
+  const mover = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLDivElement>(null)
+  const start = useRef(0)
+  const timeUp = useRef(false)
+
+  const { tower, streak, score, last } = run
   const placed = tower.length - 1
   const top = tower[placed]!
-  const score = points(placed, perfects)
-  const where = () =>
-    position(performance.now() - start.current, top.width, speed(difficulty, placed), side(placed))
+  const { fromRight, gold } = next(placed)
+  const over = phase === 'miss' || phase === 'end'
+  const where = () => position(performance.now() - start.current, top.width, speed(difficulty, placed), fromRight)
 
   // Pozycję liczymy z czasu, a nie z liczby klatek, i wpisujemy wprost do elementu, bez renderowania.
   useEffect(() => {
@@ -43,68 +51,149 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   useEffect(() => {
     if (phase !== 'fall') return
     const timer = setTimeout(() => {
-      const landing = land(top, dropX)
-      setLast(landing)
-      if (!landing.mug) return setPhase('over')
-      setTower([...tower, landing.mug])
-      if (landing.perfect) setPerfects(perfects + 1)
-      setPhase('move')
+      const after = drop(run, dropX, gold)
+      setRun(after)
+      celebrate(after)
+      setPhase(!after.last!.mug ? 'miss' : timeUp.current ? 'end' : 'move')
     }, FALL_MS)
     return () => clearTimeout(timer)
   }, [phase])
 
   useEffect(() => {
-    if (phase !== 'over') return
-    const timer = setTimeout(() => finish(score), OVER_MS)
+    if (!over) return
+    if (phase === 'end') sound.finale()
+    const timer = setTimeout(() => finish(score), FINALE_MS)
     return () => clearTimeout(timer)
-  }, [phase])
+  }, [over])
 
-  // Koniec czasu: kto stawiał kufle, dostaje wynik. Kto nic nie zrobił, zostaje bez wyniku.
-  const current = useRef<number | null>(null)
-  current.current = placed > 0 || phase !== 'move' ? score : null
+  // Koniec czasu: kto stawiał kufle, ma finał i wynik. Kto nic nie zrobił, zostaje bez wyniku.
+  const played = useRef(false)
   useEffect(() => {
-    const timer = setTimeout(() => current.current !== null && finish(current.current), LIMIT_MS)
-    return () => clearTimeout(timer)
+    const timers = [setTimeout(() => setHurry(true), LIMIT_MS - HURRY_MS)]
+    for (let ms = HURRY_MS; ms > 0; ms -= 1000) timers.push(setTimeout(sound.tick, LIMIT_MS - ms))
+    timers.push(
+      setTimeout(() => {
+        timeUp.current = true
+        // Kufel w locie jeszcze się liczy.
+        if (played.current) setPhase((now) => (now === 'move' ? 'end' : now))
+      }, LIMIT_MS),
+    )
+    return () => timers.forEach(clearTimeout)
   }, [])
 
+  function celebrate({ last, streak }: Run) {
+    if (!last) return
+    if (!last.mug) sound.miss()
+    else sound.thud()
+    if (last.perfect) sound.perfect(streak)
+    if (last.mug && last.gold) sound.gold()
+    // Wibracje ma tylko Android.
+    navigator.vibrate?.(!last.mug ? [60, 40, 120] : last.perfect ? [15, 30, 25] : 12)
+    if (calm()) return
+    const power = !last.mug ? 12 : last.perfect ? 3 + Math.min(streak, MAX_STREAK) : 2
+    field.current?.animate?.(
+      [
+        { transform: 'none' },
+        { transform: `translate(${power / 2}px, ${power}px) scale(${last.perfect ? 1 + power / 250 : 1})` },
+        { transform: `translate(${-power / 2}px, ${-power / 2}px)` },
+        { transform: 'none' },
+      ],
+      { duration: last.mug ? 200 : 380, easing: 'ease-out' },
+    )
+  }
+
   function press() {
+    unlock()
     if (phase !== 'move') return
+    played.current = true
     setDropX(where())
     setPhase('fall')
   }
 
-  const text = phase === 'over' ? 'Pudło!' : !last ? 'Stuknij!' : last.perfect ? 'Idealnie!' : ''
-  const moving = { x: phase === 'move' ? (side(placed) ? 100 - top.width : 0) : dropX, width: top.width }
+  const narrow = last?.mug && !last.perfect && last.mug.width < last.cut!.width
+  const text =
+    phase === 'miss'
+      ? 'Pudło!'
+      : phase === 'end'
+        ? 'Koniec!'
+        : !last
+          ? 'Stuknij!'
+          : last.perfect
+            ? PRAISE[Math.min(streak, PRAISE.length) - 1]
+            : narrow
+              ? 'O włos!'
+              : last.gold
+                ? 'Złoty!'
+                : ''
+  const moving = { x: phase === 'move' ? (fromRight ? 100 - top.width : 0) : dropX, width: top.width }
+  const middle = { left: `${top.x + top.width / 2}cqw`, '--level': placed } as CSSProperties
+  const burst = !last?.mug ? 0 : last.gold ? 18 : last.perfect ? 8 + 2 * Math.min(streak, MAX_STREAK) : 4
 
   return (
-    <div className={css.game} onPointerDown={press}>
+    <div
+      className={`${css.game} ${hurry && !over ? css.hurry : ''}`}
+      style={{ background: SKIES[Math.floor(placed / 5) % SKIES.length] }}
+      onPointerDown={press}
+    >
       <div className={css.head}>
-        <p className={css.count} data-testid="wieza-count">
-          {placed}
+        <p key={`score${score}`} className={css.score} data-testid="wieza-score">
+          {score}
         </p>
-        <p key={tower.length} className={css.text} data-testid="wieza-text">
+        <p key={`text${placed}${over}`} className={css.text} data-testid="wieza-text">
           {text}
         </p>
+        <div className={css.streak} aria-label={`Seria: ${streak}`}>
+          {Array.from({ length: MAX_STREAK }, (_, i) => (
+            <span key={i} className={i < streak ? css.lit : ''} />
+          ))}
+        </div>
       </div>
-      <div className={css.field}>
+      <div ref={field} className={css.field}>
         <div className={css.world} style={{ '--camera': Math.max(0, placed - VISIBLE) } as CSSProperties}>
           <div className={css.bar} />
-          {tower.map((mug, level) =>
-            level === 0 ? (
-              <div key={level} className={css.keg} style={{ ...place(mug, level), background: me.bg }} />
-            ) : (
-              <div key={level} className={css.mug} style={place(mug, level)} />
-            ),
+          {tower.map((mug, level) => {
+            const look =
+              level === 0 ? css.keg : `${css.mug} ${css.landed} ${next(level - 1).gold ? css.gold : ''}`
+            const color = level === 0 ? { background: me.bg } : {}
+            return <div key={level} data-level={level} className={look} style={{ ...place(mug, level), ...color }} />
+          })}
+          {last?.mug && last.cut && (
+            <div key={`cut${placed}`} className={`${css.mug} ${css.cut}`} style={place(last.cut, placed)} />
           )}
-          {last?.cut && <div key={`cut${placed}`} className={`${css.mug} ${css.cut}`} style={place(last.cut, placed)} />}
-          <div
-            key={`mover${placed}`}
-            ref={mover}
-            data-testid="wieza-mover"
-            className={`${css.mug} ${phase === 'fall' ? css.fall : phase === 'over' ? css.miss : ''}`}
-            style={place(moving, tower.length + 1.4)}
-          />
+          {last?.mug && (
+            <div key={`fx${placed}`} className={css.effects} style={middle}>
+              {last.perfect && <i className={css.ring} />}
+              {Array.from({ length: burst }, (_, i) => {
+                const angle = (i / burst) * 2 * Math.PI
+                const far = 16 + (i % 3) * 8
+                const style = { '--dx': `${Math.cos(angle) * far}cqw`, '--dy': `${Math.sin(angle) * far}cqw` }
+                return <i key={i} className={last.gold ? css.spark : css.foam} style={style as CSSProperties} />
+              })}
+              <b className={css.gain}>+{last.gained}</b>
+            </div>
+          )}
+          {phase !== 'end' && (
+            <div
+              key={`mover${placed}`}
+              ref={mover}
+              data-testid="wieza-mover"
+              className={`${css.mug} ${gold ? css.gold : ''} ${phase === 'fall' ? css.fall : phase === 'miss' ? css.miss : ''}`}
+              style={place(moving, tower.length + 1.4)}
+            />
+          )}
         </div>
+        {phase === 'end' && (
+          <div className={css.confetti}>
+            {Array.from({ length: 36 }, (_, i) => (
+              <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 50}ms` }} />
+            ))}
+          </div>
+        )}
+        {streak >= REGROW_FROM && !over && (
+          <p key={`grow${placed}`} className={css.grow}>
+            Kufel rośnie!
+          </p>
+        )}
       </div>
     </div>
   )
