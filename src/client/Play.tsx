@@ -5,6 +5,7 @@ import { Avatar, type ScreenProps } from './Game.tsx'
 import css from './game.module.css'
 import { MinigameStage } from './MinigameStage.tsx'
 import { leaveRoom, send } from './session.ts'
+import { LAYOUT_NAMES, Sides } from './Sides.tsx'
 
 const noop = () => {}
 
@@ -42,6 +43,20 @@ export function Play({ room, state, myId, live }: ScreenProps) {
         // Wspólną grę kończy serwer i sam zna wyniki.
         onEnd={shared ? noop : setScore}
       />
+    )
+  }
+
+  // W pojedynku i 2 na 2 reszta stołu patrzy. Kto dołączył do innego układu w trakcie, czeka na swoją rundę.
+  if (!me.playing && state.layout !== 'ffa') {
+    return (
+      <main>
+        <h1 className="title">{LAYOUT_NAMES[state.layout]}</h1>
+        <p className="rule">Tę rundę oglądasz. {game && `Grają w: ${game.name}.`}</p>
+        <Sides state={state} />
+        <button type="button" className="quiet" onClick={leaveRoom}>
+          Wyjdź z pokoju
+        </button>
+      </main>
     )
   }
 

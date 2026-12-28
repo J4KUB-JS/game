@@ -5,7 +5,8 @@ import { server } from '../src/server/app.ts'
 import type { GameRoom } from '../src/server/GameRoom.ts'
 import { COUNTDOWN_MS, GRACE_MS, RESULT_MIN_MS, ROOM_NAME, ROUNDS, WHEEL_MS } from '../src/shared/config.ts'
 import type { Minigame } from '../src/shared/minigame.ts'
-import { difficultyOf, playable, settle, STAKES, type Stake } from '../src/shared/round.ts'
+import { playable } from '../src/shared/layouts.ts'
+import { difficultyOf, settle, STAKES, type Stake } from '../src/shared/round.ts'
 import { TASKS } from '../src/shared/tasks.ts'
 
 let game: ColyseusTestServer
@@ -133,7 +134,7 @@ describe('3. koło', () => {
       fake('a'),
       fake('b'),
       fake('c'),
-      fake('para', { layouts: ['duel', '2v2'] }),
+      fake('para', { layouts: ['2v2'] }),
     ]
     const ids: string[] = []
     phones[0]!.send('start', null)
@@ -163,7 +164,7 @@ describe('3. koło', () => {
 
   test('w repo jest gra do wylosowania, a czasy w pokoju są prawdziwe', async () => {
     const room = await game.createRoom<GameRoom>(ROOM_NAME)
-    expect(playable(room.games).length).toBeGreaterThan(0)
+    expect(playable(room.games, 2).length).toBeGreaterThan(0)
     expect([room.wheelMs, room.countdownMs, room.graceMs, room.resultMinMs]).toEqual([
       WHEEL_MS,
       COUNTDOWN_MS,

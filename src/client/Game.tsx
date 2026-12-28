@@ -38,7 +38,8 @@ export function Game({ room }: { room: GameConnection }) {
   const props: ScreenProps = { room, state: known.state, myId: known.myId, live }
   switch (known.state.phase) {
     case 'wheel':
-      return <Wheel key={known.state.round} {...props} />
+      // Ziarno też, bo koło może zakręcić się drugi raz w tej samej rundzie.
+      return <Wheel key={`${known.state.round}/${known.state.seed}`} {...props} />
     case 'play':
       return <Play key={known.state.round} {...props} />
     case 'result':

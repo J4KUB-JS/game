@@ -1,4 +1,5 @@
 import { schema, t, type SchemaType } from '@colyseus/schema'
+import type { Layout } from './minigame.ts'
 import type { Phase, Stake } from './round.ts'
 
 export const Player = schema({
@@ -11,6 +12,11 @@ export const Player = schema({
   sessionId: t.string(),
   /** Gra w tej rundzie. Kto dołączył w trakcie, czeka na następną. */
   playing: t.boolean().default(false),
+  /** Drużyna w tej rundzie, jak w kontrakcie minigry. Bez znaczenia, gdy `playing` jest fałszem. */
+  team: t.number().default(0),
+  /** Ile rund wieczoru zagrał i ile razy był sam na resztę. Koło wybiera tych, którzy mają mniej. */
+  plays: t.number().default(0),
+  solos: t.number().default(0),
   /** Oddał już wynik w tej rundzie. */
   done: t.boolean().default(false),
   /** Punkty wieczoru i ile z nich dała ostatnia runda. */
@@ -35,8 +41,9 @@ export const GameState = schema({
   phase: t.string<Phase>().default('lobby'),
   /** Numer rundy od 1, w lobby 0. */
   round: t.number().default(0),
-  /** Wylosowana minigra, stawka i treść zadania tej rundy. */
+  /** Wylosowana minigra, układ, stawka i treść zadania tej rundy. */
   gameId: t.string().default(''),
+  layout: t.string<Layout>().default('ffa'),
   stake: t.string<Stake>().default('sip'),
   task: t.string().default(''),
   difficulty: t.number().default(1),

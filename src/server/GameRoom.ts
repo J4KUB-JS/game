@@ -16,10 +16,10 @@ import {
   WHEEL_MS,
 } from '../shared/config.ts'
 import type { SharedLogic } from '../shared/minigame.ts'
-import { roundPlayers } from '../shared/layouts.ts'
+import { drawTeams, isLineupReady, layoutsFor, playable, roundPlayers, settleLayout } from '../shared/layouts.ts'
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
-import { difficultyOf, playable, settle, STAKES, type Phase } from '../shared/round.ts'
+import { difficultyOf, STAKES, type Phase } from '../shared/round.ts'
 import { GameState, Player } from '../shared/state.ts'
 import { TASKS } from '../shared/tasks.ts'
 import { SharedGame } from './sharedGame.ts'
@@ -137,12 +137,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
 
     const id = `p${this.nextPlayerId++}`
+    // Kto dołącza później, zaczyna od najmniejszej liczby rund, żeby nie grał teraz w każdej.
+    const others = [...this.state.players.values()]
+    const least = (key: 'plays' | 'solos') => (others.length ? Math.min(...others.map((p) => p[key])) : 0)
     this.seats.set(key, id)
     this.state.players.set(id, new Player().assign({
       name: uniqueName(name, [...this.state.players.values()].map((p) => p.name)),
       color: this.freeColors()[0]!,
       noAlcohol: options?.noAlcohol === true,
       sessionId: client.sessionId,
+      plays: least('plays'),
+      solos: least('solos'),
     }))
   }
 
@@ -249,48 +254,72 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private startEvening() {
-    for (const player of this.state.players.values()) player.points = 0
+    for (const player of this.state.players.values()) player.assign({ points: 0, plays: 0, solos: 0 })
     this.state.round = 0
     this.startRound()
   }
 
   private startRound() {
+    this.state.round++
+    this.drawRound()
+  }
+
+  /** Kręci kołem. Drugi raz w tej samej rundzie, gdy do końca kręcenia zabrakło kogoś z wylosowanych. */
+  private drawRound() {
     const { state } = this
-    const pool = playable(this.games)
+    const here = this.connected().length
+    const pool = playable(this.games, here)
+    if (!pool.length) return this.backToLobby()
     const fresh = pool.filter((game) => game.id !== state.gameId)
-    state.round++
-    state.gameId = pick(fresh.length ? fresh : pool).id
+    const game = pick(fresh.length ? fresh : pool)
+    state.gameId = game.id
+    state.layout = pick(layoutsFor(game, here))
     state.stake = pick(STAKES)
     state.task = pick(TASKS)
     state.difficulty = difficultyOf(state.round)
     state.seed = randomInt(2 ** 31)
     this.scores.clear()
     this.present.clear()
-    for (const player of state.players.values()) {
-      player.assign({ playing: true, done: false, gained: 0, sips: 0, hasTask: false, gives: false })
+    // W układzie każdy na każdego miejsce ma też rozłączony, bo może zdążyć wrócić.
+    const seats = [...state.players].filter(([, player]) => player.sessionId || state.layout === 'ffa')
+    const teams = drawTeams(state.layout, seats.map(([id, { plays, solos }]) => ({ id, plays, solos })))
+    for (const [id, player] of state.players) {
+      player.assign({ playing: teams.has(id), team: teams.get(id) ?? 0, done: false, gained: 0, sips: 0, hasTask: false, gives: false })
     }
     this.enterPhase('wheel')
   }
 
   private startPlay() {
-    this.present = new Set(this.connected())
+    const { players, layout } = this.state
+    const here = this.connected()
+    const teams = here.map((id) => players.get(id)!).filter((p) => p.playing).map((p) => p.team)
+    if (here.length >= MIN_PLAYERS && !isLineupReady(layout, teams)) return this.drawRound()
+    for (const player of players.values()) {
+      if (!player.playing) continue
+      player.plays++
+      if (layout === '1vRest' && player.team === 0) player.solos++
+    }
+    this.present = new Set(here)
     this.enterPhase('play')
   }
 
   private finishWhenAllDone() {
     if (this.state.phase !== 'play') return
-    const online = [...this.state.players.values()].filter((p) => p.playing && p.sessionId)
+    const playing = [...this.state.players.values()].filter((p) => p.playing)
+    // Przeciwnicy wyszli na dobre, więc nie ma już z kim grać.
+    if (new Set(playing.map((p) => p.team)).size < 2) return this.finishRound()
+    const online = playing.filter((p) => p.sessionId)
     // Gdy zniknęli wszyscy, czekamy do końca czasu: może ktoś zdąży wrócić.
     if (online.length > 0 && online.every((p) => p.done)) this.finishRound()
   }
 
   private finishRound() {
-    const { players, stake } = this.state
+    const { players, stake, layout } = this.state
     for (const [id, player] of players) if (!this.present.has(id)) player.playing = false
     const entries = [...players]
       .filter(([, player]) => player.playing)
-      .map(([id, { noAlcohol }]) => ({ id, noAlcohol, score: this.scores.get(id) ?? null }))
-    for (const [id, verdict] of settle(entries, stake)) {
+      .map(([id, { noAlcohol, team }]) => ({ id, noAlcohol, team, score: this.scores.get(id) ?? null }))
+    for (const [id, verdict] of settleLayout(layout, entries, stake)) {
       const player = players.get(id)!
       player.assign(verdict)
       player.points += verdict.gained
