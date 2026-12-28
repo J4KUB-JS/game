@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Podpowiedz, Tabliczka, wstrzas } from '../wspolne/Klocki.tsx'
+import { Postac, type Mood as PlayerMood } from '../wspolne/Postac.tsx'
 import { advance, deal, score, start, tap, tray, wanted, type Drink, type Game } from './logic.ts'
+import { Sala } from './Sala.tsx'
 import css from './zamowienie.module.css'
 
 export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
@@ -38,12 +41,14 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const served = tapped ? game.at : 0
   const mood = phase === 'happy' || phase === 'angry' ? phase : phase === 'see' ? 'talk' : 'wait'
 
+  // Barman to postać gracza: cieszy się z napoju i krzywi się po pomyłce.
+  const player: PlayerMood = phase === 'happy' ? 'happy' : phase === 'angry' ? 'hit' : phase === 'answer' ? 'effort' : 'ok'
+
   return (
     <div className={css.game}>
-      <div className={`${css.scene} ${css[phase] ?? ''}`}>
-        <p className={css.count}>
-          Podane: <b key={game.drinks}>{game.drinks}</b>
-        </p>
+      <div className={`${css.scene} ${phase === 'angry' ? wstrzas : ''}`}>
+        <Sala />
+        <div className={`${css.tint} ${css[phase] ?? ''}`} />
         <div className={css.queue}>
           <Guest who={game.order + 2} mood="wait" />
           <Guest who={game.order + 1} mood="wait" />
@@ -52,6 +57,9 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           <div className={css[mood]}>
             <Guest who={game.order} mood={mood} />
           </div>
+        </div>
+        <div className={css.player}>
+          <Postac bg={me.bg} ink={me.ink} mood={player} />
         </div>
         <div className={css.bubble} data-testid="zamowienie-dymek" data-phase={phase}>
           <Bubble game={game} drink={phase === 'see' ? order[game.at]! : wanted(game, table)} />
@@ -65,10 +73,10 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         )}
       </div>
 
-      <div className={css.pass} style={{ background: me.bg }}>
+      <div className={css.pass}>
         {order.map((drink, i) => (
           <span key={i} className={`${css.slot} ${phase === 'see' && i === game.at ? css.lit : ''} ${phase === 'answer' && i === served ? css.next : ''}`}>
-            {i < served ? <DrinkIcon drink={drink} /> : phase === 'angry' && i === served ? <b>×</b> : null}
+            {i < served ? <DrinkIcon drink={drink} /> : phase === 'angry' && i === served ? <Cross /> : null}
           </span>
         ))}
       </div>
@@ -90,12 +98,24 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
               <DrinkIcon drink={drink} />
               {hit && (
                 <span key={hit.count} className={hit.good ? css.yes : css.no}>
-                  {hit.good ? '+1' : '×'}
+                  {hit.good ? '+1' : <Cross />}
                 </span>
               )}
             </button>
           )
         })}
+      </div>
+
+      <Tabliczka label="Podane">
+        <span key={game.drinks} className={css.bump}>
+          {game.drinks}
+        </span>
+      </Tabliczka>
+      {game.order === 0 && (phase === 'greet' || phase === 'see') && <Podpowiedz>Zapamiętaj kolejność</Podpowiedz>}
+      {/* Okrzyk leży na przyciskach, które wtedy czekają, więc nie zasłania dymka ani gościa. */}
+      <div className={css.shout}>
+        {phase === 'happy' && <Okrzyk ton="good">Brawo!</Okrzyk>}
+        {phase === 'angry' && <Okrzyk ton="bad">Pomyłka!</Okrzyk>}
       </div>
     </div>
   )
@@ -211,10 +231,31 @@ const DRINKS: Record<Drink, ReactNode> = {
   ),
 }
 
+const Cross = () => (
+  <svg className={css.cross} viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M26 26 74 74M74 26 26 74" />
+  </svg>
+)
+
+/** Blik po lewej, bo światło w całym barze pada z lewej góry. */
+const GLARE: Record<Drink, string> = {
+  kufel: 'M28 46v30',
+  pokal: 'M40 38q0 12 3 20',
+  martini: 'M24 23l8 9',
+  margarita: 'M18 36q2 6 8 8',
+  wino: 'M39 16q-4 12-1 22',
+  koniak: 'M34 25q-9 9-11 18',
+  butelka: 'M38 60v18',
+  karafka: 'M40 48 26 70',
+  kokos: 'M20 62q4 12 12 17',
+  ananas: 'M33 48q-4 8-3 16',
+}
+
 function DrinkIcon({ drink }: { drink: Drink }) {
   return (
     <svg className={css.drink} viewBox="0 0 100 100" aria-hidden="true">
       {DRINKS[drink]}
+      <path className={css.glare} d={GLARE[drink]} />
     </svg>
   )
 }
@@ -276,6 +317,7 @@ function Guest({ who, mood }: { who: number; mood: Mood }) {
       <circle cx="48" cy="102" r="12" fill={look.skin} />
       <circle cx="152" cy="102" r="12" fill={look.skin} />
       <path d="M48 92q0-44 52-44t52 44v20q0 50-52 50t-52-50Z" fill={mood === 'angry' ? '#ff7a5c' : look.skin} />
+      <path className={css.shade} d="M132 54q20 12 20 38v20q0 45-41 50 23-14 23-50V84q0-18-2-30ZM150 156q36 6 36 46h-28q2-28-8-46Z" />
       {look.front}
       <Face mood={mood} />
     </svg>
