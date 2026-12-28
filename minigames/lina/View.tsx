@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { MinigamePlayer, ViewProps } from '../../src/shared/minigame.ts'
 import { PLAY_MS, RUSH_MS, WIN, judge, makeBeats, tolerance, type State, type Tap } from './logic.ts'
 import { sound, unlock } from './sound.ts'
@@ -7,6 +7,9 @@ import css from './lina.module.css'
 /** Najdłużej tyle przed uderzeniem rusza obręcz. Przy szybkim rytmie rusza dopiero po poprzednim. */
 const LEAD_MS = 900
 
+type Look = 'perfect' | 'good' | 'bad'
+const lookOf = ({ quality }: Tap): Look => (quality === 1 ? 'perfect' : quality > 0 ? 'good' : 'bad')
+
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function View({ me, players, difficulty, handicap, seed, state: raw, send }: ViewProps) {
@@ -14,6 +17,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const state = raw as State | undefined
   const [beats] = useState(() => makeBeats(difficulty, seed))
   const [tap, setTap] = useState<Tap | null>(null)
+  /** Ślad pod palcem. `look` mówi, jak wyszło stuknięcie, a `skip`, że się nie liczyło. */
+  const [touch, setTouch] = useState<{ n: number; x: number; y: number; look: Look | 'skip' } | null>(null)
+  const perfects = useRef(0)
   const window = tolerance(difficulty, handicap)
   const ring = useRef<HTMLDivElement>(null)
   const pad = useRef<HTMLDivElement>(null)
@@ -89,22 +95,36 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     navigator.vibrate?.(result < 0 ? 200 : [40, 40, 40, 40, 120])
   }, [over])
 
-  function press() {
+  function press(event: PointerEvent<HTMLDivElement>) {
     unlock()
     const now = clock()
     if (now === null || over) return
     const judged = judge(beats, now, window)
     // Na jedno uderzenie liczy się jedno stuknięcie, dlatego kolejnych nie wysyłamy.
-    if (!judged || judged.beat <= tapped.current) return
+    const counts = !!judged && judged.beat > tapped.current
+    const box = event.currentTarget.getBoundingClientRect()
+    setTouch({
+      n: (touch?.n ?? 0) + 1,
+      x: event.clientX - box.left,
+      y: event.clientY - box.top,
+      look: counts ? lookOf(judged) : 'skip',
+    })
+    if (!counts) return
+    perfects.current = judged.quality === 1 ? perfects.current + 1 : 0
     tapped.current = judged.beat
     setTap(judged)
     send(judged)
     if (judged.quality > 0) sound.hit(judged.quality === 1)
     else sound.off()
-    if (judged.quality > 0 && !calm()) {
-      pad.current?.animate?.([{ transform: 'scale(0.82)' }, { transform: 'scale(1.14)' }, { transform: 'none' }], 220)
+    if (!calm()) {
+      pad.current?.animate?.(
+        judged.quality > 0
+          ? [{ transform: 'scale(0.8)' }, { transform: `scale(${judged.quality === 1 ? 1.3 : 1.12})` }, { transform: 'none' }]
+          : [-12, 12, -8, 8, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+        260,
+      )
     }
-    navigator.vibrate?.(10)
+    navigator.vibrate?.(judged.quality === 1 ? 25 : judged.quality > 0 ? 12 : [10, 40, 10])
   }
 
   const word = !tap
@@ -171,19 +191,31 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       <div className={css.drum}>
         <p
           key={tap?.beat ?? -1}
-          className={`${tap ? css.word : css.hint} ${tap && tap.quality === 0 ? css.bad : ''}`}
+          className={tap ? `${css.word} ${css[lookOf(tap)]}` : css.hint}
           data-testid="lina-word"
         >
           {word}
+          {tap?.quality === 1 && perfects.current > 1 ? ` x${perfects.current}` : ''}
         </p>
         <div className={css.target}>
-          {tap && tap.quality > 0 && <div key={tap.beat} className={css.wave} />}
+          {tap && tap.quality > 0 && <div key={tap.beat} className={`${css.wave} ${css[lookOf(tap)]}`} />}
+          {tap?.quality === 1 && (
+            <div key={`rays${tap.beat}`} className={css.rays}>
+              {Array.from({ length: 12 }, (_, i) => (
+                <i key={i} style={{ rotate: `${i * 30}deg` }} />
+              ))}
+            </div>
+          )}
           <div ref={pad} className={css.pad} style={{ background: me.bg, color: me.ink }}>
             <b>Teraz!</b>
+            {tap && <span key={tap.beat} className={`${css.verdict} ${css[lookOf(tap)]}`} />}
           </div>
           {!over && <div ref={ring} className={css.ring} data-testid="lina-ring" />}
         </div>
       </div>
+      {touch && (
+        <div key={touch.n} className={`${css.touch} ${css[touch.look]}`} style={{ left: touch.x, top: touch.y }} />
+      )}
     </div>
   )
 }

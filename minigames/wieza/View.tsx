@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { LIMIT_MS, MAX_STREAK, REGROW_FROM, drop, mugs, newRun, position, speed, type Mug, type Run } from './logic.ts'
 import { sound, unlock } from './sound.ts'
@@ -24,6 +24,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [run, setRun] = useState<Run>(() => newRun(handicap))
   const [phase, setPhase] = useState<'move' | 'fall' | 'miss' | 'end'>('move')
   const [dropX, setDropX] = useState(0)
+  const [touch, setTouch] = useState<{ n: number; x: number; y: number } | null>(null)
   const [hurry, setHurry] = useState(false)
   const mover = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLDivElement>(null)
@@ -102,10 +103,12 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     )
   }
 
-  function press() {
+  function press(event: PointerEvent<HTMLDivElement>) {
     unlock()
     if (phase !== 'move') return
     played.current = true
+    const box = event.currentTarget.getBoundingClientRect()
+    setTouch({ n: placed, x: event.clientX - box.left, y: event.clientY - box.top })
     setDropX(where())
     setPhase('fall')
   }
@@ -136,6 +139,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       onPointerDown={press}
       onPointerUp={unlock}
     >
+      {/* Ślad pod palcem: jeden na kufel, bo tylko jedno stuknięcie się liczy. */}
+      {touch && <div key={touch.n} className={css.touch} style={{ left: touch.x, top: touch.y }} />}
       <div className={css.head}>
         <p key={`score${score}`} className={css.score} data-testid="wieza-score">
           {score}
@@ -173,6 +178,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
               <b className={css.gain}>+{last.gained}</b>
             </div>
           )}
+          {phase === 'fall' && <div className={css.beam} style={place(moving, placed + 1)} />}
           {phase !== 'end' && (
             <div
               key={`mover${placed}`}
