@@ -65,6 +65,8 @@ export class SharedGame {
     const last = Math.ceil(durationMs / TICK_MS)
     // Krok jest stały, a spóźniony zegar nadrabia, żeby czas gry nie odstawał od czasu na telefonach.
     const due = Math.min(last, Math.floor((performance.now() - this.startedAt + 1) / TICK_MS))
+    // Zegar potrafi obudzić się o ułamek ms za wcześnie.
+    if (due <= this.ticks) return this.schedule()
     let scores: Record<string, number> | null = null
     while (!scores && this.ticks < due) {
       this.state = logic.tick(this.state, TICK_MS)

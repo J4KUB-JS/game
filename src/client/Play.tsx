@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { minigames } from '../../minigames/index.ts'
-import { roundPlayers } from '../shared/layouts.ts'
+import { hasBets, roundPlayers } from '../shared/layouts.ts'
 import { Avatar, type ScreenProps } from './Game.tsx'
 import css from './game.module.css'
 import { MinigameStage } from './MinigameStage.tsx'
 import { leaveRoom, send } from './session.ts'
-import { LAYOUT_NAMES, Sides } from './Sides.tsx'
+import { canBet, LAYOUT_NAMES, Sides, teamNames } from './Sides.tsx'
 
 const noop = () => {}
 
 /** Minigra, a po oddaniu wyniku czekanie na pozostałych. */
-export function Play({ room, state, myId, live }: ScreenProps) {
+export function Play(props: ScreenProps) {
+  const { room, state, myId, live } = props
   /** undefined: jeszcze gra. null: czas minął bez wyniku. */
   const [score, setScore] = useState<number | null>()
   const me = state.players[myId]!
@@ -48,11 +49,21 @@ export function Play({ room, state, myId, live }: ScreenProps) {
 
   // W pojedynku i 2 na 2 reszta stołu patrzy. Kto dołączył do innego układu w trakcie, czeka na swoją rundę.
   if (!me.playing && state.layout !== 'ffa') {
+    const betting = canBet(props)
     return (
       <main>
-        <h1 className="title">{LAYOUT_NAMES[state.layout]}</h1>
-        <p className="rule">Tę rundę oglądasz. {game && `Grają w: ${game.name}.`}</p>
-        <Sides state={state} />
+        <h1 className="title">{betting ? 'Kto wygra?' : LAYOUT_NAMES[state.layout]}</h1>
+        <p className="rule">
+          {betting
+            ? `Trafienie to punkt, pudło to ${me.noAlcohol ? 'zadanie' : 'łyk'}.`
+            : me.bet >= 0
+              ? `Stawiasz na: ${teamNames(state, me.bet)}.`
+              : hasBets(state.layout)
+                ? 'W tej rundzie nie obstawiasz.'
+                : 'Wchodzisz od następnej rundy.'}
+        </p>
+        <Sides {...props} />
+        {game && <p className={css.note}>Minigra: {game.name}</p>}
         <button type="button" className="quiet" onClick={leaveRoom}>
           Wyjdź z pokoju
         </button>

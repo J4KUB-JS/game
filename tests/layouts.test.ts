@@ -215,12 +215,12 @@ describe('1. wspólne pole', () => {
   })
 
   test('Kapsle działają w pokoju, a stan jest mały', async () => {
-    const kapsle = minigames.filter((g) => g.id === 'kapsle')
+    const kapsle = minigames.filter((g) => g.id === 'kapsle').map((g): Minigame => ({ ...g, layouts: ['ffa'] }))
     const { room, phones } = await table(kapsle, 'Anna', 'Bartek', 'Celina', 'Darek', 'Ela', 'Franek', 'Gosia', 'Hubert')
     await startPlay(room, phones[0]!)
     await expect.poll(() => room.state.shared).not.toBe('')
     phones[0]!.send('input', { x: 1, y: 0 })
-    await expect.poll(() => JSON.parse(room.state.shared).caps[0].vx).toBeGreaterThan(0)
+    await expect.poll(() => JSON.parse(room.state.shared).caps[0].wait).toBeGreaterThan(0)
     // 8 telefonów po 20 stanów na sekundę: do 1 KB stan mieści się w 20 KB/s na telefon.
     expect(room.state.shared.length).toBeLessThan(1_000)
   })
@@ -370,5 +370,85 @@ describe('2. układy', () => {
     await startPlay(room, phones[0]!)
     await enter(room, 'Celina')
     expect(player(room, 'Celina').plays).toBe(1)
+  })
+})
+
+describe('3. obstawianie', () => {
+  /** Pojedynek trojga: kto gra i kto patrzy, wychodzi z losowania. */
+  async function duel(more: Partial<Minigame> = {}, wheelMs = 20, countdownMs = 0) {
+    const { room, phones } = await table([fake('a', { layouts: ['duel'], ...more })], 'Anna', 'Bartek', 'Celina')
+    Object.assign(room, { wheelMs, countdownMs })
+    phones[0]!.send('start', null)
+    await reach(room, 'wheel')
+    room.state.stake = 'twoSips'
+    const seat = (phone: Phone) => [...room.state.players.values()].find((p) => p.sessionId === phone.sessionId)!
+    const at = (team: number) => phones.find((phone) => seat(phone).playing && seat(phone).team === team)!
+    const viewer = phones.find((phone) => !seat(phone).playing)!
+    return { room, phones, seat, viewer, first: at(0), second: at(1) }
+  }
+
+  test.each([
+    ['trafienie to punkt', 0, false, [2, 1], { gained: 1, points: 1, sips: 0, hasTask: false }],
+    ['pudło to jeden łyk mimo wyższej stawki', 1, false, [2, 1], { gained: 0, sips: 1, hasTask: false }],
+    ['pudło bez alkoholu to zadanie', 1, true, [2, 1], { gained: 0, sips: 0, hasTask: true }],
+    ['remis niczego nie zmienia', 1, false, [1, 1], { gained: 0, sips: 0, hasTask: false }],
+    ['bez typu nic się nie dzieje', -1, false, [2, 1], { gained: 0, sips: 0, hasTask: false }],
+  ] as const)('%s', async (_, bet, noAlcohol, scores, verdict) => {
+    const { room, seat, viewer, first, second } = await duel({}, 60)
+    seat(viewer).noAlcohol = noAlcohol
+    if (bet >= 0) viewer.send('bet', bet)
+    await reach(room, 'play')
+    expect(seat(viewer).bet).toBe(bet)
+    first.send('score', scores[0])
+    second.send('score', scores[1])
+    await reach(room, 'result')
+    expect(seat(viewer)).toMatchObject(verdict)
+  })
+
+  test('typ można zmienić do końca odliczania, potem już nie', async () => {
+    const { room, seat, viewer } = await duel({}, 40, 150)
+    viewer.send('bet', 0)
+    await expect.poll(() => seat(viewer).bet, { interval: 5 }).toBe(0)
+    await reach(room, 'play')
+    expect(room.state.betsOpen).toBe(true)
+    viewer.send('bet', 1)
+    await expect.poll(() => seat(viewer).bet, { interval: 5 }).toBe(1)
+    await expect.poll(() => room.state.betsOpen, { interval: 5 }).toBe(false)
+    viewer.send('bet', 0)
+    await sleep(30)
+    expect(seat(viewer).bet).toBe(1)
+  })
+
+  test('grający nie obstawia, a zły typ jest ignorowany', async () => {
+    const { seat, viewer, first } = await duel({}, 200)
+    first.send('bet', 1)
+    for (const junk of [2, -1, 0.5, '1', null, NaN, {}]) viewer.send('bet', junk)
+    await sleep(40)
+    expect([seat(first).bet, seat(viewer).bet]).toEqual([-1, -1])
+    expect(viewer.connection.isOpen).toBe(true)
+  })
+
+  test('każdy na każdego i jeden na resztę są bez obstawiania', async () => {
+    for (const layout of ['ffa', '1vRest'] as const) {
+      const { room, phones } = await table([fake('a', { layouts: [layout] })], 'Anna', 'Bartek', 'Celina')
+      room.wheelMs = 100
+      phones[0]!.send('start', null)
+      await reach(room, 'wheel')
+      expect(room.state.betsOpen).toBe(false)
+      const late = await enter(room, 'Darek')
+      late.send('bet', 0)
+      await sleep(30)
+      expect(player(room, 'Darek').bet).toBe(-1)
+    }
+  })
+
+  test('nowa runda i nowe losowanie czyszczą typy', async () => {
+    const { room, seat, viewer, first } = await duel({}, 150)
+    viewer.send('bet', 0)
+    await expect.poll(() => seat(viewer).bet).toBe(0)
+    const { seed } = room.state
+    await drop(first)
+    await expect.poll(() => room.state.seed).not.toBe(seed)
+    expect([...room.state.players.values()].map((p) => p.bet)).toEqual([-1, -1, -1])
   })
 })

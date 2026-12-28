@@ -6,7 +6,7 @@ import type { Layout } from '../shared/minigame.ts'
 import { STAKES, type Stake } from '../shared/round.ts'
 import type { ScreenProps } from './Game.tsx'
 import css from './game.module.css'
-import { LAYOUT_NAMES, Sides } from './Sides.tsx'
+import { canBet, LAYOUT_NAMES, Sides } from './Sides.tsx'
 
 const FIELDS: Record<Stake, string> = { sip: 'łyk', twoSips: '2 łyki', task: 'zadanie', give: 'rozdaj 2' }
 const LABELS: Record<Layout, Record<Stake, string>> = {
@@ -39,7 +39,8 @@ const FIELD = 360 / STAKES.length
 const REEL_LENGTH = 14
 
 /** Wynik zna już serwer. Koło i bęben z nazwami tylko się na nim zatrzymują. */
-export function Wheel({ state, myId }: ScreenProps) {
+export function Wheel(props: ScreenProps) {
+  const { state, myId } = props
   const [names] = useState(() => {
     const chosen = minigames.find((game) => game.id === state.gameId)?.name ?? ''
     const possible = playable(minigames, Object.keys(state.players).length)
@@ -75,8 +76,11 @@ export function Wheel({ state, myId }: ScreenProps) {
       </div>
       <p className={css.stake}>{LABELS[state.layout][state.stake]}</p>
       <div className={css.lineup}>
-        <h2>{LAYOUT_NAMES[state.layout]}</h2>
-        <Sides state={state} />
+        <h2>
+          {LAYOUT_NAMES[state.layout]}
+          {canBet(props) && '. Obstaw, kto wygra'}
+        </h2>
+        <Sides {...props} />
       </div>
       {state.layout === 'ffa' && !state.players[myId]?.playing && <p className={css.note}>Grasz od następnej rundy.</p>}
     </main>

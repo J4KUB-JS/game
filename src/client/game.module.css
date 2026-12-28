@@ -156,6 +156,12 @@
   text-align: center;
 }
 
+.side[aria-pressed='true'],
+.side[data-bet='true'] {
+  background: var(--blue);
+  color: #fff;
+}
+
 .member {
   display: flex;
   align-items: center;

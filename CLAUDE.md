@@ -52,7 +52,7 @@ Podział gier to propozycja: gdy ktoś woli inną grę, zgódź się i przypomni
 - `src/client/`: strona w React. `session.ts` pilnuje połączenia i powrotu do gry, `Game.tsx` wybiera ekran fazy (`Wheel`, `Play`, `Result`), `MinigameStage.tsx` prowadzi minigrę, `test/` to strona testowa.
 - `src/shared/minigame.ts`: kontrakt minigry.
 - `minigames/`: minigry, każda w swoim folderze.
-- `src/shared/`: stan pokoju i stałe, wspólne dla strony i serwera. `round.ts` to zasady rundy (kto pije, punkty, trudność), `layouts.ts` układy i drużyny, `tasks.ts` lista zadań.
+- `src/shared/`: stan pokoju i stałe, wspólne dla strony i serwera. `round.ts` to zasady rundy (kto pije, punkty, trudność), `layouts.ts` układy, drużyny i obstawianie, `tasks.ts` lista zadań.
 - `tests/`: testy z prawdziwym serwerem i klientami (`@colyseus/testing`).
 
 ## Zasady kodu

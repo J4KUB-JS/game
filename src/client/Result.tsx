@@ -17,10 +17,19 @@ function winnersText(state: GameView): string | null {
   return `${names.length > 1 ? 'Wygrywają' : 'Wygrywa'} ${listNames(names)}.`
 }
 
+const guessed = (player: PlayerView) => player.bet >= 0 && player.gained > 0
+
+function hitText(player: PlayerView, together: boolean): string {
+  if (player.gives) return together ? 'rozdaje razem z drużyną' : 'rozdaje dwa łyki'
+  const text = player.hasTask ? 'robi zadanie' : sipsText(player.sips)
+  return player.bet >= 0 ? `pudło, ${text}` : text
+}
+
 function headline(me: PlayerView | undefined, players: PlayerView[]): string {
   if (me?.gives) return 'Rozdajesz!'
   if (me?.sips) return 'Pijesz!'
   if (me?.hasTask) return 'Masz zadanie!'
+  if (me && guessed(me)) return 'Trafiasz!'
   if (players.some((p) => p.gives)) return 'Uważaj!'
   if (players.some((p) => p.sips || p.hasTask)) return me?.playing ? 'Uff, nie ty' : 'Koniec rundy'
   return 'Nikt nie pije'
@@ -48,6 +57,7 @@ export function Result({ room, state, myId }: ScreenProps) {
     <main>
       <h1 className="title">{headline(me, players)}</h1>
       {winners && <p className="rule">{winners}</p>}
+      {me && guessed(me) && <p className="rule">Dobry typ, masz punkt.</p>}
       {me?.gives && (
         <p className="rule">{together ? 'Rozdajcie razem dwa łyki, komu chcecie.' : 'Rozdaj dwa łyki, komu chcesz.'}</p>
       )}
@@ -57,7 +67,7 @@ export function Result({ room, state, myId }: ScreenProps) {
             <li key={id} className={player.gives ? css.gives : css.drinks}>
               <Avatar player={player} />
               <span className={css.name}>{player.name}</span>
-              <span>{player.gives ? (together ? 'rozdaje razem z drużyną' : 'rozdaje dwa łyki') : player.hasTask ? 'robi zadanie' : sipsText(player.sips)}</span>
+              <span>{hitText(player, together)}</span>
             </li>
           ))}
         </ul>

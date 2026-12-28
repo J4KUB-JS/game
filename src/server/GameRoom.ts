@@ -16,7 +16,16 @@ import {
   WHEEL_MS,
 } from '../shared/config.ts'
 import type { SharedLogic } from '../shared/minigame.ts'
-import { drawTeams, isLineupReady, layoutsFor, playable, roundPlayers, settleLayout } from '../shared/layouts.ts'
+import {
+  drawTeams,
+  hasBets,
+  isLineupReady,
+  layoutsFor,
+  playable,
+  roundPlayers,
+  settleBet,
+  settleLayout,
+} from '../shared/layouts.ts'
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
 import { difficultyOf, STAKES, type Phase } from '../shared/round.ts'
@@ -90,6 +99,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     input: (client: Client, input: unknown) => {
       const [id, player] = [...this.state.players].find(([, p]) => p.sessionId === client.sessionId) ?? []
       if (id && player?.playing) this.sharedGame?.input(id, input)
+    },
+    bet: (client: Client, team: unknown) => {
+      const player = this.playerOf(client)
+      if (!this.state.betsOpen || !player || player.playing) return
+      if (team === 0 || team === 1) player.bet = team
     },
     next: (client: Client) => {
       if (this.state.phase !== 'result' || !this.canPlay(client)) return
@@ -209,6 +223,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sharedGame?.stop()
     this.sharedGame = undefined
     if (phase !== 'play') this.state.shared = ''
+    if (phase !== 'play' && phase !== 'wheel') this.state.betsOpen = false
     this.state.phase = phase
     this.phaseSince = Date.now()
     if (phase === 'wheel') this.phaseTimer = setTimeout(() => this.startPlay(), this.wheelMs)
@@ -226,6 +241,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private kickOff() {
+    this.state.betsOpen = false
     const { difficulty, seed } = this.state
     this.startShared((logic) => logic.init(roundPlayers(this.state.players), difficulty, seed))
   }
@@ -274,6 +290,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const game = pick(fresh.length ? fresh : pool)
     state.gameId = game.id
     state.layout = pick(layoutsFor(game, here))
+    state.betsOpen = hasBets(state.layout)
     state.stake = pick(STAKES)
     state.task = pick(TASKS)
     state.difficulty = difficultyOf(state.round)
@@ -284,7 +301,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     const seats = [...state.players].filter(([, player]) => player.sessionId || state.layout === 'ffa')
     const teams = drawTeams(state.layout, seats.map(([id, { plays, solos }]) => ({ id, plays, solos })))
     for (const [id, player] of state.players) {
-      player.assign({ playing: teams.has(id), team: teams.get(id) ?? 0, done: false, gained: 0, sips: 0, hasTask: false, gives: false })
+      player.assign({ playing: teams.has(id), team: teams.get(id) ?? 0, bet: -1 })
+      player.assign({ done: false, gained: 0, sips: 0, hasTask: false, gives: false })
     }
     this.enterPhase('wheel')
   }
@@ -319,8 +337,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     const entries = [...players]
       .filter(([, player]) => player.playing)
       .map(([id, { noAlcohol, team }]) => ({ id, noAlcohol, team, score: this.scores.get(id) ?? null }))
-    for (const [id, verdict] of settleLayout(layout, entries, stake)) {
-      const player = players.get(id)!
+    const verdicts = settleLayout(layout, entries, stake)
+    const winner = entries.find(({ id }) => verdicts.get(id)!.gained > 0)?.team
+    for (const [id, player] of players) {
+      const verdict = verdicts.get(id) ?? settleBet(player.bet, winner, player.noAlcohol)
       player.assign(verdict)
       player.points += verdict.gained
     }

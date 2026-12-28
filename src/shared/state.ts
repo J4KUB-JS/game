@@ -17,6 +17,8 @@ export const Player = schema({
   /** Ile rund wieczoru zagrał i ile razy był sam na resztę. Koło wybiera tych, którzy mają mniej. */
   plays: t.number().default(0),
   solos: t.number().default(0),
+  /** Obstawiona drużyna. -1: nie obstawia. */
+  bet: t.number().default(-1),
   /** Oddał już wynik w tej rundzie. */
   done: t.boolean().default(false),
   /** Punkty wieczoru i ile z nich dała ostatnia runda. */
@@ -44,6 +46,8 @@ export const GameState = schema({
   /** Wylosowana minigra, układ, stawka i treść zadania tej rundy. */
   gameId: t.string().default(''),
   layout: t.string<Layout>().default('ffa'),
+  /** Kto nie gra, może teraz obstawiać. */
+  betsOpen: t.boolean().default(false),
   stake: t.string<Stake>().default('sip'),
   task: t.string().default(''),
   difficulty: t.number().default(1),

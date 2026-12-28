@@ -88,3 +88,17 @@ export function settleLayout(layout: Layout, entries: TeamEntry[], stake: Stake)
     }),
   )
 }
+
+/** Obstawia się tam, gdzie część stołu tylko patrzy. */
+export const hasBets = (layout: Layout) => layout === 'duel' || layout === '2v2'
+
+/** Trafienie to punkt, pudło to jeden łyk bez względu na stawkę. Bez typu albo przy remisie nic. */
+export function settleBet(bet: number, winner: number | undefined, noAlcohol: boolean): Verdict {
+  const missed = bet >= 0 && winner !== undefined && bet !== winner
+  return {
+    gained: bet >= 0 && bet === winner ? 1 : 0,
+    sips: missed && !noAlcohol ? 1 : 0,
+    hasTask: missed && noAlcohol,
+    gives: false,
+  }
+}
