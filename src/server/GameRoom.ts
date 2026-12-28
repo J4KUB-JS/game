@@ -1,18 +1,29 @@
 import { randomInt } from 'node:crypto'
 import { CloseCode, Room, ServerError, type Client } from '@colyseus/core'
+import { minigames } from '../../minigames/index.ts'
 import {
   CODE_LENGTH,
   CODE_LETTERS,
   COLORS,
+  COUNTDOWN_MS,
   EMPTY_ROOM_MS,
+  GRACE_MS,
   MAX_PLAYERS,
+  MIN_PLAYERS,
   Reason,
+  RESULT_MIN_MS,
+  ROUNDS,
+  WHEEL_MS,
 } from '../shared/config.ts'
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
+import { difficultyOf, playable, settle, STAKES, type Phase } from '../shared/round.ts'
 import { GameState, Player } from '../shared/state.ts'
+import { TASKS } from '../shared/tasks.ts'
 
 const CODES_IN_USE = 'game:codes'
+
+const pick = <T>(list: readonly T[]): T => list[randomInt(list.length)]!
 
 /**
  * Miejsce przy stole należy do gracza, nie do połączenia. Kto straci połączenie, odświeży stronę
@@ -31,6 +42,21 @@ export class GameRoom extends Room<{ state: GameState }> {
   private emptyTimer?: NodeJS.Timeout
   emptyRoomMs = EMPTY_ROOM_MS
 
+  /** Odlicza koniec koła albo minigry. W pozostałych fazach pokój czeka na przycisk. */
+  private phaseTimer?: NodeJS.Timeout
+  private phaseSince = 0
+  /** Wyniki tej rundy: id gracza → wynik. */
+  private scores = new Map<string, number>()
+  /** Kto choć przez chwilę był połączony w trakcie minigry. Nieobecny przez całą grę nie pije. */
+  private present = new Set<string>()
+
+  // Pola, a nie stałe, żeby testy mogły je skrócić.
+  games = minigames
+  wheelMs = WHEEL_MS
+  countdownMs = COUNTDOWN_MS
+  graceMs = GRACE_MS
+  resultMinMs = RESULT_MIN_MS
+
   messages = {
     color: (client: Client, color: unknown) => {
       const player = this.playerOf(client)
@@ -39,6 +65,28 @@ export class GameRoom extends Room<{ state: GameState }> {
     noAlcohol: (client: Client, value: unknown) => {
       const player = this.playerOf(client)
       if (player && typeof value === 'boolean') player.noAlcohol = value
+    },
+    start: (client: Client) => {
+      if (this.state.phase === 'lobby' && this.canPlay(client)) this.startEvening()
+    },
+    score: (client: Client, score: unknown) => {
+      const { phase, players } = this.state
+      const id = [...players.keys()].find((key) => players.get(key)!.sessionId === client.sessionId)
+      const player = players.get(id ?? '')
+      if (phase !== 'play' || !id || !player?.playing || player.done) return
+      if (typeof score !== 'number' || !Number.isFinite(score)) return
+      this.scores.set(id, score)
+      player.done = true
+      this.finishWhenAllDone()
+    },
+    next: (client: Client) => {
+      if (this.state.phase !== 'result' || !this.canPlay(client)) return
+      if (Date.now() - this.phaseSince < this.resultMinMs) return
+      if (this.state.round >= ROUNDS) this.enterPhase('podium')
+      else this.startRound()
+    },
+    rematch: (client: Client) => {
+      if (this.state.phase === 'podium' && this.canPlay(client)) this.startEvening()
     },
   }
 
@@ -60,6 +108,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (known) {
       const previous = this.clients.find((c) => c.sessionId === known.sessionId)
       known.sessionId = client.sessionId
+      if (this.state.phase === 'play') this.present.add(this.seats.get(key)!)
       previous?.leave(Reason.TAKEN_OVER)
       return
     }
@@ -92,22 +141,110 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (code === CloseCode.CONSENTED) this.removePlayer(id)
       else player.sessionId = ''
     }
+    if (this.state.phase !== 'lobby' && this.state.players.size < MIN_PLAYERS) this.backToLobby()
+    else this.finishWhenAllDone()
     this.closeWhenEmpty()
   }
 
   async onDispose() {
     clearTimeout(this.emptyTimer)
+    clearTimeout(this.phaseTimer)
     await this.presence.srem(CODES_IN_USE, this.roomId)
   }
 
   // Tylko `npm run dev`: po zmianie kodu serwera pokój wraca razem z miejscami graczy.
   onCacheRoom() {
-    return { seats: [...this.seats], nextPlayerId: this.nextPlayerId }
+    return {
+      seats: [...this.seats],
+      nextPlayerId: this.nextPlayerId,
+      scores: [...this.scores],
+      present: [...this.present],
+    }
   }
 
   onRestoreRoom(cached: ReturnType<GameRoom['onCacheRoom']>) {
     this.seats = new Map(cached.seats)
     this.nextPlayerId = cached.nextPlayerId
+    this.scores = new Map(cached.scores)
+    this.present = new Set(cached.present)
+    // Stan pokoju już wrócił, ale odliczanie fazy zginęło ze starym serwerem.
+    this.enterPhase(this.state.phase)
+  }
+
+  /** Nową rundę zaczyna gracz przy stole i tylko wtedy, gdy ma z kim grać. */
+  private canPlay(client: Client) {
+    return this.playerOf(client) !== undefined && this.connected().length >= MIN_PLAYERS
+  }
+
+  private connected() {
+    return [...this.state.players].filter(([, player]) => player.sessionId).map(([id]) => id)
+  }
+
+  private enterPhase(phase: Phase) {
+    clearTimeout(this.phaseTimer)
+    this.state.phase = phase
+    this.phaseSince = Date.now()
+    if (phase === 'wheel') this.phaseTimer = setTimeout(() => this.startPlay(), this.wheelMs)
+    if (phase === 'play') {
+      const durationMs = this.games.find((game) => game.id === this.state.gameId)?.durationMs ?? 0
+      this.phaseTimer = setTimeout(() => this.finishRound(), this.countdownMs + durationMs + this.graceMs)
+    }
+  }
+
+  private startEvening() {
+    for (const player of this.state.players.values()) player.points = 0
+    this.state.round = 0
+    this.startRound()
+  }
+
+  private startRound() {
+    const { state } = this
+    const pool = playable(this.games)
+    const fresh = pool.filter((game) => game.id !== state.gameId)
+    state.round++
+    state.gameId = pick(fresh.length ? fresh : pool).id
+    state.stake = pick(STAKES)
+    state.task = pick(TASKS)
+    state.difficulty = difficultyOf(state.round)
+    state.seed = randomInt(2 ** 31)
+    this.scores.clear()
+    this.present.clear()
+    for (const player of state.players.values()) {
+      player.assign({ playing: true, done: false, gained: 0, sips: 0, hasTask: false, gives: false })
+    }
+    this.enterPhase('wheel')
+  }
+
+  private startPlay() {
+    this.present = new Set(this.connected())
+    this.enterPhase('play')
+  }
+
+  private finishWhenAllDone() {
+    if (this.state.phase !== 'play') return
+    const online = [...this.state.players.values()].filter((p) => p.playing && p.sessionId)
+    // Gdy zniknęli wszyscy, czekamy do końca czasu: może ktoś zdąży wrócić.
+    if (online.length > 0 && online.every((p) => p.done)) this.finishRound()
+  }
+
+  private finishRound() {
+    const { players, stake } = this.state
+    for (const [id, player] of players) if (!this.present.has(id)) player.playing = false
+    const entries = [...players]
+      .filter(([, player]) => player.playing)
+      .map(([id, { noAlcohol }]) => ({ id, noAlcohol, score: this.scores.get(id) ?? null }))
+    for (const [id, verdict] of settle(entries, stake)) {
+      const player = players.get(id)!
+      player.assign(verdict)
+      player.points += verdict.gained
+    }
+    this.enterPhase('result')
+  }
+
+  private backToLobby() {
+    for (const player of this.state.players.values()) player.playing = false
+    this.state.round = 0
+    this.enterPhase('lobby')
   }
 
   private playerOf(client: Client) {
