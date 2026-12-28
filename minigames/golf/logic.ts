@@ -2,12 +2,18 @@ import type { SharedLogic } from '../../src/shared/minigame.ts'
 import { BOARDS, HEIGHT, WIDTH, type Board, type Point } from './boards.ts'
 
 export const DURATION_MS = 40_000
-export const PLAY_MS = 36_000
+/** Po tym czasie nic już się nie toczy. */
+export const PLAY_MS = 37_000
 export const FINALE_MS = 1500
-/** Gdy ktoś wpadnie, reszta ma już tylko tyle czasu. */
-export const CHASE_MS = 14_000
-/** O tyle może się cofnąć strzał, który szedł przez sieć. */
+export const MAX_ROUNDS = 8
+/** Tyle po końcu celowania serwer czeka na strzały, które idą przez sieć. */
 export const GRACE_MS = 250
+/** Zapowiedź startu krążków, żeby wszystkie telefony zdążyły się o nim dowiedzieć. */
+const READY_MS = 200
+/** Najdłuższe toczenie w jednej turze. */
+export const ROLL_MS = 4000
+/** Chwila na zobaczenie, gdzie kto stanął. */
+const PAUSE_MS = 250
 /** Krok fizyki. Przy największej prędkości krążek przesuwa się o ułamek promienia, więc nie przeskoczy bandy. */
 export const STEP_MS = 5
 export const RADIUS = 4.2
@@ -18,22 +24,22 @@ const MAX_SPEED = 230
 const BOUNCE = 0.82
 const REACH = RADIUS + WALL
 
-// Krążki celowo się nie zderzają: każdy tor zależy tylko od własnego strzału, więc telefon liczy go
-// dokładnie tak samo jak serwer i nic nie skacze przez opóźnienie sieci. Nikt też nikomu nie blokuje kufla.
+// Gra idzie turami. Najpierw wszyscy celują, a plansza stoi. Potem wszystkie krążki ruszają razem.
+// Wszystkie strzały są znane przed startem, więc każdy telefon sam liczy to samo co serwer.
+// Krążki celowo się nie zderzają: jest spokojniej i nikt nikomu nie blokuje kufla.
 export interface Puck {
   id: string
   x: number
   y: number
   vx: number
   vy: number
-  /** Do kiedy policzony jest ruch. */
+  /** Do której chwili zegara planszy policzony jest ruch. */
   t: number
-  /** Od kiedy stoi. */
-  restAt: number
-  shots: number
-  /** Strzał, który czeka, aż krążek stanie. */
-  next: Shot | null
-  /** Kiedy wpadł do kufla albo null. */
+  /** Uderzenia. Przegapiona tura też się liczy. */
+  strokes: number
+  /** Wycelowany strzał na tę turę. */
+  aim: Shot | null
+  /** Kiedy, według zegara planszy, wpadł do kufla albo null. */
   doneAt: number | null
   /** Licznik odbić i siła ostatniego, do dźwięku i efektów. */
   hits: number
@@ -44,18 +50,28 @@ export interface Puck {
 export interface Shot {
   vx: number
   vy: number
-  at: number
 }
 
 export interface State {
   board: number
   difficulty: number
   time: number
+  /** Numer tury, od 1. */
+  round: number
+  /** W czasie toczenia to stan z chwili startu, już z prędkościami. */
   pucks: Puck[]
-  /** Koniec gry, jeśli wszyscy nie wpadną wcześniej. */
-  deadline: number
+  /** Zegar planszy na początku tury. Idzie tylko wtedy, gdy krążki się toczą, więc tace czekają na strzał. */
+  clock: number
+  /** Do kiedy można celować. */
+  aimUntil: number
+  /** Kiedy krążki ruszają i jak długo się toczą. Null, gdy trwa celowanie. */
+  launchAt: number | null
+  rollMs: number
   overAt: number | null
 }
+
+/** Ile czasu na celowanie. Pierwsza tura jest dłuższa, żeby obejrzeć planszę. */
+export const aimMs = (difficulty: number, round: number) => 4300 - (difficulty - 1) * 130 + (round === 1 ? 1500 : 0)
 
 export const boardOf = (seed: number) => Math.abs(Math.trunc(seed)) % BOARDS.length
 
@@ -118,16 +134,8 @@ export function roll(puck: Puck, index: number, difficulty: number, until: numbe
   const segments = SEGMENTS[index]!
   const cup = cupOf(difficulty)
   const dt = STEP_MS / 1000
-  // Im trudniej, tym bardziej ślisko.
-  const grip = 1 - (difficulty - 1) * 0.04
   while (puck.doneAt === null && puck.t + STEP_MS <= until) {
-    const still = puck.vx === 0 && puck.vy === 0
-    if (still && puck.next && puck.t >= puck.next.at) {
-      puck.vx = puck.next.vx
-      puck.vy = puck.next.vy
-      puck.next = null
-      puck.shots++
-    } else if (still && !puck.next && board.trays.length === 0) {
+    if (puck.vx === 0 && puck.vy === 0 && board.trays.length === 0) {
       // Stoi i nic go nie ruszy.
       puck.t += Math.floor((until - puck.t) / STEP_MS) * STEP_MS
       break
@@ -136,7 +144,7 @@ export function roll(puck: Puck, index: number, difficulty: number, until: numbe
     const speed = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy)
     if (speed > 0) {
       const wet = board.puddles.some(({ x, y, r }) => (puck.x - x) ** 2 + (puck.y - y) ** 2 < r * r)
-      const slower = speed - (wet ? 90 + speed * 3 : (38 + speed * 0.95) * grip) * dt
+      const slower = speed - (wet ? 90 + speed * 3 : 38 + speed * 0.95) * dt
       let factor = slower < 3 ? 0 : slower / speed
       for (const { x, y, w, h, dx, dy } of board.boosts) {
         if (puck.x < x || puck.x > x + w || puck.y < y || puck.y > y + h) continue
@@ -150,7 +158,6 @@ export function roll(puck: Puck, index: number, difficulty: number, until: numbe
       puck.vy *= factor
       puck.x += puck.vx * dt
       puck.y += puck.vy * dt
-      if (factor === 0) puck.restAt = puck.t
     }
     for (const tray of board.trays) {
       if (Math.abs(puck.y - tray.y) > REACH + 1) continue
@@ -181,7 +188,6 @@ export function roll(puck: Puck, index: number, difficulty: number, until: numbe
         puck.x = board.cup[0]
         puck.y = board.cup[1]
         puck.vx = puck.vy = 0
-        puck.next = null
       }
     }
   }
@@ -250,64 +256,89 @@ export function progress(index: number, { x, y }: Pick<Puck, 'x' | 'y'>): number
   return Math.max(0, Math.min(99, Math.round(share * 100)))
 }
 
-function advance(state: State): State {
-  const pucks = state.pucks.map((puck) => roll({ ...puck }, state.board, state.difficulty, state.time))
-  const done = pucks.flatMap((puck) => puck.doneAt ?? [])
-  const deadline = done.length ? Math.min(PLAY_MS, Math.min(...done) + CHASE_MS) : PLAY_MS
-  const over = done.length === pucks.length || state.time >= deadline
-  return { ...state, pucks, deadline, overAt: over ? state.time : null }
+const moving = (puck: Puck) => puck.doneAt === null && (puck.vx !== 0 || puck.vy !== 0)
+
+/** Start tury: wszyscy naraz, a z góry wiadomo, kiedy ostatni krążek stanie. */
+function launch(state: State): State {
+  const pucks = state.pucks.map((puck) =>
+    puck.doneAt !== null
+      ? puck
+      : { ...puck, ...(puck.aim ?? { vx: 0, vy: 0 }), t: state.clock, strokes: puck.strokes + 1, aim: null },
+  )
+  const ghosts = pucks.map((puck) => ({ ...puck }))
+  let rollMs = 0
+  do {
+    rollMs += 100
+    for (const ghost of ghosts) roll(ghost, state.board, state.difficulty, state.clock + rollMs)
+  } while (rollMs < ROLL_MS && ghosts.some(moving))
+  return { ...state, pucks, launchAt: state.time + READY_MS, rollMs }
+}
+
+/** Koniec tury: krążki stają tam, dokąd dojechały. */
+function settle(state: State): State {
+  const clock = state.clock + state.rollMs
+  const pucks = state.pucks.map((puck) => ({ ...roll({ ...puck }, state.board, state.difficulty, clock), vx: 0, vy: 0 }))
+  const left = pucks.filter((puck) => puck.doneAt === null).length
+  const round = state.round + 1
+  const aimUntil = state.time + aimMs(state.difficulty, round)
+  // Gdy został jeden, i tak jest ostatni, więc nikt nie czeka na jego kolejne próby.
+  const over =
+    left === 0 ||
+    (left === 1 && pucks.length > 1) ||
+    round > MAX_ROUNDS ||
+    aimUntil + GRACE_MS + READY_MS + ROLL_MS + PAUSE_MS > PLAY_MS
+  return { ...state, pucks, clock, round: over ? state.round : round, aimUntil, launchAt: null, overAt: over ? state.time : null }
 }
 
 export const server = {
   init(players, difficulty, seed): State {
     const board = boardOf(seed)
     const [x, y] = BOARDS[board]!.tee
-    const still = { vx: 0, vy: 0, t: 0, restAt: 0, shots: 0, next: null, doneAt: null, hits: 0, force: 0, bumped: false }
+    const still = { vx: 0, vy: 0, t: 0, strokes: 0, aim: null, doneAt: null, hits: 0, force: 0, bumped: false }
     return {
       board,
       difficulty,
       time: 0,
+      round: 1,
       pucks: players.map(({ id }) => ({ id, x, y, ...still })),
-      deadline: PLAY_MS,
+      clock: 0,
+      aimUntil: aimMs(difficulty, 1),
+      launchAt: null,
+      rollMs: 0,
       overAt: null,
     }
   },
 
   input(raw, playerId, input): State {
     const state = raw as State
-    if (state.overAt !== null || typeof input !== 'object' || input === null) return state
-    const { vx, vy, at } = input as Partial<Shot>
-    if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(at)) return state
-    const shot = { vx: vx!, vy: vy! }
-    const speed = Math.sqrt(shot.vx ** 2 + shot.vy ** 2)
+    if (state.overAt !== null || state.launchAt !== null || typeof input !== 'object' || input === null) return state
+    const { vx, vy, round } = input as Partial<Shot & { round: number }>
+    // Numer tury chroni przed strzałem, który przez sieć dotarł dopiero w następnej.
+    if (round !== state.round || !Number.isFinite(vx) || !Number.isFinite(vy)) return state
+    const speed = Math.sqrt(vx! ** 2 + vy! ** 2)
     if (speed < 1 || speed > MAX_SHOT + 1) return state
-    let changed = false
-    const pucks = state.pucks.map((puck) => {
-      if (puck.id !== playerId || puck.doneAt !== null || puck.next) return puck
-      changed = true
-      const still = puck.vx === 0 && puck.vy === 0
-      const wanted = Math.round(Math.max(state.time - GRACE_MS, Math.min(state.time, at!)) / STEP_MS) * STEP_MS
-      const from = still ? Math.max(puck.restAt, wanted) : wanted
-      // Stojący krążek cofa się do chwili strzału z telefonu i dogania czas przy najbliższym kroku.
-      return { ...puck, next: { ...shot, at: from }, t: still ? Math.min(puck.t, from) : puck.t }
-    })
-    return changed ? { ...state, pucks } : state
+    if (!state.pucks.some((puck) => puck.id === playerId && puck.doneAt === null)) return state
+    // Do startu można celować od nowa: liczy się ostatni strzał.
+    return { ...state, pucks: state.pucks.map((puck) => (puck.id === playerId ? { ...puck, aim: { vx: vx!, vy: vy! } } : puck)) }
   },
 
   tick(raw, dtMs): State {
-    const state = raw as State
-    if (state.overAt !== null) return { ...state, time: state.time + dtMs }
-    return advance({ ...state, time: state.time + dtMs })
+    const before = raw as State
+    const state = { ...before, time: before.time + dtMs }
+    if (state.overAt !== null) return state
+    if (state.launchAt !== null) return state.time >= state.launchAt + state.rollMs + PAUSE_MS ? settle(state) : state
+    const everyone = state.pucks.every((puck) => puck.doneAt !== null || puck.aim)
+    return everyone || state.time >= state.aimUntil + GRACE_MS ? launch(state) : state
   },
 
-  /** Kto wpadł, ma ponad 1000 i tym więcej, im szybciej. Reszta od 0 do 99 za przebytą drogę. */
+  /** Kto wpadł, ma ponad 100 i tym więcej, im mniej uderzeń. Reszta od 0 do 99 za przebytą drogę. */
   scores(raw) {
     const { overAt, time, pucks, board } = raw as State
     if (overAt === null || time < overAt + FINALE_MS) return null
     return Object.fromEntries(
       pucks.map((puck) => [
         puck.id,
-        puck.doneAt === null ? progress(board, puck) : 1000 + Math.round((DURATION_MS - puck.doneAt) / 10),
+        puck.doneAt === null ? progress(board, puck) : 100 + 10 * (MAX_ROUNDS + 1 - puck.strokes),
       ]),
     )
   },

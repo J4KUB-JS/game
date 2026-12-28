@@ -36,6 +36,8 @@ const bell = (step: number, delay = 0) => {
 
 export const sound = {
   shot: (power: number) => tone(180 + power * 160, 420 + power * 500, 0, 0.12, 0.12 + power * 0.14, 'triangle'),
+  /** Strzał wycelowany i czeka. */
+  lock: () => tone(620, 930, 0, 0.08, 0.16, 'triangle'),
   /** Stuk lodu o bandę: im mocniej, tym głośniej i wyżej. */
   knock(force: number) {
     const power = Math.min(1, force / 160)
@@ -50,6 +52,8 @@ export const sound = {
     tone(900, 140, 0, 0.22, 0.3, 'sine')
     ;[2, 4, 5, 7, 10].forEach((step, i) => bell(step, 0.08 + i * 0.07))
   },
+  /** Nowa tura: można celować. */
+  turn: () => bell(3),
   rival: () => tone(520, 260, 0, 0.18, 0.14, 'sine'),
   tick: () => tone(1100, 1100, 0, 0.05, 0.12, 'square'),
   lose: () => tone(320, 60, 0, 0.6, 0.2, 'sawtooth'),

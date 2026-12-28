@@ -4,17 +4,17 @@ import { seededRandom } from '../../src/shared/random.ts'
 import { BOARDS, HEIGHT, WIDTH } from './boards.ts'
 import { golfBot } from './bots.ts'
 import {
-  CHASE_MS,
   DURATION_MS,
-  GRACE_MS,
+  MAX_ROUNDS,
   MAX_SHOT,
   PLAY_MS,
+  ROLL_MS,
+  aimMs,
   distance,
   progress,
   roll,
   server,
   trayAt,
-  type Puck,
   type State,
 } from './logic.ts'
 
@@ -22,6 +22,13 @@ const group = (count: number): MinigamePlayer[] =>
   Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `Gracz ${i}`, bg: '#fff', ink: '#000', team: i }))
 const run = (state: State, ms: number, step = 50) => {
   for (let time = 0; time < ms; time += step) state = server.tick(state, step)
+  return state
+}
+/** Jedna tura: strzały podanych graczy, pozostali przegapiają. */
+function turn(state: State, shots: Record<string, [vx: number, vy: number]>) {
+  const { round } = state
+  for (const [id, [vx, vy]] of Object.entries(shots)) state = server.input(state, id, { vx, vy, round })
+  while (state.round === round && state.overAt === null) state = server.tick(state, 50)
   return state
 }
 /** Cała gra botów z podanym błędem ręki. */
@@ -54,10 +61,9 @@ describe.each(BOARDS.map((board, index) => ({ name: board.name, index, board }))
     for (let i = 0; i < 90; i++) {
       const angle = (i / 90) * 2 * Math.PI
       let state: State = server.init(group(2), 10, index)
-      for (let shot = 0; shot < 3; shot++) {
+      for (let shot = 0; shot < 3 && state.overAt === null; shot++) {
         const turned = angle + shot * 2
-        state = server.input(state, 'p0', { vx: Math.cos(turned) * MAX_SHOT, vy: Math.sin(turned) * MAX_SHOT, at: state.time })
-        state = run(state, 2500)
+        state = turn(state, { p0: [Math.cos(turned) * MAX_SHOT, Math.sin(turned) * MAX_SHOT], p1: [0, 1] })
         const { x, y } = state.pucks[0]!
         expect(x > 0 && x < WIDTH && y > 0 && y < HEIGHT).toBe(true)
         // Krążek poza torem albo w ścianie nie miałby drogi do kufla.
@@ -69,35 +75,48 @@ describe.each(BOARDS.map((board, index) => ({ name: board.name, index, board }))
 
 test('ruch nie zależy od tego, jak często liczy go telefon albo serwer', () => {
   for (let index = 0; index < BOARDS.length; index++) {
-    const shot = server.input(server.init(group(2), 5, index), 'p0', { vx: 90, vy: -150, at: 0 })
-    const often = run(shot, 3000, 10).pucks[0]
-    expect(run(shot, 3000, 50).pucks[0]).toEqual(often)
-    expect(run(shot, 3000, 250).pucks[0]).toEqual(often)
+    const puck = { ...server.init(group(2), 5, index).pucks[0]!, vx: 90, vy: -150 }
+    const once = roll({ ...puck }, index, 5, 3000)
+    const often = { ...puck }
+    for (let ms = 0; ms <= 3000; ms += 16.7) roll(often, index, 5, ms)
+    roll(often, index, 5, 3000)
+    expect(often).toEqual(once)
   }
 })
 
-test('strzał spóźniony przez sieć daje ten sam tor co na telefonie', () => {
-  const start = run(server.init(group(2), 5, 3), 1000)
-  const shot = { vx: 20, vy: -140, at: 1000 }
-  const phone: Puck = roll({ ...start.pucks[0]!, next: shot }, 3, 5, 3000)
-  const late = run(server.input(run(start, 150), 'p0', shot), 1850)
-  expect(late.pucks[0]).toEqual(phone)
-  // Dalej niż o czas podróży przez sieć cofnąć się nie da.
-  const cheat = server.input(run(start, 1000), 'p0', { ...shot, at: 0 })
-  expect(cheat.pucks[0]!.next!.at).toBe(2000 - GRACE_MS)
+test('tura rusza, gdy wszyscy wycelowali, i nikt nie rusza wcześniej', () => {
+  const start = run(server.init(group(3), 5, 3), 500)
+  let state = server.input(start, 'p0', { vx: 0, vy: -100, round: 1 })
+  state = server.input(run(state, 500), 'p1', { vx: 50, vy: -100, round: 1 })
+  expect(state.launchAt).toBeNull()
+  expect(state.pucks.map(({ x, y }) => [x, y])).toEqual(start.pucks.map(({ x, y }) => [x, y]))
+  // Do startu można zmienić zdanie.
+  state = server.input(state, 'p0', { vx: 0, vy: -150, round: 1 })
+  state = server.tick(server.input(state, 'p2', { vx: -50, vy: -100, round: 1 }), 50)
+  expect(state.launchAt).not.toBeNull()
+  expect(state.pucks.map((puck) => puck.vy)).toEqual([-150, -100, -100])
+  expect(server.input(state, 'p0', { vx: 1, vy: 50, round: 1 })).toBe(state)
 })
 
-test('strzał w ruchu czeka, aż krążek stanie, a śmieci nic nie zmieniają', () => {
-  let state = run(server.input(server.init(group(2), 5, 2), 'p0', { vx: 0, vy: -90, at: 0 }), 300)
-  state = server.input(state, 'p0', { vx: 60, vy: 0, at: 300 })
-  expect(state.pucks[0]!.next).not.toBeNull()
-  expect(server.input(state, 'p0', { vx: 1, vy: 50, at: 300 })).toBe(state)
-  state = run(state, 4000)
-  expect(state.pucks[0]!.shots).toBe(2)
-  for (const junk of [null, 4, {}, { vx: 1 }, { vx: 999, vy: 0, at: 0 }, { vx: NaN, vy: 1, at: 0 }, { vx: 0, vy: 0, at: 0 }]) {
+test('tace stoją, gdy wszyscy celują', () => {
+  const state = run(server.init(group(2), 5, 3), 2000)
+  expect(state.clock).toBe(0)
+  expect(turn(state, { p0: [0, -100] }).clock).toBeLessThanOrEqual(ROLL_MS)
+})
+
+test('przegapiona tura też jest uderzeniem', () => {
+  const state = turn(server.init(group(3), 5, 2), { p0: [0, -90] })
+  expect(state.round).toBe(2)
+  expect(state.pucks.map((puck) => puck.strokes)).toEqual([1, 1, 1])
+  expect(state.pucks[1]).toMatchObject({ x: BOARDS[2]!.tee[0], y: BOARDS[2]!.tee[1] })
+})
+
+test('śmieci, obcy i strzały z innej tury nic nie zmieniają', () => {
+  const state = server.init(group(2), 5, 2)
+  for (const junk of [null, 4, {}, { vx: 1, round: 1 }, { vx: 999, vy: 0, round: 1 }, { vx: NaN, vy: 1, round: 1 }, { vx: 0, vy: 0, round: 1 }, { vx: 50, vy: 0, round: 2 }, { vx: 50, vy: 0 }]) {
     expect(server.input(state, 'p1', junk)).toBe(state)
   }
-  expect(server.input(state, 'obcy', { vx: 50, vy: 0, at: 0 })).toBe(state)
+  expect(server.input(state, 'obcy', { vx: 50, vy: 0, round: 1 })).toBe(state)
 })
 
 test('do kufla wpada wolny krążek, a rozpędzony przelatuje', () => {
@@ -108,20 +127,28 @@ test('do kufla wpada wolny krążek, a rozpędzony przelatuje', () => {
   expect(fast.doneAt).toBeNull()
 })
 
-test('po pierwszym w kuflu reszta ma mniej czasu, a wynik nagradza kolejność i drogę', () => {
-  let state = run(server.init(group(3), 1, 4), 1000)
+test('wygrywa mniej uderzeń, tyle samo to remis, a reszta ma punkty za drogę', () => {
   const [x, y] = BOARDS[4]!.cup
-  state = {
+  const near = (state: State, ids: string[]) => ({
     ...state,
-    pucks: state.pucks.map((puck, i) => (i === 0 ? { ...puck, x, y: y + 7, vy: -40 } : i === 1 ? { ...puck, x: 22, y: 60 } : puck)),
+    pucks: state.pucks.map((puck) => (ids.includes(puck.id) ? { ...puck, x, y: y + 9 } : puck)),
+  })
+  let state = turn(near(server.init(group(4), 1, 4), ['p0', 'p1']), { p0: [0, -40], p1: [0, -45] })
+  expect(state.overAt).toBeNull()
+  state = turn(near(state, ['p2']), { p2: [0, -40] })
+  // Został jeden, więc koniec.
+  expect(state.overAt).not.toBeNull()
+  const scores = server.scores(run(state, 2000))!
+  expect(scores).toEqual({ p0: 100 + 10 * MAX_ROUNDS, p1: 100 + 10 * MAX_ROUNDS, p2: 90 + 10 * MAX_ROUNDS, p3: 0 })
+})
+
+test('nawet najwolniejsze tury mieszczą się w czasie', () => {
+  for (const difficulty of [1, 10]) {
+    const state = run(server.init(group(8), difficulty, 3), DURATION_MS - 1000)
+    expect(server.scores(state)).not.toBeNull()
+    expect(state.round).toBeGreaterThanOrEqual(5)
   }
-  state = run(state, 1000)
-  expect(state.deadline).toBe(state.pucks[0]!.doneAt! + CHASE_MS)
-  const scores = server.scores(run(state, CHASE_MS + 2000))!
-  expect(scores.p0).toBeGreaterThan(1000)
-  expect(scores.p1).toBeGreaterThan(20)
-  expect(scores.p1).toBeLessThan(100)
-  expect(scores.p2).toBe(0)
+  expect(aimMs(10, 2)).toBeGreaterThan(2500)
 })
 
 test('gdy nikt nic nie robi, gra kończy się zerami', () => {
@@ -141,18 +168,18 @@ test('taca zawsze zostawia miejsce i nie przeskakuje', () => {
   }
 })
 
-/** Średni czas do kufla w sekundach. Kto nie wpadł, liczy się jak cała gra. */
-function averageTime(difficulty: number, error: number, boards = BOARDS.map((_, i) => i)) {
-  const times = boards.flatMap((board) => play(board, difficulty, [error, error]).pucks.map((puck) => (puck.doneAt ?? PLAY_MS) / 1000))
-  return times.reduce((sum, time) => sum + time, 0) / times.length
+/** Średnia liczba uderzeń jednej osoby. Kto nie wpadł, liczy się jak po ostatniej turze. */
+function averageStrokes(difficulty: number, error: number, games: number) {
+  let sum = 0
+  for (let seed = 0; seed < games; seed++) {
+    const puck = play(seed, difficulty, [error]).pucks[0]!
+    sum += puck.doneAt === null ? MAX_ROUNDS + 1 : puck.strokes
+  }
+  return sum / games
 }
 
-test('trudność i słabsza ręka wydłużają drogę do kufla', () => {
-  if (process.env.GOLF) {
-    const table = BOARDS.map(({ name }, i) => [name, ...[1, 5, 10].map((d) => averageTime(d, 0.2, [i, i + 6, i + 12]).toFixed(1))])
-    process.stdout.write(JSON.stringify(table) + '\n')
-  }
-  const easy = averageTime(1, 0.2)
-  expect(averageTime(10, 0.2)).toBeGreaterThan(easy)
-  expect(averageTime(1, 0.8)).toBeGreaterThan(easy)
-}, 20_000)
+test('trudność i słabsza ręka dokładają uderzeń', () => {
+  const easy = averageStrokes(1, 0.15, 12)
+  expect(averageStrokes(10, 0.15, 12)).toBeGreaterThan(easy)
+  expect(averageStrokes(1, 0.8, 12)).toBeGreaterThan(easy)
+}, 30_000)
