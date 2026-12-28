@@ -1,160 +1,162 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
-import { Scene } from './Scene.tsx'
+import { HEIGHT, Scene, WIDTH, spot, type Drop } from './Scene.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
-import { CENTER, GAME_MS, START, STEP_MS, edge, points, step, wobble } from './logic.ts'
+import { GAME_MS, START, STEP_MS, edge, isBill, step, sway, tips, type Tray, type Vector } from './logic.ts'
 import css from './taca.module.css'
 
 const PAUSE_MS = 1000
 /** Po zablokowaniu telefonu gra rusza dalej, zamiast nadrabiać cały czas naraz. */
 const MAX_FRAME_MS = 100
+/** Tyle pikseli od miejsca dotknięcia to pełny przechył. */
+const REACH_PX = 74
+
+interface Grip {
+  id: number
+  from: Vector
+  push: Vector
+}
 
 export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+  const [list] = useState(() => tips(seed))
   const [tray, setTray] = useState(START)
-  const [finger, setFinger] = useState<{ id: number; push: number } | null>(null)
-  const [cheer, setCheer] = useState({ id: 0, text: '' })
-  const root = useRef<HTMLDivElement>(null)
-  const push = useRef(0)
+  const [grip, setGrip] = useState<Grip | null>(null)
+  const [gain, setGain] = useState<{ id: number; at: Vector; text: string } | null>(null)
+  const [drop, setDrop] = useState<Drop | null>(null)
+  const board = useRef<HTMLDivElement>(null)
+  const push = useRef<Vector>({ x: 0, y: 0 })
   const touched = useRef(false)
-  const over = tray.fallen || tray.ms >= GAME_MS
+  const over = tray.ms >= GAME_MS
+  const size = edge(handicap)
+
+  /** Konfetti w punkcie rysunku, który jest wpasowany w środek pola. */
+  function pop(at: Vector, count: number, colors: string[]) {
+    const { clientWidth: w, clientHeight: h } = board.current!
+    const scale = Math.min(w / WIDTH, h / HEIGHT)
+    burst(board.current, 50 + (((at.x - WIDTH / 2) * scale) / w) * 100, 50 + (((at.y - HEIGHT / 2) * scale) / h) * 100, count, colors)
+  }
 
   useEffect(() => {
-    const lean = wobble(seed)
+    const shakes = sway(seed)
+    const timers: ReturnType<typeof setTimeout>[] = []
     let now = START
     let last = performance.now()
     let left = 0
-    let calmSince = 0
-    let streak = 0
-    let danger = false
-    const say = (text: string) => setCheer((old) => ({ id: old.id + 1, text }))
 
-    // Nagrody po drodze: seria za środek i ulga po uratowaniu szkła znad brzegu.
-    function reward() {
-      const off = Math.abs(now.x)
-      if (off > CENTER) {
-        calmSince = now.ms
-        streak = 0
-      } else if (now.ms - calmSince >= (streak + 1) * 1000) {
-        streak++
-        say(`Idealnie! ${streak} s`)
-        play([rising(streak - 1)])
-        burst(root.current, 50, 45, Math.min(24, 4 + streak * 2), ['#fff', '#f29a1f', me.bg])
+    function react(before: Tray) {
+      if (now.tip > before.tip) {
+        const at = spot(list[before.tip % list.length]!, now.tilt)
+        const bill = isBill(before.tip)
+        setGain({ id: now.tip, at, text: `+${now.score - before.score}` })
+        play(bill ? WIN : [rising(before.streak), rising(before.streak + 2)], 55)
+        buzz(bill ? [30, 30, 60] : 18)
+        pop(at, bill ? 34 : Math.min(20, 7 + now.streak), bill ? ['#37c46b', '#ffc928', '#fff'] : ['#ffc928', '#fff'])
       }
-      if (off > edge(handicap) * 0.75) danger = true
-      else if (danger && off < edge(handicap) * 0.45) {
-        danger = false
-        say('Uff, uratowane!')
-        play([392, 784], 90)
-        buzz(30)
+      if (now.falls > before.falls) {
+        const { at, v, tilt } = before
+        const from = spot(at, tilt)
+        const speed = Math.hypot(v.x, v.y) || 1
+        setDrop({ id: now.falls, at, v, tilt })
+        play([700, 520, 380, 260], 80, 'sine')
+        timers.push(
+          setTimeout(() => {
+            play([2637, 1976, 3136, 1568], 35, 'square')
+            play(FAIL, 100)
+            buzz([90, 40, 50])
+            shake(board.current)
+            pop({ x: from.x + (v.x / speed) * 58, y: from.y + (v.y / speed) * 40 + 86 }, 26, ['#fff', '#f29a1f'])
+          }, 380),
+        )
       }
+      if (now.down === 0 && before.down > 0) play([392, 523], 60)
     }
 
     let frame = requestAnimationFrame(function draw() {
       const time = performance.now()
       left += Math.min(MAX_FRAME_MS, time - last)
       last = time
-      while (left >= STEP_MS && !now.fallen && now.ms < GAME_MS) {
-        now = step(now, push.current, lean(now.ms), difficulty, handicap)
+      while (left >= STEP_MS && now.ms < GAME_MS) {
+        const before = now
+        now = step(now, push.current, shakes(now.ms), list, difficulty, handicap)
         left -= STEP_MS
+        react(before)
       }
       setTray(now)
-      if (now.fallen) {
-        say(now.ms > GAME_MS * 0.8 ? 'Tak blisko!' : '')
-        play([2093, 1568, 2637, ...FAIL], 60, 'square')
-        buzz([100, 40, 60])
-        shake(root.current)
-        burst(root.current, 50 + now.x * 35, 60, 26, ['#fff', '#f29a1f'])
-      } else if (now.ms >= GAME_MS) {
-        say('Kelner roku!')
-        play([...WIN, 1319, 1568], 90)
-        buzz([40, 40, 120])
-        burst(root.current, 50, 45, 60, ['#fff', '#f29a1f', me.bg, '#d92b12'])
-      } else if (touched.current) reward()
-      if (!now.fallen && now.ms < GAME_MS) frame = requestAnimationFrame(draw)
+      if (now.ms < GAME_MS) frame = requestAnimationFrame(draw)
+      else {
+        play([...WIN, 1319], 90)
+        pop({ x: 180, y: 220 }, 50, ['#ffc928', '#fff', me.bg, '#37c46b'])
+        // Kto ani razu nie dotknął tacy, nie dostaje punktów za przypadkowe napiwki.
+        timers.push(setTimeout(() => finish(touched.current ? now.score : 0), PAUSE_MS))
+      }
     })
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      timers.forEach(clearTimeout)
+    }
   }, [])
 
-  useEffect(() => {
-    if (!over) return
-    // Kto ani razu nie dotknął tacy, nie dostaje punktów za samo czekanie.
-    const timer = setTimeout(() => finish(touched.current ? points(tray) : 0), PAUSE_MS)
-    return () => clearTimeout(timer)
-  }, [over])
+  // offsetX jest w układzie gry, więc sterowanie zgadza się z obrazem także pod Lustrem.
+  const place = (event: PointerEvent): Vector => ({ x: event.nativeEvent.offsetX, y: event.nativeEvent.offsetY })
 
-  function move(event: PointerEvent<HTMLDivElement>) {
-    // offsetX jest w układzie gry, więc sterowanie zgadza się z obrazem także pod Lustrem.
-    // Pełne wychylenie jest trochę przed brzegiem ekranu, żeby kciuk nie musiał tam sięgać.
-    const side = (event.nativeEvent.offsetX / event.currentTarget.clientWidth - 0.5) * 2.5
-    push.current = Math.max(-1, Math.min(1, side))
-    setFinger({ id: event.pointerId, push: push.current })
-  }
   function press(event: PointerEvent<HTMLDivElement>) {
     unlock()
-    if (finger || over) return
+    if (grip || over) return
     event.currentTarget.setPointerCapture(event.pointerId)
     touched.current = true
-    move(event)
+    setGrip({ id: event.pointerId, from: place(event), push: push.current })
+  }
+  function move(event: PointerEvent) {
+    if (event.pointerId !== grip?.id) return
+    const at = place(event)
+    let { from } = grip
+    const dx = at.x - from.x
+    const dy = at.y - from.y
+    const far = Math.hypot(dx, dy)
+    // Środek drążka idzie za palcem, więc zmiana kierunku działa od razu, bez wracania.
+    if (far > REACH_PX) from = { x: at.x - (dx / far) * REACH_PX, y: at.y - (dy / far) * REACH_PX }
+    push.current = { x: (at.x - from.x) / REACH_PX, y: (at.y - from.y) / REACH_PX }
+    setGrip({ ...grip, from, push: push.current })
   }
   function release(event: PointerEvent) {
-    if (event.pointerId !== finger?.id) return
-    push.current = 0
-    setFinger(null)
+    if (event.pointerId !== grip?.id) return
+    push.current = { x: 0, y: 0 }
+    setGrip(null)
   }
 
-  const half = edge(handicap)
-  const danger = !over && Math.abs(tray.x) > half * 0.6
-  const text = tray.fallen
-    ? 'Brzdęk!'
-    : over
-      ? 'Utrzymane!'
-      : finger || tray.ms > 2500
-        ? String(Math.ceil((GAME_MS - tray.ms) / 1000))
-        : 'Trzymaj palec'
+  const text = over
+    ? 'Koniec zmiany!'
+    : tray.down > 0
+      ? 'Brzdęk!'
+      : !touched.current
+        ? 'Przeciągnij palcem'
+        : tray.streak >= 3
+          ? `Seria ×${tray.streak}!`
+          : isBill(tray.tip)
+            ? 'Banknot: ×3!'
+            : 'Zbieraj napiwki'
 
   return (
-    <div
-      ref={root}
-      className={`${css.game} ${danger ? css.danger : ''}`}
-      onPointerDown={press}
-      onPointerMove={(event) => event.pointerId === finger?.id && move(event)}
-      onPointerUp={release}
-      onPointerCancel={release}
-    >
-      <Bulbs />
+    <div className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release}>
+      <div ref={board} className={css.board}>
+        <Scene tray={tray} size={size} tip={list[tray.tip % list.length]!} sleeve={me.bg} drop={drop} gain={gain} />
+      </div>
+      <p key={tray.score} className={`${css.sum} ${css.pop}`} data-testid="taca-suma">
+        {tray.score}
+      </p>
       <p key={text} className={`${css.text} ${css.pop}`} data-testid="taca-text">
         {text}
       </p>
-      <p key={`c${cheer.id}`} className={`${css.cheer} ${css.pop}`}>
-        {cheer.text}
-      </p>
-      <Scene tray={tray} half={half} color={me.bg} />
-      <div className={css.rail}>
-        <div className={css.track}>
-          <div className={css.middle} />
-          <div className={`${css.knob} ${finger ? css.held : ''}`} style={{ left: `${50 + (finger?.push ?? 0) * 40}%` }} />
+      {!touched.current && (
+        <svg className={css.finger} viewBox="0 0 60 80" aria-hidden="true">
+          <path d="M20 78Q4 60 6 48q8-4 14 6V12q0-8 8-8t8 8v26q18 0 20 12 0 16-8 28Z" fill="#fff" stroke="var(--ink)" strokeWidth="5" strokeLinejoin="round" />
+        </svg>
+      )}
+      {grip && (
+        <div className={css.stick} style={{ left: grip.from.x, top: grip.from.y }}>
+          <div className={css.thumb} style={{ transform: `translate(${grip.push.x * REACH_PX}px, ${grip.push.y * REACH_PX}px)` }} />
         </div>
-      </div>
+      )}
     </div>
-  )
-}
-
-/** Sznur lampek pod sufitem. */
-function Bulbs() {
-  return (
-    <svg className={css.bulbs} viewBox="0 0 360 44" aria-hidden="true">
-      <path d="M-5 4Q60 34 120 12T240 14T365 4" fill="none" stroke="var(--ink)" strokeWidth="4" />
-      {[
-        [30, 17, '#ffc928'],
-        [82, 21, '#ff3d8b'],
-        [134, 9, '#2fd3c9'],
-        [186, 10, '#ffc928'],
-        [238, 15, '#ff3d8b'],
-        [290, 19, '#2fd3c9'],
-        [336, 11, '#ffc928'],
-      ].map(([x, y, fill]) => (
-        <ellipse key={x} className={css.bulb} cx={x} cy={Number(y) + 10} rx="7" ry="9" fill={String(fill)} stroke="var(--ink)" strokeWidth="3" />
-      ))}
-    </svg>
   )
 }

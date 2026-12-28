@@ -4,7 +4,7 @@ import { View } from './View.tsx'
 export default {
   id: 'taca',
   name: 'Taca',
-  rule: 'Trzymaj palec i przechylaj tacę na boki, żeby szkło nie spadło.',
+  rule: 'Przechylaj tacę palcem: zbieraj szkłem napiwki i nie zrzuć go na podłogę.',
   layouts: ['ffa'],
   durationMs: 26_500,
   mode: 'local',
