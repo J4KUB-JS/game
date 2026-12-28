@@ -76,14 +76,18 @@ export function Play(props: ScreenProps) {
 
   return (
     <main>
-      <h1 className="title">{!me.playing ? 'Zaraz grasz' : score === null ? 'Koniec czasu' : 'Gotowe!'}</h1>
+      <h1 className={`title ${score === null ? '' : css.good}`}>
+        {!me.playing ? 'Zaraz grasz' : score === null ? 'Koniec czasu' : 'Gotowe!'}
+      </h1>
       <p className="rule">{me.playing ? 'Czekamy na resztę.' : 'Wchodzisz od następnej rundy.'}</p>
       <ul className={css.rows}>
         {inRound.map(([id, player]) => (
           <li key={id}>
             <Avatar player={player} />
             <span className={css.name}>{player.name}</span>
-            <span>{player.done ? 'gotowe' : player.sessionId ? 'gra…' : 'rozłączony'}</span>
+            <span className={player.done ? css.done : css.busy}>
+              {player.done ? 'gotowe' : player.sessionId ? 'gra…' : 'rozłączony'}
+            </span>
           </li>
         ))}
       </ul>

@@ -68,6 +68,7 @@ export function Wheel(props: ScreenProps) {
       </h1>
       <div className={css.wheelBox} aria-hidden>
         <div className={css.pointer} />
+        <div className={css.hub} />
         <div className={css.wheel} style={{ '--turn': `${turn}deg` } as CSSProperties}>
           {STAKES.map((stake, i) => (
             <span key={stake} className={css.field} style={{ transform: `rotate(${(i + 0.5) * FIELD}deg)` }}>

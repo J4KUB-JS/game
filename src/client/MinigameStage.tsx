@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Minigame, ViewProps } from '../shared/minigame.ts'
-import type { SabotageId } from '../shared/sabotage.ts'
+import type { Minigame, MinigamePlayer, ViewProps } from '../shared/minigame.ts'
+import { SABOTAGES, activeSabotages, type SabotageId } from '../shared/sabotage.ts'
 import { SabotageLayer } from './sabotage/SabotageLayer.tsx'
+import css from './stage.module.css'
 
 type Props = Omit<ViewProps, 'finish'> & {
   game: Minigame
@@ -41,22 +42,69 @@ export function MinigameStage({ game, sabotages, note, started = false, onEnd, .
     return () => clearTimeout(timer)
   }, [count, started])
 
+  const active = activeSabotages(sabotages).map((id) => SABOTAGES.find((sabotage) => sabotage.id === id)!.name)
+
   if (count > 0) {
     return (
-      <div className="stage intro">
-        <h1 className="title">{game.name}</h1>
-        <p className="rule">{game.rule}</p>
-        {note}
-        <p className="countdown">{count}</p>
+      <div className={`stage ${css.intro}`}>
+        <h1 className={css.name}>{game.name}</h1>
+        <p className={css.rule}>{game.rule}</p>
+        {note ?? (active.length > 0 && <p className={css.warn}>Sabotaż: {active.join(' i ')}</p>)}
+        <p key={count} className={css.count}>
+          {count}
+        </p>
       </div>
     )
   }
   return (
     <div className="stage">
-      {!late && <div className="timebar" style={{ animationDuration: `${game.durationMs}ms` }} />}
+      <Hud me={view.me} durationMs={game.durationMs} sabotages={active} late={late} />
       <SabotageLayer sabotages={sabotages} seed={view.seed}>
         <game.View {...view} finish={(score) => end(Number.isFinite(score) ? score : null)} />
       </SabotageLayer>
+    </div>
+  )
+}
+
+/** Od tylu sekund przed końcem pasek robi się czerwony i odlicza. */
+const ENDING_S = 5
+
+interface HudProps {
+  me: MinigamePlayer
+  durationMs: number
+  sabotages: string[]
+  /** Bez czasu, bo gracz wszedł w środku gry i nie wiadomo, ile zostało. */
+  late: boolean
+}
+
+function Hud({ me, durationMs, sabotages, late }: HudProps) {
+  const [begin] = useState(() => performance.now())
+  const [seconds, setSeconds] = useState(Math.ceil(durationMs / 1000))
+
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds(Math.max(0, Math.ceil((begin + durationMs - performance.now()) / 1000))), 100)
+    return () => clearInterval(timer)
+  }, [])
+
+  const ending = !late && seconds <= ENDING_S
+  return (
+    <div className={`${css.hud} ${ending ? css.ending : ''}`}>
+      <span className={css.me} style={{ background: me.bg, color: me.ink }}>
+        {Array.from(me.name)[0]}
+      </span>
+      <div className={css.time}>
+        {!late && <div className={css.fill} style={{ animationDuration: `${durationMs}ms` }} />}
+      </div>
+      {sabotages.map((name) => (
+        <span key={name} className={css.badge}>
+          {name.split(' ')[0]}
+        </span>
+      ))}
+      {ending && (
+        <span key={seconds} className={css.seconds}>
+          {seconds}
+        </span>
+      )}
     </div>
   )
 }
