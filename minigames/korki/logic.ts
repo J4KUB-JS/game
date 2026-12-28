@@ -12,8 +12,6 @@ export const END_STEPS = 38_400 / STEP_MS
 const CARS_PER_HOUSE = 2
 const LOAD_S = 0.35
 const REST_S = 0.35
-/** Auto wraca do domu po zabraniu drogi spod kół. */
-const LOST_S = 1.2
 /** Po tylu sekundach stania auto się przeciska, więc żaden korek nie trwa wiecznie. */
 const SQUEEZE_S = 1.5
 const CROSSING_SPEED = 0.75
@@ -26,15 +24,8 @@ export interface Building {
   at: number
 }
 export interface City {
-  water: number[]
-  /** Pola na rzece, przez które można przejechać. */
-  bridges: number[]
   park: number[]
   buildings: Building[]
-}
-export interface Placed extends Building {
-  /** Tylko sklep: od 1 jest zły i daje mniej punktów. */
-  anger: number
 }
 export interface Car {
   id: number
@@ -50,26 +41,27 @@ export interface Car {
   timer: number
   /** Ile sekund stoi w korku. */
   wait: number
-  worth: number
+  /** Wiezie towar do domu. */
+  loaded: boolean
 }
-export type GameEvent = { type: 'delivery'; cell: number; worth: number } | { type: 'lost'; cell: number } | { type: 'refill'; count: number }
+/** Dostawa do domu na polu `cell`. */
+export type GameEvent = { cell: number }
 
 export interface Game {
   city: City
   params: Params
   steps: number
-  pieces: number
   /** Droga na polu, 0 albo 1. */
   roads: Uint8Array
-  /** Woda, park i działki. Znane od początku, więc budynek nigdy nie staje na drodze. */
+  /** Park i działki. Znane od początku, więc budynek nigdy nie staje na drodze. */
   blocked: Uint8Array
-  buildings: Placed[]
+  buildings: Building[]
   cars: Car[]
   /** Odległości do budynku, liczone po zmianie dróg od nowa. */
   fields: Map<number, Int16Array>
   /** Skrzyżowania, null po każdej zmianie dróg lub budynków. */
   crossings: Uint8Array | null
-  points: number
+  /** Każda dostawa to punkt. */
   deliveries: number
   /** Suma sekund, które zostały do końca przy każdej dostawie. Rozstrzyga remisy. */
   early: number
@@ -78,22 +70,17 @@ export interface Game {
 
 export type Params = ReturnType<typeof params>
 
-/** Trudność zmienia miasto i klocki, a utrudnienie dla lidera tylko klocki i prędkość: miasto ma być to samo. */
+/** Trudność zmienia miasto, a utrudnienie dla lidera tylko prędkość aut: miasto ma być to samo. */
 export function params(difficulty: number, handicap: number) {
   const k = (Math.min(10, Math.max(1, difficulty)) - 1) / 9
   const h = Math.min(1, Math.max(0, handicap))
   return {
-    colors: 2 + Math.round(k * 3),
-    buildings: 8 + Math.round(k * 7),
-    obstacles: Math.round(k * 8),
-    farthest: 5 + Math.round(k * 3),
-    start: Math.round(8 - k * 2 - h * 2),
-    refill: 2,
-    refillMs: (5000 + k * 1200) * (1 + h * 0.6),
-    /** Po tylu sekundach bez auta sklep jest zły. */
-    patience: 9 - k * 4,
+    colors: 2 + Math.round(k * 2),
+    buildings: 6 + Math.round(k * 5),
+    park: Math.round(k * 5),
+    farthest: 5 + Math.round(k * 2),
     /** Pola na sekundę. */
-    speed: 3.4 * (1 - h * 0.2),
+    speed: 3.4 * (1 - h * 0.25),
   }
 }
 
@@ -136,18 +123,9 @@ function distances(target: number, open: (cell: number) => boolean): Int16Array 
 
 function tryCity(random: () => number, p: Params): City | null {
   const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!
-  const water: number[] = []
-  const bridges: number[] = []
   const park: number[] = []
-
-  // Od pięciu przeszkód płynie rzeka z dwoma mostami, reszta to park.
-  if (p.obstacles >= 5) {
-    const row = 3 + Math.floor(random() * 3)
-    const gap = 1 + Math.floor(random() * 2)
-    for (let x = 0; x < COLS; x++) (x === gap || x === gap + 3 ? bridges : water).push(row * COLS + x)
-  }
-  const land = (cell: number) => !water.includes(cell) && !bridges.includes(cell) && !park.includes(cell)
-  while (water.length + park.length < p.obstacles) {
+  const land = (cell: number) => !park.includes(cell)
+  while (park.length < p.park) {
     const all = Array.from({ length: CELLS }, (_, i) => i).filter(land)
     const near = all.filter((cell) => NEIGHBORS[cell]!.some((n) => park.includes(n)))
     park.push(pick(near.length ? near : all))
@@ -155,10 +133,9 @@ function tryCity(random: () => number, p: Params): City | null {
 
   const plots: number[] = []
   const free = (cell: number) => land(cell) && !plots.includes(cell)
-  const open = (cell: number) => !water.includes(cell) && !park.includes(cell) && !plots.includes(cell)
   const spots = (ok: (cell: number) => boolean) =>
     Array.from({ length: CELLS }, (_, i) => i).filter(
-      (cell) => free(cell) && !NEIGHBORS[cell]!.some((n) => plots.includes(n) || bridges.includes(n)) && ok(cell),
+      (cell) => free(cell) && !NEIGHBORS[cell]!.some((n) => plots.includes(n)) && ok(cell),
     )
   const buildings: Building[] = []
   const shops: number[] = []
@@ -169,7 +146,7 @@ function tryCity(random: () => number, p: Params): City | null {
       // Pierwszy sklep stoi blisko środka, żeby zacząć od krótkiej drogi.
       choice = spots((cell) => shops.length > 0 || (cell % COLS > 0 && cell % COLS < COLS - 1 && cell >= COLS * 2 && cell < COLS * (ROWS - 2)))
     } else {
-      const distance = distances(shops[color]!, open)
+      const distance = distances(shops[color]!, free)
       const [min, max] = buildings.length === 1 ? [3, 4] : [3, p.farthest]
       choice = spots((cell) => distance[cell]! >= min && distance[cell]! <= max)
     }
@@ -204,34 +181,31 @@ function tryCity(random: () => number, p: Params): City | null {
   }
 
   // Wolne pola muszą tworzyć jedną całość. Odległości sprawdzamy jeszcze raz, bo późniejsze działki mogły zasłonić skrót.
-  const reach = distances(plots[0]!, open)
-  for (let cell = 0; cell < CELLS; cell++) if (open(cell) && !reach[cell]) return null
+  const reach = distances(plots[0]!, free)
+  for (let cell = 0; cell < CELLS; cell++) if (free(cell) && !reach[cell]) return null
   for (const { kind, color, cell } of buildings) {
     if (kind === 'shop') continue
-    const distance = distances(shops[color]!, (c) => open(c) || c === cell)
+    const distance = distances(shops[color]!, (c) => free(c) || c === cell)
     if (!distance[cell] || distance[cell]! > (cell === plots[1] ? 4 : p.farthest)) return null
   }
-  return { water, bridges, park, buildings }
+  return { park, buildings }
 }
 
 // ---------- Budowanie ----------
 
 export function create(seed: number, difficulty: number, handicap: number, city = generateCity(seed, difficulty)): Game {
   const blocked = new Uint8Array(CELLS)
-  for (const cell of [...city.water, ...city.park, ...city.buildings.map((b) => b.cell)]) blocked[cell] = 1
-  const p = params(difficulty, handicap)
+  for (const cell of [...city.park, ...city.buildings.map((b) => b.cell)]) blocked[cell] = 1
   const game: Game = {
     city,
-    params: p,
+    params: params(difficulty, handicap),
     steps: 0,
-    pieces: p.start,
     roads: new Uint8Array(CELLS),
     blocked,
     buildings: [],
     cars: [],
     fields: new Map(),
     crossings: null,
-    points: 0,
     deliveries: 0,
     early: 0,
     events: [],
@@ -242,26 +216,65 @@ export function create(seed: number, difficulty: number, handicap: number, city 
 
 export const isRoad = (game: Game, cell: number) => game.roads[cell] === 1
 
-export function build(game: Game, cell: number): 'built' | 'road' | 'blocked' | 'empty' {
-  if (cell < 0 || cell >= CELLS || game.blocked[cell]) return 'blocked'
-  if (game.roads[cell]) return 'road'
-  if (game.pieces <= 0) return 'empty'
-  game.pieces--
-  game.roads[cell] = 1
+/** Kładzie drogę na wolnych polach. Dróg się nie zabiera, więc raz połączony dom zostaje połączony. */
+export function build(game: Game, cells: number[]) {
+  for (const cell of cells) if (!game.blocked[cell]) game.roads[cell] = 1
   game.fields.clear()
   game.crossings = null
-  return 'built'
 }
 
-/** Zabiera drogę i oddaje klocek. Auta z tego pola wracają do domu z niczym. */
-export function remove(game: Game, cell: number): boolean {
-  if (!game.roads[cell]) return false
-  game.pieces++
-  game.roads[cell] = 0
-  game.fields.clear()
-  game.crossings = null
-  for (const car of game.cars) if (car.cell === cell && isDriving(car)) sendHome(game, car)
-  return true
+/** Budynek pod palcem albo tuż obok niego, bo palec rzadko trafia idealnie. */
+export function buildingNear(game: Game, x: number, y: number): Building | null {
+  let best: Building | null = null
+  let bestAway = 0.95
+  for (const building of game.buildings) {
+    const away = Math.hypot((building.cell % COLS) + 0.5 - x, Math.floor(building.cell / COLS) + 0.5 - y)
+    if (away < bestAway) [best, bestAway] = [building, away]
+  }
+  return best
+}
+
+const isMate = (a: Building, b: Building) => a.color === b.color && a.kind !== b.kind
+/** Dom tego sklepu albo sklep tego domu, jeśli stoi na polu `cell`. */
+export const mateAt = (game: Game, start: Building, cell: number) => game.buildings.find((b) => b.cell === cell && isMate(start, b))
+
+/** Najkrótsza trasa po wolnych polach, bez pola `from`. Pusta, gdy się nie da. */
+function route(game: Game, from: number, to: number): number[] {
+  const distance = distances(to, (cell) => !game.blocked[cell] || cell === from)
+  const cells: number[] = []
+  let here = from
+  for (let left = distance[from]!; left > 0; left--) {
+    here = left === 1 ? to : NEIGHBORS[here]!.find((cell) => cell !== to && cell !== from && distance[cell] === left - 1)!
+    cells.push(here)
+  }
+  return cells
+}
+
+/** Prowadzi rysowaną drogę do pola pod palcem. Sama omija przeszkody, a cofnięcie palca ją skraca. */
+export function extend(game: Game, path: number[], cell: number): number[] {
+  const start = game.buildings.find((b) => b.cell === path[0])!
+  if (game.blocked[cell] && cell !== path[0] && !mateAt(game, start, cell)) return path
+  const result = [...path]
+  for (const next of path.includes(cell) ? [cell] : route(game, path.at(-1)!, cell)) {
+    const before = result.indexOf(next)
+    if (before >= 0) result.length = before + 1
+    else result.push(next)
+  }
+  return result
+}
+
+/**
+ * Część rysunku, która łączy budynek `start` z jego parą: kończy się przy niej albo na drodze, która do niej prowadzi.
+ * Reszta odpada, więc nie da się zalać miasta drogą. Null: nic nie łączy.
+ */
+export function connection(game: Game, start: Building, path: number[]): number[] | null {
+  const mates = game.buildings.filter((b) => isMate(start, b))
+  for (let i = path.length - 1; i > 0; i--) {
+    const cell = path[i]!
+    if (game.blocked[cell]) continue
+    if (mates.some((b) => NEIGHBORS[b.cell]!.includes(cell) || (game.roads[cell] && field(game, b.cell)[cell]))) return path.slice(1, i + 1)
+  }
+  return null
 }
 
 /**
@@ -297,13 +310,7 @@ export function isLinked(game: Game, house: Building): boolean {
 /** Podpowiedź na start: najkrótsza trasa z pierwszego domu do pierwszego sklepu, razem z budynkami. */
 export function firstRoute(game: Game): number[] {
   const [shop, house] = game.city.buildings
-  const distance = distances(shop!.cell, (cell) => !game.blocked[cell] || cell === house!.cell)
-  const route = [house!.cell]
-  while (distance[route.at(-1)!]! > 1) {
-    const left = distance[route.at(-1)!]! - 1
-    route.push(NEIGHBORS[route.at(-1)!]!.find((cell) => cell !== shop!.cell && distance[cell] === left)!)
-  }
-  return [...route, shop!.cell]
+  return [house!.cell, ...route(game, house!.cell, shop!.cell)]
 }
 
 // ---------- Ruch ----------
@@ -320,19 +327,11 @@ export function field(game: Game, target: number): Int16Array {
   return result
 }
 
-function sendHome(game: Game, car: Car) {
-  game.events.push({ type: 'lost', cell: car.cell })
-  car.phase = 'home'
-  car.timer = LOST_S
-  car.wait = 0
-  car.worth = 0
-}
-
 function spawn(game: Game) {
   const { buildings } = game.city
   while (game.buildings.length < buildings.length && buildings[game.buildings.length]!.at <= game.steps * STEP_MS) {
     const next = buildings[game.buildings.length]!
-    game.buildings.push({ ...next, anger: 0 })
+    game.buildings.push(next)
     game.crossings = null
     if (next.kind === 'house')
       for (let i = 0; i < CARS_PER_HOUSE; i++)
@@ -347,7 +346,7 @@ function spawn(game: Game) {
           turn: 0,
           timer: 0.2 + i * 0.5,
           wait: 0,
-          worth: 0,
+          loaded: false,
         })
   }
 }
@@ -364,12 +363,7 @@ export function step(game: Game) {
   if (game.steps >= END_STEPS) return
   const dt = STEP_MS / 1000
   const p = game.params
-  const before = Math.floor((game.steps * STEP_MS) / p.refillMs)
   game.steps++
-  if (Math.floor((game.steps * STEP_MS) / p.refillMs) > before) {
-    game.pieces += p.refill
-    game.events.push({ type: 'refill', count: p.refill })
-  }
   spawn(game)
 
   // Kto zajmuje pas (pole i kierunek), całe pole i okienko w sklepie.
@@ -384,11 +378,6 @@ export function step(game: Game) {
     } else if (car.phase === 'load' && car.timer > 0) loading.add(car.shop)
   }
   const crossings = (game.crossings ??= Uint8Array.from({ length: CELLS }, (_, cell) => (game.roads[cell] && isCrossing(game, cell) ? 1 : 0)))
-
-  for (const [i, building] of game.buildings.entries()) {
-    if (building.kind !== 'shop' || loading.has(i)) continue
-    if (game.buildings.some((b) => b.kind === 'house' && b.color === building.color)) building.anger = Math.min(1.7, building.anger + dt / p.patience)
-  }
 
   /** Pas musi być wolny, a na skrzyżowaniu nie może też jechać nikt w poprzek. */
   const fits = (from: number, to: number) => {
@@ -477,35 +466,23 @@ export function step(game: Game) {
     const over = car.p - 1
     car.p = 1
     if (car.cell === home.cell) {
-      if (car.worth > 0) {
-        game.points += car.worth
-        game.deliveries++
-        game.early += (END_STEPS - game.steps) * dt
-        game.events.push({ type: 'delivery', cell: home.cell, worth: car.worth })
-      }
+      game.deliveries++
+      game.early += (END_STEPS - game.steps) * dt
+      game.events.push({ cell: home.cell })
       car.phase = 'home'
       car.timer = REST_S
       car.wait = 0
-      car.worth = 0
+      car.loaded = false
       continue
     }
     if (car.phase === 'toShop' && car.cell === game.buildings[car.shop]!.cell) {
-      const shop = game.buildings[car.shop]!
       car.phase = 'load'
       car.timer = LOAD_S
       car.wait = 0
-      car.worth = shop.anger >= 1 ? 1 : 2
-      shop.anger = Math.max(0, shop.anger - 0.6)
+      car.loaded = true
       continue
     }
 
-    // Droga do sklepu zniknęła: auto zawraca. Gdy do domu też się nie da, chwilę czeka i wraca samo.
-    if (car.phase === 'toShop' && !field(game, game.buildings[car.shop]!.cell)[car.cell]) car.phase = 'toHome'
-    if (car.phase === 'toHome' && !field(game, home.cell)[car.cell]) {
-      car.wait += dt
-      if (car.wait > SQUEEZE_S) sendHome(game, car)
-      continue
-    }
     if (go(car, car.phase === 'toShop' ? car.shop : car.house, car.phase === 'toShop')) car.p = over
     else car.wait += dt
   }
@@ -517,10 +494,10 @@ export function advance(game: Game, elapsedMs: number) {
   while (game.steps < goal) step(game)
 }
 
-/** Punkty, a po przecinku średnia wczesność dostaw: przy remisie wygrywa ten, kto dowoził wcześniej. */
-export function score(game: Pick<Game, 'points' | 'deliveries' | 'early'>): number {
+/** Dostawy, a po przecinku ich średnia wczesność: przy remisie wygrywa ten, kto dowoził wcześniej. */
+export function score(game: Pick<Game, 'deliveries' | 'early'>): number {
   if (!game.deliveries) return 0
-  return game.points + (0.999 * game.early) / (game.deliveries * END_STEPS * (STEP_MS / 1000))
+  return game.deliveries + (0.999 * game.early) / (game.deliveries * END_STEPS * (STEP_MS / 1000))
 }
 
 const STEP_X = [0, 1, 0, -1]
