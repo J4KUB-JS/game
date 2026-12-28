@@ -12,6 +12,7 @@ import {
   covers,
   laneAt,
   menu,
+  mostHit,
   server,
   startHearts,
   travel,
@@ -35,7 +36,7 @@ function ready(difficulty = 1): State {
 }
 
 test('kufel trafia tego, kto stoi na jego torze', () => {
-  let state = server.input(ready(), 'p0', { throw: 0, fast: false })
+  let state = server.input(ready(), 'p0', { throw: 0, fast: false, slot: 0 })
   expect(state.items).toHaveLength(1)
   state = run(state, travel(1, 'kufel', false) + GRACE_MS + 50)
   expect(state.hearts).toBe(startHearts(2, 1) - 1)
@@ -44,7 +45,7 @@ test('kufel trafia tego, kto stoi na jego torze', () => {
 })
 
 test('liczy się miejsce w chwili, gdy kufel dojeżdża, nawet gdy unik dotarł później', () => {
-  const thrown = server.input(ready(), 'p0', { throw: 0, fast: false })
+  const thrown = server.input(ready(), 'p0', { throw: 0, fast: false, slot: 0 })
   const { to } = thrown.items[0]!
   const late = run(thrown, to - thrown.time + 100)
   const dodged = run(server.input(late, 'p1', { lane: 1, at: to - 40 }), 300)
@@ -60,10 +61,28 @@ test('nie da się cofnąć skoku dalej niż o czas podróży przez sieć', () =>
 })
 
 test('barman czeka między rzutami', () => {
-  const state = server.input(ready(), 'p0', { throw: 3, fast: true })
-  expect(server.input(state, 'p0', { throw: 3, fast: true })).toBe(state)
+  const state = server.input(ready(), 'p0', { throw: 3, fast: true, slot: 0 })
+  expect(server.input(state, 'p0', { throw: 3, fast: true, slot: 0 })).toBe(state)
   const later = run(state, cooldown(1, 'kufel', true, 0) + 50)
-  expect(server.input(later, 'p0', { throw: 3, fast: true }).thrown).toBe(2)
+  expect(server.input(later, 'p0', { throw: 3, fast: true, slot: 0 }).thrown).toBe(2)
+})
+
+test('barman wybiera jedną z dwóch rzeczy, a druga zostaje', () => {
+  const start = ready()
+  const state = server.input(start, 'p0', { throw: 1, fast: false, slot: 1 })
+  expect(state.items[0]!.kind).toBe(menu(1, 1))
+  expect(state.hand).toEqual([0, 2])
+  const later = server.input(run(state, 1500), 'p0', { throw: 1, fast: false, slot: 0 })
+  expect(later.items.at(-1)!.kind).toBe(menu(1, 0))
+  expect(later.hand).toEqual([3, 2])
+})
+
+test('na koniec wiadomo, kto oberwał najczęściej', () => {
+  const state = run({ ...ready(), items: [item('kufel', 700), item('kufel', 2000, 1)] }, 2500)
+  expect(state.tally).toEqual({ p1: 2 })
+  expect(mostHit(state.tally)).toEqual({ ids: ['p1'], count: 2 })
+  expect(mostHit({ a: 1, b: 1 }).ids).toEqual(['a', 'b'])
+  expect(mostHit({})).toEqual({ ids: [], count: 0 })
 })
 
 test('w każdej ósemce jest wszystko, u wszystkich to samo, a na start zwykły kufel', () => {
@@ -107,7 +126,7 @@ test('po trafieniu gracz jest chwilę bezpieczny', () => {
 
 test('śmieci i obcy nic nie zmieniają', () => {
   const state = ready()
-  for (const junk of [null, 3, 'x', {}, { throw: 9 }, { throw: 0.5 }, { lane: -1, at: 0 }, { lane: 1 }, { lane: 1, at: null }]) {
+  for (const junk of [null, 3, 'x', {}, { throw: 9, slot: 0 }, { throw: 0.5, slot: 0 }, { throw: 1 }, { throw: 1, slot: 2 }, { lane: -1, at: 0 }, { lane: 1 }, { lane: 1, at: null }]) {
     expect(server.input(state, 'p0', junk)).toBe(state)
     expect(server.input(state, 'p1', junk)).toBe(state)
   }
@@ -116,7 +135,7 @@ test('śmieci i obcy nic nie zmieniają', () => {
 
 test('barman wygrywa po zbiciu wszystkich serc, a bezczynny przegrywa', () => {
   let state: State = { ...ready(), hearts: 1 }
-  state = run(server.input(state, 'p0', { throw: 0, fast: false }), 4000)
+  state = run(server.input(state, 'p0', { throw: 0, fast: false, slot: 0 }), 4000)
   expect(server.scores(state)).toEqual({ p0: 1, p1: 0, p2: 0 })
   const idle = run(server.init(group(3), 5, 1), DURATION_MS)
   expect(server.scores(idle)).toEqual({ p0: 0, p1: startHearts(2, 5), p2: startHearts(2, 5) })

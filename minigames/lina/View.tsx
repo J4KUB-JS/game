@@ -138,8 +138,12 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           ? 'Za wcześnie'
           : 'Za późno'
   const rush = !!state && !over && state.time >= PLAY_MS - RUSH_MS
-  const title = over ? (result > 0 ? 'Wygrana!' : result < 0 ? 'Przegrana!' : 'Remis!') : rush ? 'Finał: siła x2!' : lead > 55 ? 'Dociągnij!' : lead < -55 ? 'Trzymaj!' : ''
+  const title = over ? (result > 0 ? 'Wygrana!' : result < 0 ? 'Przegrana!' : 'Remis!') : rush ? 'Finał: siła x2!' : lead > 55 ? 'Dociągnij!' : lead < -55 ? 'Trzymaj! Siła rośnie' : ''
   const ours = players.filter((player) => player.team === me.team)
+  // Co zrobił partner przy ostatnim uderzeniu, żeby było wiadomo, czemu nie wyszło razem.
+  const partner = ours.find((player) => player.id !== me.id)
+  const their = partner && last?.taps[partner.id]
+  const report = !last || over ? null : !their ? 'Śpi!' : their.quality > 0 ? 'Trafione!' : their.off < 0 ? 'Za wcześnie' : 'Za późno'
   const theirs = players.filter((player) => player.team !== me.team)
 
   return (
@@ -164,7 +168,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           <div className={css.cord} />
           <Team players={theirs} me={me} up over={over ? 0 - result : null} pulling={last?.pulls[1 - me.team]?.force ? last.beat : -1} />
           <div className={css.flag} />
-          <Team players={ours} me={me} over={over ? result : null} pulling={tap && tap.quality > 0 ? tap.beat : -1} />
+          <Team players={ours} me={me} over={over ? result : null} pulling={tap && tap.quality > 0 ? tap.beat : -1} report={report} />
         </div>
         {last && mine?.together && !over && (
           <p key={last.beat} className={css.together}>
@@ -229,9 +233,11 @@ interface TeamProps {
   over: number | null
   /** Numer uderzenia, w którym para pociągnęła: jego zmiana odpala animację. */
   pulling: number
+  /** Jak stuknął partner, pokazane nad jego postacią. */
+  report?: string | null
 }
 
-function Team({ players, me, up, over, pulling }: TeamProps) {
+function Team({ players, me, up, over, pulling, report }: TeamProps) {
   const mood: Mood = over === null ? (pulling >= 0 ? 'effort' : 'ok') : over > 0 ? 'happy' : over < 0 ? 'hit' : 'ok'
   return (
     <div className={`${css.team} ${up ? css.up : css.down}`}>
@@ -240,6 +246,11 @@ function Team({ players, me, up, over, pulling }: TeamProps) {
           <div key={pulling} className={`${css.body} ${pulling >= 0 ? css.heave : ''}`}>
             <Postac bg={player.bg} ink={player.ink} mood={mood} />
           </div>
+          {report && player.id !== me.id && (
+            <b className={`${css.report} ${report === 'Trafione!' ? css.fine : ''}`} data-testid="lina-partner">
+              {report}
+            </b>
+          )}
           <i className={css.hand} style={{ background: player.bg }} />
           <Imie bg={player.bg} ink={player.ink} me={player.id === me.id}>
             {player.id === me.id ? 'Ty' : player.name}

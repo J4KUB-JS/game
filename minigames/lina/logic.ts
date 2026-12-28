@@ -13,6 +13,8 @@ export const GRACE_MS = 400
 export const TOGETHER_MS = 60
 /** Lina przeciągnięta o tyle kończy grę. */
 export const WIN = 100
+/** O tyle najwyżej mocniej ciągnie para, która jest o krok od porażki. */
+export const COMEBACK = 1.5
 const FIRST_MS = 1500
 const MAX_STREAK = 5
 
@@ -48,7 +50,8 @@ export interface State {
   rope: number
   /** Wspólne stuknięcia z rzędu, dla każdej drużyny. */
   streaks: number[]
-  last: { beat: number; pulls: Pull[] } | null
+  /** Ostatnie rozliczone uderzenie. `taps` mówi, kto jak stuknął. */
+  last: { beat: number; pulls: Pull[]; taps: Record<string, Tap> } | null
   /** Kiedy gra się skończyła albo null. */
   overAt: number | null
 }
@@ -109,7 +112,9 @@ function settle(state: State, beat: Beat): State {
   const taps = state.taps[state.next] ?? {}
   const pulls = [0, 1].map((team) => {
     const pair = state.players.filter((player) => player.team === team)
-    return pull(pair.map((player) => taps[player.id]), state.streaks[team]!)
+    const pulled = pull(pair.map((player) => taps[player.id]), state.streaks[team]!)
+    const behind = Math.max(0, team === 0 ? state.rope : 0 - state.rope) / WIN
+    return { ...pulled, force: pulled.force * (1 + COMEBACK * behind) }
   })
   const boost = (beat.gold ? 2 : 1) * (beat.at >= PLAY_MS - RUSH_MS ? 2 : 1)
   const moved = state.rope + (pulls[1]!.force - pulls[0]!.force) * boost
@@ -121,7 +126,7 @@ function settle(state: State, beat: Beat): State {
     next: state.next + 1,
     rope,
     streaks: pulls.map((p, team) => (p.together ? state.streaks[team]! + 1 : 0)),
-    last: { beat: state.next, pulls },
+    last: { beat: state.next, pulls, taps },
     overAt: Math.abs(rope) >= WIN ? state.time : null,
   }
 }

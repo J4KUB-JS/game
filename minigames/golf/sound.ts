@@ -43,6 +43,12 @@ export const sound = {
     const power = Math.min(1, force / 160)
     tone(700 + power * 700, 300, 0, 0.06, 0.05 + power * 0.16, 'square')
   },
+  /** Krążek o krążek. */
+  clash(force: number) {
+    const power = Math.min(1, force / 160)
+    tone(260, 90, 0, 0.12, 0.12 + power * 0.18, 'square')
+    tone(1400, 700, 0, 0.05, 0.08 + power * 0.1, 'triangle')
+  },
   bumper: () => {
     bell(6)
     tone(240, 480, 0, 0.12, 0.2, 'triangle')

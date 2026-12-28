@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
-import { LIMIT_MS, MAX_STREAK, REGROW_FROM, drop, mugs, newRun, position, speed, type Mug, type Run } from './logic.ts'
+import { HURRY_MS, LIMIT_MS, MAX_STREAK, REGROW_FROM, drop, mugs, newRun, position, speed, type Mug, type Run } from './logic.ts'
 import { sound, unlock } from './sound.ts'
 import { Postac, type Mood } from '../wspolne/Postac.tsx'
 import shared from '../wspolne/wspolne.module.css'
@@ -9,7 +9,8 @@ import css from './wieza.module.css'
 /** Lot kufla. W tym czasie przypadkowe drugie stuknięcie nic nie robi. */
 const FALL_MS = 180
 const FINALE_MS = 1000
-const HURRY_MS = 5000
+/** Tyle po pudle rusza następny kufel. */
+const MISS_MS = 750
 /** Od tylu poziomów kamera jedzie w górę razem z wieżą. */
 const VISIBLE = 3
 /** Co pięć kufli zmienia się tło. */
@@ -25,7 +26,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [next] = useState(() => mugs(seed))
   const [run, setRun] = useState<Run>(() => newRun(handicap))
   const [phase, setPhase] = useState<'move' | 'fall' | 'miss' | 'end'>('move')
-  const [dropX, setDropX] = useState(0)
+  /** Upuszczony kufel: gdzie, na jakim poziomie i czy złoty. */
+  const [dropped, setDropped] = useState({ x: 0, width: 0, level: 0, gold: false })
   const [touch, setTouch] = useState<{ n: number; x: number; y: number } | null>(null)
   const [hurry, setHurry] = useState(false)
   const mover = useRef<HTMLDivElement>(null)
@@ -33,11 +35,12 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const start = useRef(0)
   const timeUp = useRef(false)
 
-  const { tower, streak, score, last } = run
+  const { tower, streak, score, last, drops } = run
   const placed = tower.length - 1
   const top = tower[placed]!
-  const { fromRight, gold } = next(placed)
-  const over = phase === 'miss' || phase === 'end'
+  const { fromRight } = next(placed)
+  const gold = hurry || next(placed).gold
+  const over = phase === 'end'
   const where = () => position(performance.now() - start.current, top.width, speed(difficulty, placed), fromRight)
 
   // Pozycję liczymy z czasu, a nie z liczby klatek, i wpisujemy wprost do elementu, bez renderowania.
@@ -54,17 +57,24 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   useEffect(() => {
     if (phase !== 'fall') return
     const timer = setTimeout(() => {
-      const after = drop(run, dropX, gold)
+      const after = drop(run, dropped.x, dropped.gold)
       setRun(after)
       celebrate(after)
-      setPhase(!after.last!.mug ? 'miss' : timeUp.current ? 'end' : 'move')
+      setPhase(timeUp.current ? 'end' : after.last!.mug ? 'move' : 'miss')
     }, FALL_MS)
+    return () => clearTimeout(timer)
+  }, [phase])
+
+  // Pudło boli, ale gra toczy się dalej.
+  useEffect(() => {
+    if (phase !== 'miss') return
+    const timer = setTimeout(() => setPhase('move'), MISS_MS)
     return () => clearTimeout(timer)
   }, [phase])
 
   useEffect(() => {
     if (!over) return
-    if (phase === 'end') sound.finale()
+    sound.finale()
     const timer = setTimeout(() => finish(score), FINALE_MS)
     return () => clearTimeout(timer)
   }, [over])
@@ -78,7 +88,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       setTimeout(() => {
         timeUp.current = true
         // Kufel w locie jeszcze się liczy.
-        if (played.current) setPhase((now) => (now === 'move' ? 'end' : now))
+        if (played.current) setPhase((now) => (now === 'fall' ? now : 'end'))
       }, LIMIT_MS),
     )
     return () => timers.forEach(clearTimeout)
@@ -110,19 +120,21 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     if (phase !== 'move') return
     played.current = true
     const box = event.currentTarget.getBoundingClientRect()
-    setTouch({ n: placed, x: event.clientX - box.left, y: event.clientY - box.top })
-    setDropX(where())
+    setTouch({ n: drops, x: event.clientX - box.left, y: event.clientY - box.top })
+    setDropped({ x: where(), width: top.width, level: tower.length + 1.4, gold })
     setPhase('fall')
   }
 
   const narrow = last?.mug && !last.perfect && last.mug.width < last.cut!.width
   const text =
-    phase === 'miss'
-      ? 'Pudło!'
-      : phase === 'end'
-        ? 'Koniec!'
-        : !last
-          ? 'Stuknij!'
+    phase === 'end'
+      ? 'Koniec!'
+      : !last
+        ? 'Stuknij!'
+        : !last.mug
+          ? last.fallen.length
+            ? `Pudło! ${last.gained}`
+            : 'Pudło!'
           : last.perfect
             ? PRAISE[Math.min(streak, PRAISE.length) - 1]
             : narrow
@@ -132,7 +144,9 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
                 : ''
   const mood: Mood =
     phase === 'miss' ? 'hit' : phase === 'end' || last?.perfect ? 'happy' : phase === 'fall' || narrow ? 'scared' : 'ok'
-  const moving = { x: phase === 'move' ? (fromRight ? 100 - top.width : 0) : dropX, width: top.width }
+  const flying = phase === 'fall' || phase === 'miss'
+  const moving = flying ? dropped : { x: fromRight ? 100 - top.width : 0, width: top.width }
+  const shiny = flying ? dropped.gold : gold
   const middle = { left: `${top.x + top.width / 2}cqw`, '--level': placed } as CSSProperties
   const burst = !last?.mug ? 0 : last.gold ? 18 : last.perfect ? 8 + 2 * Math.min(streak, MAX_STREAK) : 4
 
@@ -149,7 +163,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         <p key={`score${score}`} className={css.score} data-testid="wieza-score">
           {score}
         </p>
-        <p key={`text${placed}${over}`} className={css.text} data-testid="wieza-text">
+        <p key={`text${drops}${over}`} className={css.text} data-testid="wieza-text">
           {text}
         </p>
         <div className={css.streak} aria-label={`Seria: ${streak}`}>
@@ -167,15 +181,15 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
             const look =
               level === 0
                 ? `${css.keg} ${shared.beczka}`
-                : `${css.mug} ${shared.kufel} ${css.landed} ${next(level - 1).gold ? `${css.gold} ${shared.zloty}` : ''}`
+                : `${css.mug} ${shared.kufel} ${css.landed} ${mug.gold ? `${css.gold} ${shared.zloty}` : ''}`
             const color = level === 0 ? ({ '--wood': me.bg } as CSSProperties) : {}
             return <div key={level} data-level={level} className={look} style={{ ...place(mug, level), ...color }} />
           })}
           {last?.mug && last.cut && (
-            <div key={`cut${placed}`} className={`${css.mug} ${shared.kufel} ${css.cut}`} style={place(last.cut, placed)} />
+            <div key={`cut${drops}`} className={`${css.mug} ${shared.kufel} ${css.cut}`} style={place(last.cut, placed)} />
           )}
           {last?.mug && (
-            <div key={`fx${placed}`} className={css.effects} style={middle}>
+            <div key={`fx${drops}`} className={css.effects} style={middle}>
               {last.perfect && <i className={css.ring} />}
               {Array.from({ length: burst }, (_, i) => {
                 const angle = (i / burst) * 2 * Math.PI
@@ -186,18 +200,26 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
               <b className={css.gain}>+{last.gained}</b>
             </div>
           )}
-          {phase === 'fall' && <div className={css.beam} style={place(moving, placed + 1)} />}
+          {phase === 'miss' &&
+            last?.fallen.map((mug, i) => (
+              <div
+                key={`fallen${drops}-${i}`}
+                className={`${css.mug} ${shared.kufel} ${css.fallen} ${mug.gold ? shared.zloty : ''}`}
+                style={{ ...place(mug, tower.length + i), '--side': i % 2 ? 1 : -1 } as CSSProperties}
+              />
+            ))}
+          {phase === 'fall' && <div className={css.beam} style={place(dropped, placed + 1)} />}
           {phase !== 'end' && (
             <div
-              key={`mover${placed}`}
+              key={`mover${drops}${phase === 'miss'}`}
               ref={mover}
               data-testid="wieza-mover"
-              className={`${css.mug} ${shared.kufel} ${gold ? `${css.gold} ${shared.zloty}` : ''} ${phase === 'fall' ? css.fall : phase === 'miss' ? css.miss : ''}`}
-              style={place(moving, tower.length + 1.4)}
+              className={`${css.mug} ${shared.kufel} ${shiny ? `${css.gold} ${shared.zloty}` : ''} ${phase === 'fall' ? css.fall : phase === 'miss' ? css.miss : ''}`}
+              style={place(moving, flying ? dropped.level : tower.length + 1.4)}
             />
           )}
         </div>
-        <div key={last?.perfect ? `jump${placed}` : 'me'} className={`${css.me} ${last?.perfect ? css.jump : ''}`}>
+        <div key={last?.perfect ? `jump${drops}` : 'me'} className={`${css.me} ${last?.perfect ? css.jump : ''}`}>
           <Postac bg={me.bg} ink={me.ink} mood={mood} />
         </div>
         {phase === 'end' && (
@@ -207,8 +229,9 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
             ))}
           </div>
         )}
-        {streak >= REGROW_FROM && !over && (
-          <p key={`grow${placed}`} className={css.grow}>
+        {hurry && !over && <p className={css.grow}>Złota końcówka: x2!</p>}
+        {streak >= REGROW_FROM && !over && !hurry && (
+          <p key={`grow${drops}`} className={css.grow}>
             Kufel rośnie!
           </p>
         )}

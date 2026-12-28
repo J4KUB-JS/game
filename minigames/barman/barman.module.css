@@ -350,19 +350,35 @@
 }
 
 /* Kufel barmana napełnia się, aż można rzucić. */
-.ammo {
+.hand {
   --wait: 0;
   flex: none;
-  width: 92px;
+  display: flex;
+  gap: 8px;
+}
+
+.ammo {
+  flex: none;
+  width: min(92px, 25vw);
+  padding: 0;
+  overflow: hidden;
+  opacity: 0.5;
+  transform: scale(0.88);
   height: 72px;
   display: grid;
   place-items: center;
   border: 4px solid var(--ink);
   border-radius: 20px;
+  color: var(--ink);
   background: linear-gradient(to top, #fff calc((1 - var(--wait)) * 100%), transparent 0);
 }
 
-.ammo.loaded {
+.ammo.chosen {
+  opacity: 1;
+  transform: none;
+}
+
+.loaded .chosen {
   background: #ffe45c;
 }
 
@@ -386,36 +402,38 @@
   line-height: 1.2;
 }
 
-/* Dwa następne rzuty, żeby barman mógł planować. */
-.queue {
-  display: flex;
-  gap: 4px;
+/* Po grze: kto oberwał najczęściej. */
+.victim {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  padding: 12px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  color: var(--ink);
+  text-align: center;
+  font-weight: 800;
+  white-space: nowrap;
+  animation: pop 260ms ease-out;
 }
 
-.queue > div {
-  width: 44px;
-  height: 44px;
+.victim > div {
   display: flex;
   justify-content: center;
-  align-items: center;
-  border: 3px solid var(--ink);
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.5);
-  overflow: hidden;
+  gap: 12px;
 }
 
-.queue > div > * {
-  flex: none;
-  scale: 0.52;
+.victim svg {
+  display: block;
+  width: 64px;
+  margin: 0 auto;
 }
 
-.queue .barrel,
-.queue .tray {
-  width: 72px;
-}
-
-.queue .spin {
-  animation: none;
+.victim b {
+  font: 400 1.75rem / 1.2 var(--display);
 }
 
 /* Ślad dokładnie tam, gdzie dotknął palec. */

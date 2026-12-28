@@ -12,13 +12,17 @@ export function barmanBot(random: () => number) {
     const lanes = state.dodgers.map((dodger) => laneAt(dodger, state.time))
     let lane = lanes[Math.floor(random() * lanes.length)]!
     if (before >= 0 && random() < 0.35) lane = before + (random() < 0.5 ? -1 : 1)
-    // Pizzę podrzuca tam, gdzie nikogo nie ma.
-    if (menu(state.seed, state.thrown) === 'pizza') {
-      lane = [0, 1, 2, 3].find((free) => !lanes.includes(free)) ?? lane
-    }
+    const kinds = state.hand.map((index) => menu(state.seed, index))
+    // Pizzy pozbywa się, gdy jest wolny tor. Inaczej bierze to, co zajmuje więcej torów, ale nie zawsze.
+    const free = [0, 1, 2, 3].find((lane) => !lanes.includes(lane))
+    const pizza = kinds.indexOf('pizza')
+    let slot = KINDS[kinds[1]!].width > KINDS[kinds[0]!].width ? 1 : 0
+    if (random() < 0.3) slot = 1 - slot
+    if (pizza >= 0) slot = free !== undefined ? pizza : 1 - pizza
+    if (kinds[slot] === 'pizza') lane = free ?? lane
     lane = Math.max(0, Math.min(LANES - 1, lane))
     before = lane
-    return server.input(state, state.barmen[0]!, { throw: lane, fast: random() < 0.3 })
+    return server.input(state, state.barmen[0]!, { throw: lane, fast: random() < 0.3, slot })
   }
 }
 

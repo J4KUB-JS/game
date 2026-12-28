@@ -14,11 +14,20 @@ export const REGROW = 3
 export const MAX_STREAK = 5
 /** W każdej piątce kufli jeden jest złoty i wart dwa razy tyle. */
 export const GOLD_EVERY = 5
+/** Tyle górnych kufli zabiera pudło, razem z ich punktami. */
+export const SMASH = 2
+/** W ostatnich sekundach każdy kufel jest złoty. */
+export const HURRY_MS = 5000
 
 export interface Mug {
   /** Lewa krawędź. */
   x: number
   width: number
+}
+
+export interface Placed extends Mug {
+  gold: boolean
+  gained: number
 }
 
 export interface Landing {
@@ -65,7 +74,7 @@ export function position(ms: number, width: number, unitsPerSecond: number, from
 export function land(top: Mug, x: number): Landing {
   const { width } = top
   const offset = x - top.x
-  if (Math.abs(offset) <= PERFECT) return { mug: { ...top }, cut: null, perfect: true }
+  if (Math.abs(offset) <= PERFECT) return { mug: { x: top.x, width }, cut: null, perfect: true }
   const left = width - Math.abs(offset)
   if (left < MIN_WIDTH) return { mug: null, cut: null, perfect: false }
   return {
@@ -82,23 +91,41 @@ export function points(streak: number, gold: boolean): number {
 
 export interface Run {
   /** Na dole stoi beczka, dlatego kufli jest o jeden mniej niż pięter. */
-  tower: Mug[]
+  tower: Placed[]
+  /** Ile razy gracz już upuścił kufel. */
+  drops: number
   /** Idealne trafienia z rzędu. */
   streak: number
+  /** Suma punktów kufli, które stoją. */
   score: number
-  /** Ostatni upuszczony kufel. */
-  last: (Landing & { gained: number; gold: boolean }) | null
+  /** Ostatni upuszczony kufel. `fallen` to kufle strącone przez pudło. */
+  last: (Landing & { gained: number; gold: boolean; fallen: Placed[] }) | null
 }
 
-export const newRun = (handicap: number): Run => ({ tower: [base(handicap)], streak: 0, score: 0, last: null })
+export const newRun = (handicap: number): Run => ({
+  tower: [{ ...base(handicap), gold: false, gained: 0 }],
+  drops: 0,
+  streak: 0,
+  score: 0,
+  last: null,
+})
 
 export function drop(run: Run, x: number, gold: boolean): Run {
   const landing = land(run.tower.at(-1)!, x)
-  if (!landing.mug) return { ...run, streak: 0, last: { ...landing, gained: 0, gold } }
+  const drops = run.drops + 1
+  if (!landing.mug) {
+    // Beczka zostaje zawsze.
+    const kept = Math.max(1, run.tower.length - SMASH)
+    const fallen = run.tower.slice(kept)
+    const lost = fallen.reduce((sum, mug) => sum + mug.gained, 0)
+    const last = { ...landing, gained: 0 - lost, gold, fallen }
+    return { tower: run.tower.slice(0, kept), drops, streak: 0, score: run.score - lost, last }
+  }
   const streak = landing.perfect ? run.streak + 1 : 0
   const mug = streak >= REGROW_FROM ? grow(landing.mug, run.tower[0]!.width) : landing.mug
   const gained = points(streak, gold)
-  return { tower: [...run.tower, mug], streak, score: run.score + gained, last: { ...landing, mug, gained, gold } }
+  const last = { ...landing, mug, gained, gold, fallen: [] }
+  return { tower: [...run.tower, { ...mug, gold, gained }], drops, streak, score: run.score + gained, last }
 }
 
 /** Odrasta równo z obu stron, najwyżej do szerokości beczki i nie poza pole. */

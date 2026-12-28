@@ -5,7 +5,7 @@ export const LANES = 4
 /** Zapas ponad PLAY_MS i finał, bo zegar serwera może się lekko spóźniać. */
 export const DURATION_MS = 32_000
 export const PLAY_MS = 28_000
-export const FINALE_MS = 1300
+export const FINALE_MS = 2300
 /** Ostatnie zamówienia: barman rzuca wtedy częściej. */
 export const RUSH_MS = 6000
 /** Tyle serwer czeka z oceną trafienia na uniki, które idą przez sieć. */
@@ -57,6 +57,8 @@ export interface State {
   time: number
   items: Item[]
   thrown: number
+  /** Dwie rzeczy do wyboru, jako numery z `menu`. Rzuconą zastępuje następna. */
+  hand: number[]
   /** Od kiedy barman może rzucić znowu. */
   readyAt: number
   /** Wspólne serca wszystkich unikających. */
@@ -64,10 +66,12 @@ export interface State {
   maxHearts: number
   /** Ostatnie trafienia i złapane pizze, do efektów. */
   hits: { n: number; id: string; lane: number; heal: boolean }[]
+  /** Ile razy kto oberwał. */
+  tally: Record<string, number>
   overAt: number | null
 }
 
-export type Input = { throw: number; fast: boolean } | { lane: number; at: number }
+export type Input = { throw: number; fast: boolean; slot: number } | { lane: number; at: number }
 
 /** Ile ms rzecz jedzie przez bar. */
 export function travel(difficulty: number, kind: Kind, fast: boolean): number {
@@ -106,9 +110,12 @@ export function aim(kind: Kind, lane: number, index: number): { start: number; l
   return { start: first, lane: first }
 }
 
+const HEARTS = 2
+const MORE_HEARTS = 0.18
+
 /** Wspólna pula serc. Przy szybszych kuflach jest większa, żeby obie strony miały podobne szanse. */
 export function startHearts(dodgers: number, difficulty: number): number {
-  return Math.round(dodgers * (2 + (difficulty - 1) * 0.15))
+  return Math.round(dodgers * (HEARTS + (difficulty - 1) * MORE_HEARTS))
 }
 
 export const covers = ({ kind, lane: first }: Pick<Item, 'kind' | 'lane'>, lane: number) =>
@@ -119,7 +126,7 @@ export function laneAt({ moves }: Dodger, time: number): number {
 }
 
 function settle(state: State, item: Item): State {
-  let { hearts, hits } = state
+  let { hearts, hits, tally } = state
   const note = (id: string, lane: number, heal: boolean) => {
     hits = [...hits, { n: (hits.at(-1)?.n ?? 0) + 1, id, lane, heal }].slice(-8)
   }
@@ -134,9 +141,16 @@ function settle(state: State, item: Item): State {
     if (hearts === 0 || item.to < dodger.safeUntil || !covers(item, lane)) return dodger
     hearts--
     note(dodger.id, lane, false)
+    tally = { ...tally, [dodger.id]: (tally[dodger.id] ?? 0) + 1 }
     return { ...dodger, safeUntil: item.to + SAFE_MS }
   })
-  return { ...state, dodgers, hearts, hits, overAt: hearts === 0 ? state.time : null }
+  return { ...state, dodgers, hearts, hits, tally, overAt: hearts === 0 ? state.time : null }
+}
+
+/** Kto oberwał najczęściej. Pusto, gdy nikt, a kilka osób przy remisie. */
+export function mostHit(tally: Record<string, number>): { ids: string[]; count: number } {
+  const count = Math.max(0, ...Object.values(tally))
+  return { ids: count ? Object.keys(tally).filter((id) => tally[id] === count) : [], count }
 }
 
 const isLane = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < LANES
@@ -154,10 +168,12 @@ export const server = {
       time: 0,
       items: [],
       thrown: 0,
+      hand: [0, 1],
       readyAt: 600,
       hearts,
       maxHearts: hearts,
       hits: [],
+      tally: {},
       overAt: null,
     }
   },
@@ -168,15 +184,17 @@ export const server = {
     const { time, difficulty, thrown } = state
 
     if (state.barmen.includes(playerId)) {
-      const { throw: lane, fast } = input as { throw?: unknown; fast?: unknown }
-      if (!isLane(lane) || time < state.readyAt - 60 || time >= PLAY_MS) return state
-      const kind = menu(state.seed, thrown)
+      const { throw: lane, fast, slot } = input as { throw?: unknown; fast?: unknown; slot?: unknown }
+      if (!isLane(lane) || time < state.readyAt - 60 || time >= PLAY_MS || (slot !== 0 && slot !== 1)) return state
+      const index = state.hand[slot]!
+      const kind = menu(state.seed, index)
       const quick = fast === true
       const to = time + travel(difficulty, kind, quick)
       return {
         ...state,
-        items: [...state.items, { id: thrown, kind, ...aim(kind, lane, thrown), fast: quick, from: time, to }],
+        items: [...state.items, { id: thrown, kind, ...aim(kind, lane, index), fast: quick, from: time, to }],
         thrown: thrown + 1,
+        hand: state.hand.map((held, i) => (i === slot ? thrown + 2 : held)),
         readyAt: time + cooldown(difficulty, kind, quick, time),
       }
     }

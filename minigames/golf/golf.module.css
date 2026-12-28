@@ -383,6 +383,11 @@
   --look: #ffe45c;
 }
 
+/* Ktoś mnie trącił. */
+.hit {
+  --look: #ff9a2e;
+}
+
 .bad {
   --look: #fff;
 }
@@ -625,7 +630,11 @@
   opacity: 0.55;
 }
 
-.podium li > span:last-child {
+.podium small {
+  font-size: 0.75rem;
+}
+
+.podium li > span:last-of-type {
   white-space: nowrap;
   font-size: 0.875rem;
   font-weight: 700;
