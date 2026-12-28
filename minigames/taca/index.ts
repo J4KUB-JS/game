@@ -6,7 +6,7 @@ export default {
   name: 'Taca',
   rule: 'Trzymaj palec i przechylaj tacę na boki, żeby szkło nie spadło.',
   layouts: ['ffa'],
-  durationMs: 24_000,
+  durationMs: 26_500,
   mode: 'local',
   View,
 } satisfies Minigame

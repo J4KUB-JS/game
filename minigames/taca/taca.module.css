@@ -1,116 +1,115 @@
 .game {
+  position: relative;
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  position: relative;
-  gap: 16px;
-  padding: 24px 20px 32px;
+  overflow: hidden;
+  background: #4a2a63;
+  color: #fff;
+  transition: background 200ms;
+}
+
+.game * {
+  pointer-events: none;
+}
+
+.danger {
+  background: #8f1d0c;
+}
+
+.bulbs {
+  flex: none;
+  width: 100%;
+  overflow: visible;
+}
+
+.bulb {
+  animation: blink 1.4s steps(1) infinite;
+}
+
+.bulb:nth-child(even) {
+  animation-delay: 0.7s;
 }
 
 .text {
-  font: 400 2.75rem / 1.1 var(--display);
+  margin-top: 4px;
+  font: 400 3.25rem / 1.1 var(--display);
 }
 
 .cheer {
   min-height: 1.4em;
   font: 400 1.5rem / 1.4 var(--display);
+  color: var(--bg);
 }
 
-.scene {
+.svg {
   flex: 1;
+  min-height: 0;
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  overflow: visible;
 }
 
-.tilt {
-  position: relative;
-  width: min(76vw, 340px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transform-origin: bottom;
-}
-
-.slide {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-}
-
-.glass {
-  position: relative;
-  width: 52px;
-  height: 92px;
-  border: 5px solid var(--ink);
-  border-top: 0;
-  border-radius: 0 0 14px 14px;
-  background: #fff;
-  overflow: hidden;
-  transform-origin: bottom;
-}
-
-.beer {
-  position: absolute;
-  inset: 22px 0 0;
-  background: #f29a1f;
+.glow {
+  animation: glow 500ms ease-in-out infinite alternate;
 }
 
 .left,
 .right {
-  transition:
-    transform 600ms ease-in,
-    opacity 600ms ease-in;
-  opacity: 0;
+  animation: 700ms ease-in forwards;
 }
 
 .left {
-  transform: translate(-50px, 260px) rotate(-150deg);
+  animation-name: fallLeft;
 }
 
 .right {
-  transform: translate(50px, 260px) rotate(150deg);
+  animation-name: fallRight;
 }
 
-.tray {
-  height: 18px;
-  border: 4px solid var(--ink);
-  border-radius: 9px;
-}
-
-.center {
-  height: 100%;
-  margin: 0 auto;
-  background: #fff;
-  border-inline: 3px solid var(--ink);
-}
-
-.hand {
-  width: 26px;
-  height: 90px;
-  border-radius: 13px 13px 0 0;
-  background: var(--ink);
-}
-
+/* Drążek pod kciuk leży na ladzie, przed ręką kelnera. */
 .rail {
-  position: relative;
+  z-index: 1;
+  flex: none;
   width: 100%;
-  height: 72px;
-  border: 3px solid var(--ink);
-  border-radius: 36px;
+  padding: 20px 20px 24px;
+  border-top: 5px solid var(--ink);
+  background: #b96d2e;
+}
+
+.track {
+  position: relative;
+  height: 60px;
+  border: 4px solid var(--ink);
+  border-radius: 34px;
+  background: #8f4f1c;
+}
+
+.middle {
+  position: absolute;
+  inset: 8px auto 8px 50%;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: #eaa663;
 }
 
 .knob {
   position: absolute;
-  top: 5px;
-  width: 56px;
-  height: 56px;
-  margin-left: -28px;
+  top: -6px;
+  width: 64px;
+  height: 64px;
+  margin-left: -32px;
+  border: 5px solid var(--ink);
   border-radius: 50%;
-  background: var(--ink);
+  background: var(--bg);
+  animation: call 700ms ease-in-out infinite alternate;
+}
+
+.held {
+  background: #fff;
+  animation: none;
 }
 
 .pop {
@@ -119,12 +118,42 @@
 
 @keyframes pop {
   from {
-    transform: scale(0.4);
+    transform: scale(0.5);
+  }
+}
+
+@keyframes call {
+  to {
+    transform: scale(1.14);
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes glow {
+  to {
+    fill: #fff;
+  }
+}
+
+@keyframes fallLeft {
+  to {
+    transform: translate(-46px, 330px) rotate(-200deg);
+  }
+}
+
+@keyframes fallRight {
+  to {
+    transform: translate(46px, 330px) rotate(200deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pop {
+  .game :not(.left, .right) {
     animation: none;
   }
 }

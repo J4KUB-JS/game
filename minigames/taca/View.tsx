@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Scene } from './Scene.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
 import { CENTER, GAME_MS, START, STEP_MS, edge, points, step, wobble } from './logic.ts'
 import css from './taca.module.css'
@@ -82,9 +83,9 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }, [over])
 
   function move(event: PointerEvent<HTMLDivElement>) {
-    const box = event.currentTarget.getBoundingClientRect()
+    // offsetX jest w układzie gry, więc sterowanie zgadza się z obrazem także pod Lustrem.
     // Pełne wychylenie jest trochę przed brzegiem ekranu, żeby kciuk nie musiał tam sięgać.
-    const side = ((event.clientX - box.left) / box.width - 0.5) * 2.5
+    const side = (event.nativeEvent.offsetX / event.currentTarget.clientWidth - 0.5) * 2.5
     push.current = Math.max(-1, Math.min(1, side))
     setFinger({ id: event.pointerId, push: push.current })
   }
@@ -102,46 +103,58 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }
 
   const half = edge(handicap)
+  const danger = !over && Math.abs(tray.x) > half * 0.6
   const text = tray.fallen
     ? 'Brzdęk!'
     : over
       ? 'Utrzymane!'
       : finger || tray.ms > 2500
-        ? `${Math.ceil((GAME_MS - tray.ms) / 1000)} s`
+        ? String(Math.ceil((GAME_MS - tray.ms) / 1000))
         : 'Trzymaj palec'
 
   return (
     <div
       ref={root}
-      className={css.game}
+      className={`${css.game} ${danger ? css.danger : ''}`}
       onPointerDown={press}
       onPointerMove={(event) => event.pointerId === finger?.id && move(event)}
       onPointerUp={release}
       onPointerCancel={release}
     >
-      <p className={css.text} data-testid="taca-text">
+      <Bulbs />
+      <p key={text} className={`${css.text} ${css.pop}`} data-testid="taca-text">
         {text}
       </p>
-      <p key={cheer.id} className={`${css.cheer} ${css.pop}`}>
+      <p key={`c${cheer.id}`} className={`${css.cheer} ${css.pop}`}>
         {cheer.text}
       </p>
-      <div className={css.scene}>
-        <div className={css.tilt} style={{ transform: `rotate(${Math.max(-1.3, Math.min(1.3, tray.tilt)) * 16}deg)` }}>
-          <div className={css.slide} style={{ transform: `translateX(${tray.x * 50}%)` }}>
-            <div className={`${css.glass} ${tray.fallen ? (tray.x < 0 ? css.left : css.right) : ''}`}>
-              <div className={css.beer} />
-            </div>
-          </div>
-          {/* Szkło spada, gdy jego środek minie brzeg tacy. */}
-          <div className={css.tray} style={{ width: `${half * 100}%`, background: me.bg }}>
-            <div className={css.center} style={{ width: `${(CENTER / half) * 100}%` }} />
-          </div>
-        </div>
-        <div className={css.hand} />
-      </div>
+      <Scene tray={tray} half={half} color={me.bg} />
       <div className={css.rail}>
-        <div className={css.knob} style={{ left: `${50 + (finger?.push ?? 0) * 40}%`, opacity: finger ? 1 : 0.35 }} />
+        <div className={css.track}>
+          <div className={css.middle} />
+          <div className={`${css.knob} ${finger ? css.held : ''}`} style={{ left: `${50 + (finger?.push ?? 0) * 40}%` }} />
+        </div>
       </div>
     </div>
+  )
+}
+
+/** Sznur lampek pod sufitem. */
+function Bulbs() {
+  return (
+    <svg className={css.bulbs} viewBox="0 0 360 44" aria-hidden="true">
+      <path d="M-5 4Q60 34 120 12T240 14T365 4" fill="none" stroke="var(--ink)" strokeWidth="4" />
+      {[
+        [30, 17, '#ffc928'],
+        [82, 21, '#ff3d8b'],
+        [134, 9, '#2fd3c9'],
+        [186, 10, '#ffc928'],
+        [238, 15, '#ff3d8b'],
+        [290, 19, '#2fd3c9'],
+        [336, 11, '#ffc928'],
+      ].map(([x, y, fill]) => (
+        <ellipse key={x} className={css.bulb} cx={x} cy={Number(y) + 10} rx="7" ry="9" fill={String(fill)} stroke="var(--ink)" strokeWidth="3" />
+      ))}
+    </svg>
   )
 }
