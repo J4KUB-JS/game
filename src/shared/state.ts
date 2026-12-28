@@ -23,7 +23,7 @@ export const Player = schema({
   gives: t.boolean().default(false),
   /** Wygrał ostatnią rundę, więc wybiera sabotaż na następną. */
   won: t.boolean().default(false),
-  /** Utrudnienie lidera od 0 do 1. Na razie zawsze 0, liczy je krok 5. */
+  /** Utrudnienie lidera od 0 do 1 w tej rundzie, patrz `handicapOf`. */
   handicap: t.number().default(0),
 }, 'Player')
 export type Player = SchemaType<typeof Player>

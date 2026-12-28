@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { server } from '../src/server/app.ts'
 import type { GameRoom } from '../src/server/GameRoom.ts'
 import { ROOM_NAME, ROUNDS } from '../src/shared/config.ts'
+import { handicapOf } from '../src/shared/handicap.ts'
 import type { Minigame } from '../src/shared/minigame.ts'
 import { settle } from '../src/shared/round.ts'
 import { canHit, winnersOf, type Hit } from '../src/shared/sabotage.ts'
@@ -210,5 +211,47 @@ describe('sabotaż w pokoju', () => {
     await finish(room, phones.slice(0, 2), 3, 2)
     expect(room.state.players.get('p3')!.playing).toBe(false)
     expect(hits(room)).toEqual({})
+  })
+})
+
+describe('utrudnienie lidera', () => {
+  test('rośnie z przewagą nad drugim miejscem i kończy się na 1', () => {
+    expect([1, 2, 3, 4, 9].map((lead) => handicapOf(5 + lead, [5, 2]))).toEqual([0.25, 0.5, 0.75, 1, 1])
+  })
+
+  test('zależy od liczby osób, bo w większej grupie runda daje więcej punktów', () => {
+    expect(handicapOf(1, [0])).toBe(0.5)
+    expect(handicapOf(7, Array(7).fill(0))).toBe(0.5)
+  })
+
+  test('zero przy remisie na czele, dla reszty i bez rywali', () => {
+    expect(handicapOf(0, [0, 0])).toBe(0)
+    expect(handicapOf(6, [6, 1])).toBe(0)
+    expect(handicapOf(3, [6, 1])).toBe(0)
+    expect(handicapOf(4, [])).toBe(0)
+  })
+
+  test('pokój liczy je na początku każdej rundy, a rewanż zaczyna od zera', async () => {
+    const { room, phones } = await table(3)
+    const handicaps = () => [...room.state.players.values()].map((p) => p.handicap)
+    phones[0]!.send('start', null)
+    await reach(room, 'play')
+    expect(handicaps()).toEqual([0, 0, 0])
+    await finish(room, phones, 3, 2, 1)
+    phones[0]!.send('next', null)
+    await reach(room, 'play')
+    expect(handicaps()).toEqual([0.25, 0, 0])
+    await finish(room, phones, 2, 3, 1)
+    phones[0]!.send('next', null)
+    await reach(room, 'play')
+    expect(handicaps()).toEqual([0, 0, 0])
+
+    room.state.round = ROUNDS
+    await finish(room, phones, 3, 2, 1)
+    phones[0]!.send('next', null)
+    await reach(room, 'podium')
+    phones[0]!.send('rematch', null)
+    await reach(room, 'play')
+    expect(handicaps()).toEqual([0, 0, 0])
   })
 })

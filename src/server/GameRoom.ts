@@ -15,6 +15,7 @@ import {
   ROUNDS,
   WHEEL_MS,
 } from '../shared/config.ts'
+import { handicapOf } from '../shared/handicap.ts'
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
 import { difficultyOf, playable, settle, STAKES, type Phase } from '../shared/round.ts'
@@ -213,6 +214,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.present.clear()
     for (const player of state.players.values()) {
       player.assign({ playing: true, done: false, gained: 0, sips: 0, hasTask: false, gives: false, won: false })
+    }
+    for (const [id, player] of state.players) {
+      const others = [...state.players].filter(([other]) => other !== id).map(([, { points }]) => points)
+      player.handicap = handicapOf(player.points, others)
     }
     // Kto nie gra w tej rundzie, tego sabotaż nie dotyczy i nie przechodzi na później.
     this.keepHits((hit) => state.players.get(hit.target)?.playing === true)

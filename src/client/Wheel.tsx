@@ -25,6 +25,7 @@ export function Wheel({ state, myId }: ScreenProps) {
     const at = pool.findIndex((game) => game.id === state.gameId)
     return Array.from({ length: REEL_LENGTH }, (_, i) => pool[(at + REEL_LENGTH - 1 - i) % pool.length]!.name)
   })
+  const me = state.players[myId]
   const turn = 5 * 360 - (STAKES.indexOf(state.stake) + 0.5) * FIELD
 
   return (
@@ -52,9 +53,10 @@ export function Wheel({ state, myId }: ScreenProps) {
       <p className={css.stake}>{LABELS[state.stake].full}</p>
       <div className={css.hardships}>
         <HitNotice state={state} myId={myId} />
+        {me?.playing && me.handicap > 0 && <p className={css.note}>Prowadzisz, więc masz trudniej.</p>}
         <HitList state={state} except={myId} />
       </div>
-      {!state.players[myId]?.playing && <p className={css.note}>Grasz od następnej rundy.</p>}
+      {!me?.playing && <p className={css.note}>Grasz od następnej rundy.</p>}
     </main>
   )
 }
