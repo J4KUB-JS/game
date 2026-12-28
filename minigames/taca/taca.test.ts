@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
-import { GAME_MS, START, STEP_MS, edge, step, sway, tips, worth, type Tray } from './logic.ts'
+import taca from './index.ts'
+import { HEIGHT, WIDTH, splash, type Drop } from './Scene.tsx'
+import { GAME_MS, LIMIT_MS, START, STEP_MS, drag, edge, idle, step, sway, tips, worth, type Tray } from './logic.ts'
 
 /** Gra jak człowiek: widzi tacę z opóźnieniem i poprawia palec kilkanaście razy na sekundę. */
 function play(seed: number, difficulty: number, handicap: number, delayMs: number | null): Tray {
@@ -43,8 +45,10 @@ test('na trudności 1 zbiera się dużo i prawie nic nie spada, na 10 szkło lec
 test('lider ma mniejszą tacę i spada mu częściej', () => {
   expect(edge(1)).toBeLessThan(edge(0))
   expect(mean(7, 1, 200, (t) => t.falls)).toBeGreaterThan(mean(7, 0, 200, (t) => t.falls))
-  for (const difficulty of [1, 4, 7, 10]) {
-    expect(mean(difficulty, 1, 200, (t) => t.score)).toBeLessThan(mean(difficulty, 0, 200, (t) => t.score))
+  for (const delay of [200, 280]) {
+    for (let difficulty = 1; difficulty <= 10; difficulty++) {
+      expect(mean(difficulty, 1, delay, (t) => t.score)).toBeLessThan(mean(difficulty, 0, delay, (t) => t.score) * 0.9)
+    }
   }
 })
 
@@ -61,4 +65,55 @@ test('upadek zabiera szkło na chwilę i kończy serię, ale nie zabiera punktó
   tray = step(tray, { x: 1, y: 0 }, { x: 0, y: 0 }, list, 5, 0)
   expect(tray).toMatchObject({ falls: 1, streak: 0, score: 90 })
   expect(tray.down).toBeGreaterThan(0)
+})
+
+test('także wolna ręka na trudności 1 prawie nic nie zrzuca, a na 10 coś jednak zbiera', () => {
+  expect(mean(1, 0, 280, (t) => t.falls)).toBeLessThan(0.5)
+  expect(mean(10, 0, 280, (t) => t.falls)).toBeGreaterThan(4)
+  expect(mean(10, 0, 280, (t) => t.tip)).toBeGreaterThan(5)
+})
+
+test('środek drążka idzie za palcem, więc zawrócenie od razu zmniejsza przechył', () => {
+  const near = drag({ x: 100, y: 100 }, { x: 130, y: 100 }, 60)
+  expect(near).toEqual({ from: { x: 100, y: 100 }, push: { x: 0.5, y: 0 } })
+  const far = drag({ x: 100, y: 100 }, { x: 300, y: 100 }, 60)
+  expect(far).toEqual({ from: { x: 240, y: 100 }, push: { x: 1, y: 0 } })
+  expect(drag(far.from, { x: 270, y: 100 }, 60).push.x).toBeCloseTo(0.5)
+})
+
+test('przed pierwszym dotknięciem leci tylko czas', () => {
+  const shake = sway(5)
+  let tray = START
+  while (tray.ms < GAME_MS) tray = idle(tray, shake(tray.ms), 10)
+  expect(tray).toMatchObject({ ms: GAME_MS, at: START.at, score: 0, falls: 0, tip: 0 })
+})
+
+test('szkło uratowane znad brzegu liczy się raz', () => {
+  const list = tips(1)
+  const still = { x: 0, y: 0 }
+  let tray: Tray = { ...START, at: { x: 0.8, y: 0 }, tip: 1 }
+  tray = step(tray, still, still, list, 1, 0)
+  expect(tray).toMatchObject({ risk: true, saves: 0 })
+  tray = step({ ...tray, at: { x: 0.7, y: 0 } }, still, still, list, 1, 0)
+  expect(tray).toMatchObject({ risk: true, saves: 0 })
+  tray = step({ ...tray, at: { x: 0.5, y: 0 } }, still, still, list, 1, 0)
+  tray = step(tray, still, still, list, 1, 0)
+  expect(tray).toMatchObject({ risk: false, saves: 1 })
+})
+
+test('plama po szkle mieści się na rysunku, z której strony by nie spadło', () => {
+  for (let i = 0; i < 24; i++) {
+    const way = { x: Math.cos((i / 24) * 2 * Math.PI), y: Math.sin((i / 24) * 2 * Math.PI) }
+    const drop: Drop = { id: 1, at: way, v: way, tilt: way }
+    const { x, y } = splash(drop)
+    expect(x).toBeGreaterThanOrEqual(48)
+    expect(x).toBeLessThanOrEqual(WIDTH - 48)
+    expect(y).toBeGreaterThan(20)
+    expect(y).toBeLessThanOrEqual(HEIGHT - 60)
+  }
+})
+
+test('zgaszony ekran nie zabiera punktów: wynik wychodzi przed szkieletem, ale po zwykłym końcu gry', () => {
+  expect(LIMIT_MS).toBeLessThan(taca.durationMs)
+  expect(LIMIT_MS).toBeGreaterThan(GAME_MS + 1000)
 })
