@@ -1,72 +1,74 @@
 import { seededRandom } from '../../src/shared/random.ts'
 
-export const TOASTS = 3
-/** Koszt falstartu i przegapienia, gorszy od każdej celnej reakcji. */
-export const PENALTY = 2000
-/** Najdłuższy czas na reakcję. Tyle miejsca ma sygnał w każdej rundzie, także gdy okno jest krótsze. */
-export const MAX_WINDOW_MS = 1500
-export const PAUSE_MS = 1100
-
-export const SIGNAL = 'ZDROWIE!'
-const EASY = ['RAZIE!', 'ZAPAS!', 'ZAKUPY!', 'SPACER!', 'WAKACJE!']
-const HARD = ['ZDROWE!', 'ZDRÓWKO!', 'ZDROJE!', 'ZDROWIU!', 'ZDROWIA!']
-
-const SLOT_MS = 700
-const DECOY_MS = 450
-const FIRST_SLOT_MS = 600
+export const DURATION_MS = 28_000
+export const TOASTS = 8
+/** W tym miejscu drogi kufel gościa zatrzymuje się i cofa, gdy toast był na niby. */
+export const TRICK_AT = 0.62
+/** Tyle trwa pokazanie wyniku, zanim podejdzie następny gość. */
+export const PAUSE_MS = 650
 
 export interface Toast {
-  /** Kiedy od początku gry zaczyna się runda, pokazuje się sygnał i kończy runda. */
+  /** Kiedy kufel rusza i kiedy dotyka kufla gracza, w ms od początku gry. */
   start: number
-  signal: number
+  meet: number
   end: number
-  decoys: { at: number; word: string }[]
+  /** Gość tylko udaje: kufel cofa się w pół drogi i nie wolno stuknąć. */
+  trick: boolean
+  /** Numer gościa, do rysunku. */
+  guest: number
 }
 
-/** Ile czasu jest na stuknięcie po sygnale. */
+/** Największa pomyłka w ms, która jeszcze jest trafieniem. */
 export function windowMs(difficulty: number, handicap: number): number {
-  return (MAX_WINDOW_MS - (difficulty - 1) * 105) * (1 - handicap * 0.2)
+  return (210 - (difficulty - 1) * 12) * (1 - handicap * 0.35)
 }
 
-/**
- * Plan całej gry. Sygnały są na wszystkich telefonach w tych samych chwilach,
- * a lider dostaje tylko więcej zmyłek pomiędzy nimi.
- */
-export function plan(seed: number, difficulty: number, handicap: number): Toast[] {
+/** Plan gry. Na wszystkich telefonach kufle ruszają razem, więc cały stół stuka się w tej samej chwili. */
+export function plan(seed: number, difficulty: number): Toast[] {
   const random = seededRandom(seed)
-  const words = difficulty + handicap * 3 >= 6 ? HARD : EASY
-  const wanted = Math.round((difficulty - 1) / 3 + handicap * 2)
-  let start = 0
-  return Array.from({ length: TOASTS }, () => {
-    const wait = 2000 + random() * 3500
-    const slots = Array.from({ length: Math.floor((wait - FIRST_SLOT_MS) / SLOT_MS) }, (_, i) => ({
-      at: start + FIRST_SLOT_MS + i * SLOT_MS,
-      order: random(),
-      word: words[Math.floor(random() * words.length)]!,
-    }))
-    const decoys = slots
-      .sort((a, b) => a.order - b.order)
-      .slice(0, wanted)
-      .sort((a, b) => a.at - b.at)
-      .map(({ at, word }) => ({ at, word }))
-    const toast = { start, signal: start + wait, end: start + wait + MAX_WINDOW_MS + PAUSE_MS, decoys }
-    start = toast.end
+  const tricks = Math.round((difficulty - 1) / 3)
+  const total = TOASTS + tricks
+  // Na niby nie jest ani pierwszy toast, ani ostatni, i nigdy dwa z rzędu.
+  const places = new Set<number>()
+  while (places.size < tricks) {
+    const at = 2 + Math.floor(random() * (total - 3))
+    if (!places.has(at - 1) && !places.has(at + 1)) places.add(at)
+  }
+  let start = 300
+  return Array.from({ length: total }, (_, i) => {
+    // Pierwszy kufel zawsze jedzie powoli, żeby zrozumieć grę. Potem coraz szybciej.
+    const base = i === 0 ? 1900 : (1450 - (difficulty - 1) * 85) * (1.1 - (0.25 * i) / total)
+    const travel = Math.round(base * (i === 0 ? 1 : 0.9 + random() * 0.25))
+    const meet = start + travel
+    const toast = { start, meet, end: meet + PAUSE_MS + 250, trick: places.has(i), guest: i }
+    start = toast.end + Math.round(random() * 250)
     return toast
   })
 }
 
-/** Słowo na ekranie w danej chwili albo null, gdy trzeba czekać. */
-export function wordAt(toast: Toast, ms: number, window: number): string | null {
-  if (ms >= toast.signal) return ms < toast.signal + window ? SIGNAL : null
-  return toast.decoys.find(({ at }) => ms >= at && ms < at + DECOY_MS)?.word ?? null
+/** Jak daleko jest kufel gościa: 0 na początku, 1 przy zetknięciu. Oszust dojeżdża do połowy i wraca. */
+export function way(toast: Toast, ms: number): number {
+  const part = Math.max(0, (ms - toast.start) / (toast.meet - toast.start))
+  if (!toast.trick || part <= TRICK_AT) return Math.min(1.25, part)
+  return Math.max(0, TRICK_AT - (part - TRICK_AT) * 3)
 }
 
-/** Pochwała za reakcję. */
-export function praise(ms: number): string {
-  return ms < 280 ? 'Błyskawica!' : ms < 400 ? 'Ale refleks!' : ms < 600 ? 'Szybko!' : 'Zdążone!'
+export type Grade = 'perfect' | 'good' | 'early' | 'late' | 'fooled' | 'dodged'
+
+/** Ocena stuknięcia. `error` to pomyłka w ms, ujemna przed zetknięciem. */
+export function grade(toast: Toast, error: number, window: number): Grade {
+  if (toast.trick) return 'fooled'
+  if (Math.abs(error) > window) return error < 0 ? 'early' : 'late'
+  return Math.abs(error) <= window * 0.35 ? 'perfect' : 'good'
 }
 
-/** Wynik gry: im mniejsza suma czasów, tym lepiej. */
-export function total(costs: number[]): number {
-  return -costs.reduce((a, b) => a + b, 0)
+export const isHit = (result: Grade) => result === 'perfect' || result === 'good'
+
+/** Punkty za toast. `streak` to trafienia z rzędu przed nim, a ostatni toast liczy się podwójnie. */
+export function points(result: Grade, error: number, window: number, streak: number, last: boolean): number {
+  if (result === 'dodged') return 30
+  if (result === 'fooled') return -50
+  if (!isHit(result)) return 0
+  const exact = Math.round(100 - 60 * (Math.abs(error) / window))
+  return (exact + 15 * Math.min(streak, 6)) * (last ? 2 : 1)
 }

@@ -11,7 +11,7 @@
   pointer-events: none;
 }
 
-.bar {
+.svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -20,90 +20,83 @@
 
 .top {
   position: absolute;
-  z-index: 1;
-  inset: 12px 16px auto;
+  inset: 10px 16px auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .marks {
-  width: 118px;
+  width: 210px;
   overflow: visible;
 }
 
-.dodged {
-  font: 400 1.25rem / 1.2 var(--display);
+.sum,
+.text {
+  font-family: var(--display);
+  line-height: 1.1;
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+}
+
+.sum {
+  font-size: 2.25rem;
 }
 
 .text {
-  font-family: var(--display);
-  text-anchor: middle;
+  position: absolute;
+  top: 58px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  font-size: clamp(2rem, 10.5vw, 3rem);
 }
 
-.bubble {
-  transform-origin: 180px 200px;
-  animation: pop 220ms cubic-bezier(0.2, 1.8, 0.5, 1);
+.gain {
+  color: #ffc928;
 }
 
-.pop {
-  animation: pop 260ms cubic-bezier(0.2, 1.8, 0.5, 1);
+.bad,
+.bad .gain {
+  color: #ffb3a3;
 }
 
-/* Kufle: gracza z lewej, barmana z prawej. Po trafieniu spotykają się na środku. */
-.mug {
-  transform: translate(26px, 440px);
-  transition: transform 130ms ease-in;
+.mine {
+  transition: transform 80ms cubic-bezier(0.5, 0, 1, 0.6);
 }
 
-.his {
-  transform: translate(334px, 440px) scaleX(-1);
-}
-
-.mug.hit {
-  transform: translate(86px, 402px) rotate(9deg);
-}
-
-.his.hit {
-  transform: translate(274px, 402px) rotate(-9deg) scaleX(-1);
-}
-
-.mug.early:not(.his) {
-  transform: translate(22px, 500px) rotate(-62deg);
-}
-
-.his.late {
-  transform: translate(296px, 330px) rotate(38deg) scaleX(-1);
-}
-
-.puddle {
-  animation: pop 300ms ease-out;
-  transform-origin: 90px 480px;
-}
-
-.rays {
-  transform: translate(180px, 440px);
-  animation: spin 14s linear infinite;
+.arrive {
+  animation: arrive 320ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
 .shouting {
-  transform-origin: 180px 388px;
+  transform-origin: 180px 350px;
   animation: shout 130ms ease-in-out infinite alternate;
 }
 
 .breathing {
-  animation: breathe 1.6s ease-in-out infinite alternate;
+  animation: breathe 700ms ease-in-out infinite alternate;
 }
 
-.looking .pupil {
-  animation: look 2.4s steps(1) infinite;
+.rays {
+  transform: translate(180px, 420px);
+  animation: spin 14s linear infinite;
 }
 
-/* Puste klasy nastrojów, żeby nazwy z kodu istniały w arkuszu. */
-.wait,
-.shout,
-.late {
-  opacity: 1;
+.wave {
+  transform-origin: 180px 420px;
+  animation: wave 420ms ease-out forwards;
+}
+
+.spill {
+  transform-origin: 150px 505px;
+  animation: pop 260ms ease-out;
+}
+
+.pop {
+  animation: pop 220ms cubic-bezier(0.2, 1.8, 0.5, 1);
 }
 
 @keyframes pop {
@@ -112,18 +105,15 @@
   }
 }
 
-@keyframes spin {
+@keyframes arrive {
   from {
-    transform: translate(180px, 440px);
-  }
-  to {
-    transform: translate(180px, 440px) rotate(360deg);
+    transform: translateY(260px);
   }
 }
 
 @keyframes shout {
   to {
-    transform: scale(1.06, 1.05) rotate(2deg);
+    transform: scale(1.05) rotate(2deg);
   }
 }
 
@@ -133,15 +123,19 @@
   }
 }
 
-@keyframes look {
-  0% {
-    transform: translateX(-4px);
+@keyframes wave {
+  to {
+    transform: scale(3.2);
+    opacity: 0;
   }
-  35% {
-    transform: translateX(4px);
+}
+
+@keyframes spin {
+  from {
+    transform: translate(180px, 420px);
   }
-  70% {
-    transform: none;
+  to {
+    transform: translate(180px, 420px) rotate(360deg);
   }
 }
 
