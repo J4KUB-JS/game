@@ -1,5 +1,6 @@
 import { memo, type CSSProperties } from 'react'
 import { isBill, type Tray, type Vector } from './logic.ts'
+import { Postac, type Mood } from '../wspolne/Postac.tsx'
 import css from './taca.module.css'
 
 // Rysunek w SVG: na tacę patrzymy z góry i trochę z ukosa, tak jak na stół w Rzucie do kubka.
@@ -52,12 +53,13 @@ interface Props {
   tray: Tray
   size: number
   tip: Vector
-  sleeve: string
+  me: { bg: string; ink: string }
+  mood: Mood
   drop: Drop | null
   gain: Gain | null
 }
 
-export function Scene({ tray, size, tip, sleeve, drop, gain }: Props) {
+export function Scene({ tray, size, tip, me, mood, drop, gain }: Props) {
   const { tilt, risk } = tray
   const glass = spot(tray.at, tilt)
   const coin = spot(tip, tilt)
@@ -70,19 +72,24 @@ export function Scene({ tray, size, tip, sleeve, drop, gain }: Props) {
   return (
     <svg className={css.svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
       <ellipse cx={CENTER.x + 26} cy={CENTER.y + 116} rx={r * 0.95} ry={r * 0.6} fill={INK} opacity="0.28" />
-      {/* Ręka kelnera pod tacą, rękaw w kolorze gracza. */}
-      <g stroke={INK} strokeWidth="6" strokeLinejoin="round">
-        <path d="M142 760L148 372h64l6 388Z" fill={sleeve} />
-        <path d="M140 352h80v30h-80Z" fill="#fff" />
-        <path d="M146 354q-30-40-44-92h156q-14 52-44 92Z" fill="#f0a07c" />
+      {/* Kelner niesie tacę nad głową: rękaw w kolorze gracza, biała rękawiczka. */}
+      <g stroke={INK} strokeWidth="5" strokeLinejoin="round">
+        <path d="M156 460L158 372h44l2 88Z" fill={me.bg} />
+        <path d="M190 376h11l2 84h-13Z" fill={INK} stroke="none" opacity="0.22" />
+        <path d="M148 356h64v24h-64Z" fill="var(--metal)" />
+        <path d="M146 358q-28-40-40-90h148q-12 50-40 90Z" fill="#fff" />
+        <path d="M150 342q-14-22-22-46M180 346v-40" fill="none" strokeWidth="3" strokeLinecap="round" />
       </g>
+      <svg x="122" y="386" width="116" height="139" overflow="visible">
+        <Postac bg={me.bg} ink={me.ink} mood={mood} />
+      </svg>
       {behind && <Falling key={`d${drop.id}`} drop={drop} />}
       <g transform={`translate(0 11) ${plane}`}>
-        <circle r={r} fill="#7f8d99" stroke={INK} strokeWidth="6" />
+        <circle r={r} fill="var(--metal-dark)" stroke={INK} strokeWidth="6" />
       </g>
       <g transform={plane}>
-        <circle r={r} fill="#dfe6ec" stroke={INK} strokeWidth="6" />
-        <circle r={r * 0.87} fill="#b9c6d0" stroke="#8c9aa6" strokeWidth="3" />
+        <circle r={r} fill="#eef2f6" stroke={INK} strokeWidth="6" />
+        <circle r={r * 0.87} fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="3" />
         <path d={`M${-r * 0.7} ${-r * 0.25}A${r * 0.75} ${r * 0.75} 0 0 1 ${-r * 0.1} ${-r * 0.73}`} fill="none" stroke="#fff" strokeWidth="10" strokeLinecap="round" />
         <path d={`M${r * 0.6} ${r * 0.42}A${r * 0.75} ${r * 0.75} 0 0 1 ${r * 0.3} ${r * 0.67}`} fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" opacity="0.7" />
         {risk && <circle className={css.risk} r={r * 0.95} fill="none" stroke="var(--red)" strokeWidth="13" />}
@@ -117,10 +124,10 @@ export function Scene({ tray, size, tip, sleeve, drop, gain }: Props) {
 /** Kafelek podłogi ma 72 na 58, więc wzór powtarza się co 116, a stoliki co osiem takich pasów. */
 const LAP = 928
 const TABLES = [
-  [-28, 90, '#d92b12'],
-  [394, 330, '#ff3d8b'],
-  [-34, 560, '#1f3bff'],
-  [398, 790, '#d92b12'],
+  [-28, 90],
+  [394, 330],
+  [-34, 560],
+  [398, 790],
 ] as const
 
 /**
@@ -132,18 +139,20 @@ export const Floor = memo(function Floor({ still }: { still: boolean }) {
     <svg className={css.floor} viewBox={`0 0 ${WIDTH} ${2 * LAP}`} style={still ? { animationPlayState: 'paused' } : undefined} aria-hidden="true">
       <defs>
         <pattern id="taca-kafle" width="144" height="116" patternUnits="userSpaceOnUse">
-          <path d="M0 0h72v58h72v58H72V58H0Z" fill="#1f727c" />
+          <path d="M0 0h72v58h72v58H72V58H0Z" fill="var(--floor)" />
         </pattern>
       </defs>
-      <rect width={WIDTH} height={2 * LAP} fill="#175a63" />
+      <rect width={WIDTH} height={2 * LAP} fill="var(--floor-dark)" />
       <rect width={WIDTH} height={2 * LAP} fill="url(#taca-kafle)" />
       {[-LAP, 0, LAP].map((lap) =>
-        TABLES.map(([x, y, color]) => (
+        TABLES.map(([x, y]) => (
           <g key={`${lap}:${y}`} transform={`translate(${x} ${y + lap})`} stroke={INK} strokeWidth="5">
             <ellipse cx="8" cy="22" rx="82" ry="62" fill={INK} stroke="none" opacity="0.25" />
-            <ellipse cy="9" rx="78" ry="60" fill="#8f4f1c" />
-            <ellipse rx="78" ry="60" fill={color} />
-            <ellipse rx="58" ry="43" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="10 8" />
+            <ellipse cy="9" rx="78" ry="60" fill="var(--wood-deep)" />
+            <ellipse rx="78" ry="60" fill="var(--wood)" />
+            <ellipse rx="67" ry="51" fill="var(--wood-dark)" stroke="none" opacity="0.55" />
+            <path d="M-34-43v86M0-51V51M34-43v86" fill="none" strokeWidth="3" opacity="0.45" />
+            <ellipse cx={x < 0 ? 46 : -46} cy="6" rx="13" ry="10" fill="none" stroke="var(--wood-deep)" strokeWidth="3" opacity="0.6" />
           </g>
         )),
       )}
@@ -177,7 +186,7 @@ function Money({ bill }: { bill: boolean }) {
       ) : (
         <>
           <ellipse cy="-2" rx="20" ry="16" fill="#e09a00" />
-          <ellipse cy="-8" rx="20" ry="16" fill="#ffc928" />
+          <ellipse cy="-8" rx="20" ry="16" fill="var(--bg)" />
           <ellipse cy="-8" rx="13" ry="10" fill="none" stroke="#e09a00" strokeWidth="2.5" />
           <text className={css.sign} y="-3" fontSize="13">
             zł
@@ -200,8 +209,9 @@ function Pint({ tilt, v, scared }: { tilt: Vector; v: Vector; scared: boolean })
         <g transform={`rotate(${lean})`} stroke={INK} strokeWidth="5" strokeLinejoin="round">
           <path d="M26-44h9q13 0 13 13v9q0 13-13 13h-11" fill="none" strokeWidth="13" />
           <path d="M26-44h9q13 0 13 13v9q0 13-13 13h-11" fill="none" stroke="#fff" strokeWidth="5" />
-          <path d="M-28-56L-22 2A22 14 0 0 0 22 2L28-56Z" fill="#f29a1f" />
-          <path d="M-16-32l4 28M0-28v30M16-32l-4 28" stroke="#c97508" strokeWidth="4" strokeLinecap="round" />
+          <path d="M-28-56L-22 2A22 14 0 0 0 22 2L28-56Z" fill="var(--beer)" />
+          <path d="M14-46h13L22 2q-4 7-13 10Z" fill="var(--beer-dark)" stroke="none" />
+          <path d="M-16-32l4 28M0-28v30M16-32l-4 28" stroke="var(--beer-dark)" strokeWidth="4" strokeLinecap="round" />
           <path d="M-22-34l3 24" stroke="#ffe0a0" strokeWidth="5" strokeLinecap="round" />
           <ellipse cy="-56" rx="28" ry="20" fill="#e9dff2" />
           <g transform={`translate(${slosh.x} ${slosh.y - 58})`} strokeWidth="4">
@@ -228,7 +238,7 @@ function Falling({ drop }: { drop: Drop }) {
       </g>
       <g transform={`translate(${x} ${y})`}>
         <g className={css.splat} stroke={INK} strokeWidth="4" strokeLinejoin="round">
-          <path d="M-46 2q-10-14 10-18 4-14 24-9 18-12 32 2 22-2 20 13 14 10-6 18-8 13-28 7-18 9-30-2-20 1-22-11Z" fill="#f29a1f" />
+          <path d="M-46 2q-10-14 10-18 4-14 24-9 18-12 32 2 22-2 20 13 14 10-6 18-8 13-28 7-18 9-30-2-20 1-22-11Z" fill="var(--beer)" />
           <path d="M-26-6l12-12 4 16ZM8 6l16-8 2 14ZM20-20l10-4-2 12Z" fill="#fff" />
         </g>
       </g>

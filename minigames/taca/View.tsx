@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
+import type { Mood } from '../wspolne/Postac.tsx'
 import { Floor, HEIGHT, Scene, WIDTH, splash, spot, type Drop, type Gain } from './Scene.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
 import { GAME_MS, LIMIT_MS, START, STEP_MS, drag, edge, idle, isBill, step, sway, tips, type Tray, type Vector } from './logic.ts'
@@ -62,14 +64,14 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         const at = spot(list[before.tip % list.length]!, now.tilt)
         const bill = isBill(before.tip)
         const glass = spot(now.at, now.tilt)
-        const { h, scale } = fit()
+        const { w, h, scale } = fit()
         const top = (px: number) => HEIGHT / 2 + (px - h / 2) / scale
         // Napis staje nad pianą, a gdy brakuje tam miejsca pod sumą, obok kufla, po stronie bez ucha.
         const free = Math.min(at.y, glass.y) - 92
         const tight = free < top(66) + 30
         const label = tight ? { x: glass.x - 72, y: Math.max(top(66) + 30, glass.y - 40) } : { x: glass.x, y: free }
         label.x = Math.max(50, Math.min(310, label.x))
-        setGain({ id: now.tip, at, sum: { x: WIDTH / 2, y: top(36) }, label, bill, text: `+${now.score - before.score}` })
+        setGain({ id: now.tip, at, sum: { x: WIDTH / 2 + (56 - w / 2) / scale, y: top(32) }, label, bill, text: `+${now.score - before.score}` })
         play(bill ? WIN : [rising(before.streak), rising(before.streak + 2)], 55)
         buzz(bill ? [30, 30, 60] : 18)
         pop(at, bill ? 34 : Math.min(20, 7 + now.streak), bill ? ['#37c46b', '#ffc928', '#fff'] : ['#ffc928', '#fff'])
@@ -168,34 +170,45 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }
 
   const left = Math.ceil((GAME_MS - tray.ms) / 1000)
-  const text = over
-    ? 'Koniec zmiany!'
+  const [text, ton]: [string, Ton] = over
+    ? ['Koniec zmiany!', 'ok']
     : tray.down > 0
-      ? 'Brzdęk!'
+      ? ['Brzdęk!', 'bad']
       : !touched.current
-        ? 'Przeciągnij palcem'
+        ? ['', 'ok']
         : left <= LAST_S
-          ? `Jeszcze ${left}!`
+          ? [`Jeszcze ${left}!`, 'ok']
           : tray.ms < note.until && !tray.risk
-            ? note.text
+            ? [note.text, 'good']
             : isBill(tray.tip)
-              ? 'Banknot: ×3!'
+              ? ['Banknot: ×3!', 'ok']
               : tray.streak >= 3
-                ? `Seria ×${tray.streak}!`
-                : 'Zbieraj napiwki'
+                ? [`Seria ×${tray.streak}!`, 'good']
+                : ['', 'ok']
+  const hint = over || tray.down > 0 || tray.tip > 0 ? '' : touched.current ? 'Zbieraj napiwki' : 'Przeciągnij palcem'
+  const mood: Mood = over ? 'happy' : tray.down > 0 ? 'hit' : tray.risk ? 'scared' : tray.streak >= 3 ? 'happy' : stick ? 'effort' : 'ok'
 
   return (
     <div className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
       <div ref={board} className={css.board}>
         <Floor still={over} />
-        <Scene tray={tray} size={size} tip={list[tray.tip % list.length]!} sleeve={me.bg} drop={drop} gain={gain} />
+        <Scene tray={tray} size={size} tip={list[tray.tip % list.length]!} me={me} mood={mood} drop={drop} gain={gain} />
       </div>
-      <p key={tray.score} className={`${css.sum} ${css.pop} ${tray.streak >= 3 ? css.hot : ''}`} data-testid="taca-suma">
-        {tray.score}
-      </p>
-      <p key={text} className={`${css.text} ${css.pop}`} data-testid="taca-text">
-        {text}
-      </p>
+      <Tabliczka label="Napiwki">
+        <span key={tray.score} className={`${css.pop} ${tray.streak >= 3 ? css.hot : ''}`} data-testid="taca-suma">
+          {tray.score}
+        </span>
+      </Tabliczka>
+      <div data-testid="taca-text">
+        {text && (
+          <div className={css.krzyk}>
+            <Okrzyk key={text} ton={ton} znika={!over}>
+              {text}
+            </Okrzyk>
+          </div>
+        )}
+        {hint && <Podpowiedz key={hint}>{hint}</Podpowiedz>}
+      </div>
       {!touched.current && (
         <svg className={css.finger} viewBox="0 0 60 80" aria-hidden="true">
           <path d="M20 78Q4 60 6 48q8-4 14 6V12q0-8 8-8t8 8v26q18 0 20 12 0 16-8 28Z" fill="#fff" stroke="var(--ink)" strokeWidth="5" strokeLinejoin="round" />
