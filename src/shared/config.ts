@@ -9,6 +9,20 @@ export const CODE_LENGTH = 4
 /** Tyle czeka pokój, z którego wszyscy zniknęli, np. zablokowali telefony. */
 export const EMPTY_ROOM_MS = 30 * 60_000
 
+/** Bez dwóch osób przy telefonach nie ma rundy. */
+export const MIN_PLAYERS = 2
+/** Tyle rund ma wieczór. */
+export const ROUNDS = 12
+
+/** Koło kręci się 3 s (Wheel.tsx), reszta to chwila na przeczytanie wyniku. */
+export const WHEEL_MS = 5_500
+/** Odliczanie 3, 2, 1 w MinigameStage. */
+export const COUNTDOWN_MS = 3_000
+/** Zapas na wolny telefon i sieć, zanim serwer zamknie minigrę bez wyniku. */
+export const GRACE_MS = 2_000
+/** Przez tyle przycisk „Dalej” nie działa, żeby nikt nie przeklikał wyniku. */
+export const RESULT_MIN_MS = 2_000
+
 /** Kolory graczy; numer w stanie to miejsce na tej liście. */
 export const COLORS = [
   { name: 'niebieski', bg: '#1f3bff', ink: '#fff' },

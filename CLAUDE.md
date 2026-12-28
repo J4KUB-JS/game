@@ -49,10 +49,10 @@ Podział gier to propozycja: gdy ktoś woli inną grę, zgódź się i przypomni
 ## Gdzie co leży
 
 - `src/server/`: serwer Colyseus. `app.ts` opisuje serwer, `GameRoom.ts` pokój, `main.ts` start na produkcji.
-- `src/client/`: strona w React. `session.ts` pilnuje połączenia i powrotu do gry, `MinigameStage.tsx` prowadzi minigrę, `test/` to strona testowa.
+- `src/client/`: strona w React. `session.ts` pilnuje połączenia i powrotu do gry, `Game.tsx` wybiera ekran fazy (`Wheel`, `Play`, `Result`), `MinigameStage.tsx` prowadzi minigrę, `test/` to strona testowa.
 - `src/shared/minigame.ts`: kontrakt minigry.
 - `minigames/`: minigry, każda w swoim folderze.
-- `src/shared/`: stan pokoju i stałe, wspólne dla strony i serwera.
+- `src/shared/`: stan pokoju i stałe, wspólne dla strony i serwera. `round.ts` to zasady rundy (kto pije, punkty, trudność), `tasks.ts` lista zadań.
 - `tests/`: testy z prawdziwym serwerem i klientami (`@colyseus/testing`).
 
 ## Zasady kodu

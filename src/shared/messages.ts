@@ -10,4 +10,12 @@ export interface JoinOptions {
 export interface ClientMessages {
   color: number
   noAlcohol: boolean
+  /** „Zaczynamy” w lobby. */
+  start: null
+  /** Wynik minigry, więcej znaczy lepiej. Liczy się pierwszy w rundzie. */
+  score: number
+  /** „Dalej” po wyniku. */
+  next: null
+  /** „Rewanż” na podium. */
+  rematch: null
 }
