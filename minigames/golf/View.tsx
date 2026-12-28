@@ -1,12 +1,12 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Podpowiedz, Tabliczka, wstrzas, type Ton } from '../wspolne/Klocki.tsx'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
 import { BOARDS, HEIGHT, WIDTH, type Point } from './boards.ts'
 import {
   MAX_SHOT,
   RADIUS,
   boardOf,
-  cupOf,
   progress,
   roll,
   trayAt,
@@ -17,6 +17,7 @@ import {
 } from './logic.ts'
 import { sound, unlock } from './sound.ts'
 import css from './golf.module.css'
+import { Ozdoby, Stol } from './Stol.tsx'
 
 /** Pociągnięcie o tyle pikseli to pełna siła, a krótsze od MIN_PULL_PX nic nie robi. */
 const FULL_PULL_PX = 150
@@ -43,7 +44,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const index = state?.board ?? boardOf(seed)
   const board = BOARDS[index]!
   const over = state ? state.overAt !== null : false
-  const [note, setNote] = useState<{ n: number; text: string; look: string } | null>(null)
+  const [note, setNote] = useState<{ n: number; text: string; look: Ton } | null>(null)
   const [splash, setSplash] = useState<{ n: number; x: number; y: number; big: boolean } | null>(null)
   const [aiming, setAiming] = useState(false)
   /** Tura, na którą mam już wycelowany strzał. */
@@ -70,7 +71,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const bodies = useRef(new Map<string, Puck>())
   const seen = useRef({ hits: 0, home: false })
 
-  const say = (text: string, look: string) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
+  const say = (text: string, look: Ton) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
   const burst = (x: number, y: number, big: boolean) => {
     if (!calm()) setSplash((now) => ({ n: (now?.n ?? 0) + 1, x, y, big }))
   }
@@ -149,7 +150,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         element.style.transform = `translate(${x}cqw, ${y}cqw)`
         element.classList.toggle(css.sunk!, body.doneAt !== null)
         // Kto stoi na mnie, robi się półprzezroczysty, żebym zawsze widział siebie.
-        const covering = id !== me.id && !!mine && mine.doneAt === null && (x - mine.x) ** 2 + (y - mine.y) ** 2 < 49
+        const covering = id !== me.id && !!mine && mine.doneAt === null && (x - mine.x) ** 2 + (y - mine.y) ** 2 < 90
         element.classList.toggle(css.ghost!, covering)
       }
       if (!mine) return
@@ -168,7 +169,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         sound.cup()
         navigator.vibrate?.([30, 30, 30, 30, 90])
         burst(mine.x, mine.y, true)
-        say(mine.strokes === 1 ? 'Od pierwszego!' : `W ${strokesText(mine.strokes)}!`, 'great')
+        say(mine.strokes === 1 ? 'Od pierwszego!' : `W ${strokesText(mine.strokes)}!`, 'good')
         if (!calm()) {
           table.current?.animate?.([{ transform: 'none' }, { transform: 'scale(1.04)' }, { transform: 'none' }], 260)
         }
@@ -280,7 +281,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     if (!fresh.length || over) return
     sound.rival()
     const name = players.find((player) => player.id === fresh[0]!.id)?.name
-    if (!seen.current.home) say(fresh.length === 1 ? `${name} w kuflu!` : `${name} i ${fresh.length - 1} więcej w kuflu!`, 'bad')
+    if (!seen.current.home) say(fresh.length === 1 ? `${name} w kuflu!` : `${name} i ${fresh.length - 1} więcej w kuflu!`, 'ok')
   }, [rivals.length])
 
   const seconds = state && settled ? Math.max(0, Math.ceil((state.aimUntil - state.time) / 1000)) : 0
@@ -295,14 +296,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
 
   const mineDone = finished.find((puck) => puck.id === me.id)
   const place = mineDone ? 1 + finished.filter((puck) => puck.strokes < mineDone.strokes).length : 0
-  const title = over ? (place === 1 ? 'Wygrywasz!' : place ? `Miejsce ${place}.` : 'Koniec gry!') : home ? 'Siedzisz w kuflu!' : `Uderzenie ${round}`
+  const title = over ? (place === 1 ? 'Wygrywasz!' : place ? `Miejsce ${place}.` : 'Koniec gry!') : ''
   const waiting = (state?.pucks ?? []).filter((puck) => puck.doneAt === null && !puck.aim).length
   const hint = home
     ? 'Czekamy na resztę'
     : rolling
       ? 'Toczy się!'
       : ready
-        ? waiting ? `czekamy na ${waiting}` : 'gotowe!'
+        ? waiting ? `Czekamy na ${waiting}` : 'Gotowe!'
         : 'Ciągnij: im dalej, tym mocniej'
   const moodOf = (puck: Puck): Mood => {
     if (puck.doneAt !== null) return 'happy'
@@ -319,45 +320,28 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       onPointerCancel={release}
       data-testid="golf"
     >
-      <div className={css.head}>
-        <p key={title} className={css.title} data-testid="golf-title">
-          {title}
-        </p>
-        {!over && <p className={css.board}>{board.name}</p>}
-        {settled && !over && !home && (
-          <p className={css.clock} aria-label="Sekundy na celowanie">
-            {seconds}
-          </p>
-        )}
-      </div>
-      <ul className={css.race}>
-        {players.map((player) => {
-          const puck = state?.pucks.find((one) => one.id === player.id)
-          const inCup = !!puck && puck.doneAt !== null
-          const share = inCup ? 100 : puck ? progress(index, puck) : 0
-          return (
-            <li key={player.id} className={player.id === me.id ? css.mine : ''}>
-              <Postac bg={player.bg} ink={player.ink} mood={inCup ? 'happy' : 'ok'} />
-              {inCup ? <b>{puck.strokes}</b> : puck?.aim && settled && <b className={css.check}>✓</b>}
-              <div>
-                <i style={{ width: `${share}%`, background: player.bg }} />
-              </div>
-            </li>
-          )
-        })}
-      </ul>
       <div className={css.frame}>
-        <div ref={table} className={css.table} data-testid="golf-table">
-          <Course index={index} difficulty={difficulty} />
+        <div
+          ref={table}
+          className={`${css.table} ${(note?.look === 'bad' && rolling) || (over && !place) ? wstrzas : ''}`}
+          data-testid="golf-table"
+        >
+          <Stol index={index} difficulty={difficulty} />
+          <Ozdoby index={index} difficulty={difficulty} />
           <svg className={css.layer} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
             {board.trays.map((tray, i) => {
               const half = trayHalf(tray, difficulty)
               return (
                 <g key={i} ref={(group) => void (trays.current[i] = group)} transform={`translate(${tray.from} ${tray.y})`}>
+                  <line x1={-half} x2={half} className={css.trayShadow} />
                   <line x1={-half} x2={half} className={css.trayInk} />
                   <line x1={-half} x2={half} className={css.tray} />
-                  {[-0.6, 0, 0.6].map((spot) => (
-                    <circle key={spot} cx={spot * half} r="1.1" className={css.shotGlass} />
+                  <line x1={-half} x2={half} y1="-0.7" y2="-0.7" className={css.trayShine} />
+                  {[-0.62, 0, 0.62].map((spot) => (
+                    <g key={spot} transform={`translate(${spot * half} 0)`}>
+                      <circle r="1.9" className={css.glass} />
+                      <circle r="1" fill="var(--beer)" />
+                    </g>
                   ))}
                 </g>
               )
@@ -383,7 +367,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                 data-testid={self ? 'golf-me' : undefined}
               >
                 <div className={css.disc} style={{ background: player.bg, '--size': `${RADIUS * 2}cqw` } as CSSProperties}>
-                  <Postac bg={player.bg} ink={player.ink} mood={puck ? moodOf(puck) : 'ok'} />
+                  <Postac bg={player.bg} ink={player.ink} mood={self && aiming ? 'effort' : puck ? moodOf(puck) : 'ok'} />
                 </div>
                 {self && !home && !aiming && !rolling && <i className={css.pointer} />}
               </div>
@@ -412,112 +396,83 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               <i />
             </div>
           )}
-          {note && !over && (
-            <p key={note.n} className={`${css.note} ${css[note.look]}`} data-testid="golf-note">
-              {note.text}
-            </p>
-          )}
-          {over && (
-            <ol className={css.podium} data-testid="golf-podium">
-              {finished.slice(0, 3).map((puck) => {
-                const player = players.find((one) => one.id === puck.id)!
-                return (
-                  <li key={puck.id}>
-                    <Postac bg={player.bg} ink={player.ink} mood="happy" />
-                    <Imie bg={player.bg} ink={player.ink} me={player.id === me.id}>
-                      {player.id === me.id ? 'Ty' : player.name}
-                    </Imie>
-                    <span>{puck.strokes} ud.</span>
-                  </li>
-                )
-              })}
-              {finished.length === 0 && <li>Nikt nie wpadł</li>}
-            </ol>
-          )}
-          {over && place > 0 && (
-            <div className={css.confetti}>
-              {Array.from({ length: 36 }, (_, i) => (
-                <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 50}ms` }} />
-              ))}
-            </div>
-          )}
         </div>
       </div>
-      <div className={css.foot}>
-        {over ? null : home || rolling ? (
-          <p data-testid="golf-hint">{hint}</p>
-        ) : (
-          <div ref={meter} className={css.meter}>
-            <i />
-            <p data-testid="golf-hint">
-              {aiming || ready ? (
-                <>
-                  Moc <b ref={amount} />
-                  {!aiming && ` · ${hint}`}
-                </>
-              ) : (
-                hint
-              )}
-            </p>
-          </div>
-        )}
+      <div data-testid="golf-title">
+        <Tabliczka label={mineDone ? 'W kuflu' : 'Uderzenie'}>
+          <span key={round}>{mineDone ? mineDone.strokes : round}</span>
+          <ul className={`${css.race} ${players.length > 5 ? css.crowd : ''}`}>
+            {players.map((player) => {
+              const puck = state?.pucks.find((one) => one.id === player.id)
+              const inCup = !!puck && puck.doneAt !== null
+              const share = inCup ? 100 : puck ? progress(index, puck) : 0
+              return (
+                <li key={player.id}>
+                  <Postac bg={player.bg} ink={player.ink} mood={inCup ? 'happy' : over ? 'hit' : 'ok'} />
+                  {inCup ? <b>{puck.strokes}</b> : puck?.aim && settled && <b className={css.check}>✓</b>}
+                  <div>
+                    <i style={{ transform: `scaleX(${share / 100})` }} />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </Tabliczka>
       </div>
+      {settled && !over && !home && (
+        <p className={css.clock} aria-label="Sekundy na celowanie">
+          {seconds}
+        </p>
+      )}
+      {note && !over && (
+        <div key={note.n} data-testid="golf-note">
+          <Okrzyk ton={note.look} znika>
+            {note.text.length > 12 ? <b className={css.long}>{note.text}</b> : note.text}
+          </Okrzyk>
+        </div>
+      )}
+      {over && <Okrzyk ton={place === 1 ? 'good' : place ? 'ok' : 'bad'}>{title}</Okrzyk>}
+      {over && (
+        <ol className={css.podium} data-testid="golf-podium">
+          {finished.slice(0, 3).map((puck) => {
+            const player = players.find((one) => one.id === puck.id)!
+            return (
+              <li key={puck.id}>
+                <Postac bg={player.bg} ink={player.ink} mood="happy" />
+                <Imie bg={player.bg} ink={player.ink} me={player.id === me.id}>
+                  {player.id === me.id ? 'Ty' : player.name}
+                </Imie>
+                <span>{puck.strokes} ud.</span>
+              </li>
+            )
+          })}
+          {finished.length === 0 && <li>Nikt nie wpadł</li>}
+        </ol>
+      )}
+      {over && place > 0 && (
+        <div className={css.confetti}>
+          {Array.from({ length: 36 }, (_, i) => (
+            <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 50}ms` }} />
+          ))}
+        </div>
+      )}
+      {!over && (
+        <div ref={meter} data-testid="golf-hint">
+          {!home && !rolling && (aiming || ready) ? (
+            <Podpowiedz>
+              <span className={css.power}>
+                Moc <b ref={amount} />
+                <span className={css.meter}>
+                  <i />
+                </span>
+              </span>
+              {!aiming && <small className={css.wait}>{hint}</small>}
+            </Podpowiedz>
+          ) : (
+            (home || (!rolling && aimed === 0)) && <Podpowiedz><span className={css.first}>{hint}</span></Podpowiedz>
+          )}
+        </div>
+      )}
     </div>
   )
 }
-
-/** Nieruchoma część planszy. Rysuje się raz. */
-const Course = memo(function Course({ index, difficulty }: { index: number; difficulty: number }) {
-  const { outline, walls, bumpers, puddles, boosts, cup, tee } = BOARDS[index]!
-  const { radius } = cupOf(difficulty)
-  const [x, y] = cup
-  const closed = path([...outline, outline[0]!])
-  const wood = (points: string, key: string, look: string) => <polyline key={key} points={points} className={look} />
-  return (
-    <svg className={css.layer} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
-      <defs>
-        <pattern id="golf-mat" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="14" height="14" fill="#3fbf8f" />
-          <rect width="7" height="14" fill="#38b485" />
-        </pattern>
-      </defs>
-      <polygon points={closed} fill="url(#golf-mat)" />
-      <circle cx={tee[0]} cy={tee[1]} r="7" className={css.tee} />
-      {puddles.map((puddle) => (
-        <g key={`${puddle.x}${puddle.y}`} transform={`translate(${puddle.x} ${puddle.y}) scale(${puddle.r / 10})`}>
-          <path d="M-10 0C-11-7-4-11 1-10 8-11 11-5 10 0 12 6 6 11 0 10-6 12-11 6-10 0z" className={css.beer} />
-          <path d="M-6-3q2-4 6-4M3 4a1.4 1.4 0 1 0 .1 0M-3 2a1 1 0 1 0 .1 0M5-2a.9.9 0 1 0 .1 0" className={css.foam} />
-        </g>
-      ))}
-      {boosts.map((boost) => (
-        <g key={boost.x} transform={`translate(${boost.x} ${boost.y})`}>
-          <rect width={boost.w} height={boost.h} rx="3" className={css.boost} />
-          {[0, 1, 2].map((i) => (
-            <path key={i} d={`M${boost.w / 2 - 6} ${7 + i * 5.5}l6-5 6 5`} className={css.chevron} style={{ animationDelay: `${(2 - i) * 150}ms` }} />
-          ))}
-        </g>
-      ))}
-      {/* Kufel z góry: szkło, piana i ucho. */}
-      <circle cx={x} cy={y} r={radius + 3} className={css.beacon} />
-      <path
-        d={`M${radius - 0.5}-3h3.6a3 3 0 0 1 0 6h-3.6`}
-        transform={`translate(${x} ${y}) scale(${x > 80 ? -1 : 1} 1)`}
-        className={css.handle}
-      />
-      <circle cx={x} cy={y} r={radius} className={css.cup} />
-      <circle cx={x} cy={y} r={radius * 0.66} className={css.gold} />
-      {[...walls.map(path), closed].map((points, i) => wood(points, `ink${i}`, css.wallInk!))}
-      {[...walls.map(path), closed].map((points, i) => wood(points, `wood${i}`, css.wall!))}
-      {bumpers.map((bumper) => (
-        <g key={`${bumper.x}${bumper.y}`}>
-          <circle cx={bumper.x} cy={bumper.y} r={bumper.r - 0.5} className={css.bumper} />
-          <circle cx={bumper.x} cy={bumper.y} r={bumper.r * 0.55} className={css.bumperTop} />
-        </g>
-      ))}
-      <g transform={`translate(${x} ${y})`} className={css.flag}>
-        <path d="M0-1V-14" />
-        <path d="M0-14l9 3-9 3z" />
-      </g>
-    </svg>
-  )
-})

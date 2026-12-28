@@ -3,112 +3,14 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  transition: background 400ms;
+  container-type: inline-size;
+  background: var(--floor-dark);
 }
 
-.hurry {
-  background: #ffa552;
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: min(100%, 480px);
-  padding: 4px 16px 0;
-}
-
-.title {
-  font: 400 1.5rem / 2rem var(--display);
-  white-space: nowrap;
-  animation: pop 260ms ease-out;
-}
-
-.clock {
-  min-width: 2.5rem;
-  border: 3px solid var(--ink);
-  border-radius: 12px;
-  background: #fff;
-  text-align: center;
-  font: 400 1.25rem / 1.6rem var(--display);
-}
-
-.hurry .clock {
-  background: var(--red);
-  color: #fff;
-}
-
-/* Kto jak daleko: postać, pasek drogi, a po wpadnięciu liczba uderzeń. */
-.race {
-  list-style: none;
-  display: flex;
-  justify-content: center;
-  gap: 5px;
-  width: min(100%, 480px);
-  padding: 0 12px;
-}
-
-.race li {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  max-width: 64px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2px 3px 3px;
-  border: 2.5px solid transparent;
-  border-radius: 10px;
-}
-
-.race .mine {
-  border-color: var(--ink);
-  background: #fff;
-}
-
-.race svg {
-  width: 26px;
-}
-
-.race b {
-  position: absolute;
-  top: 0;
-  right: 2px;
-  min-width: 18px;
-  padding: 0 3px;
-  border: 2px solid var(--ink);
-  border-radius: 9px;
-  background: #ffe45c;
-  text-align: center;
-  font: 400 0.8125rem / 1.1 var(--display);
-  animation: pop 260ms ease-out;
-}
-
-.race div {
-  width: 100%;
-  height: 7px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: #fff;
-  overflow: hidden;
-}
-
-.race div i {
-  display: block;
-  height: 100%;
-  transition: width 200ms;
-}
-
-/* Plansza ma stałe proporcje i zawsze mieści się w całości. */
+/* Pole ma stałe proporcje i zawsze mieści się w całości, między tabliczką a podpowiedzią. */
 .frame {
-  flex: 1;
-  min-height: 0;
-  width: min(100%, 480px);
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
   container-type: size;
@@ -116,9 +18,10 @@
 
 .table {
   position: relative;
-  width: min(98cqw, calc(100cqh * 100 / 140));
+  width: min(93cqw, 480px, calc((100cqh - 92px) * 100 / 140));
   aspect-ratio: 100 / 140;
   container-type: size;
+  overflow: visible;
 }
 
 .layer {
@@ -129,8 +32,93 @@
   overflow: visible;
 }
 
+.still {
+  will-change: transform;
+}
+
+/* Bar wokół pola */
+.shadow {
+  fill: rgb(23 18 14 / 0.32);
+}
+
+.stool {
+  fill: var(--metal-dark);
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.seat {
+  fill: #b5394a;
+  stroke: var(--ink);
+  stroke-width: 0.9;
+}
+
+.shine {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.75);
+  stroke-linecap: round;
+}
+
+.top,
+.side {
+  fill: var(--wood);
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.side {
+  fill: var(--wood-deep);
+}
+
+.topShine {
+  stroke: #eab274;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+.gap {
+  stroke: var(--wood-deep);
+  stroke-width: 0.6;
+}
+
+.grain {
+  fill: none;
+  stroke: var(--wood-dark);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+
+.mat {
+  fill: var(--foam);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.matRing {
+  fill: none;
+  stroke: var(--wood-dark);
+  stroke-width: 0.9;
+  opacity: 0.7;
+}
+
+.plate {
+  fill: #f4cf6a;
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.plateText {
+  fill: var(--ink);
+  font: 400 4.2px var(--display);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* Bandy */
 .wallInk,
-.wall {
+.wall,
+.wallShine,
+.wallShadow {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -138,36 +126,50 @@
 
 .wallInk {
   stroke: var(--ink);
-  stroke-width: 3.6;
+  stroke-width: 4;
 }
 
 .wall {
-  stroke: #d08a45;
-  stroke-width: 1.9;
+  stroke: var(--wood);
+  stroke-width: 2.4;
+}
+
+.wallShine {
+  stroke: #f0bd82;
+  stroke-width: 0.7;
+  transform: translate(-0.4px, -0.5px);
+}
+
+.wallShadow {
+  stroke: rgb(11 48 36 / 0.45);
+  stroke-width: 3.8;
+  transform: translate(1.2px, 2px);
 }
 
 .tee {
-  fill: rgb(255 255 255 / 0.28);
+  fill: rgb(255 255 255 / 0.16);
   stroke: #fff;
   stroke-width: 0.8;
   stroke-dasharray: 2.5 2;
 }
 
-.beer {
-  fill: #ffb52e;
-  stroke: #b86a0c;
+/* Przeszkody */
+.beerEdge {
+  fill: var(--foam);
+  stroke: var(--ink);
   stroke-width: 0.7;
 }
 
-.foam {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 1;
-  stroke-linecap: round;
+.beer {
+  fill: var(--beer);
+}
+
+.beerDark {
+  fill: var(--beer-dark);
 }
 
 .boost {
-  fill: #1f3bff;
+  fill: #3b2a6e;
   stroke: var(--ink);
   stroke-width: 1;
 }
@@ -181,6 +183,80 @@
   animation: chevron 600ms infinite;
 }
 
+.bumper {
+  fill: #e2571e;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.bumperTop {
+  fill: var(--foam);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.star {
+  fill: #e2571e;
+}
+
+.trayShadow,
+.trayInk,
+.tray,
+.trayShine {
+  stroke-linecap: round;
+}
+
+.trayShadow {
+  stroke: rgb(11 48 36 / 0.45);
+  stroke-width: 4;
+  transform: translate(1px, 2px);
+}
+
+.trayInk {
+  stroke: var(--ink);
+  stroke-width: 4.4;
+}
+
+.tray {
+  stroke: var(--metal);
+  stroke-width: 2.9;
+}
+
+.trayShine {
+  stroke: #fff;
+  stroke-width: 0.6;
+}
+
+.glass {
+  fill: #eef4fa;
+  stroke: var(--ink);
+  stroke-width: 0.6;
+}
+
+/* Kufel zamiast dołka */
+.handleInk,
+.handle {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.2;
+}
+
+.handle {
+  stroke: #dfe9f5;
+  stroke-width: 1.5;
+}
+
+.cup {
+  fill: #dfe9f5;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+
+.gold {
+  fill: var(--beer);
+}
+
 .beacon {
   fill: none;
   stroke: #fff;
@@ -190,69 +266,79 @@
   animation: beacon 1100ms ease-out infinite;
 }
 
-.handle {
-  fill: none;
+.pole,
+.poleInk {
   stroke: var(--ink);
-  stroke-width: 1.8;
-}
-
-.cup {
-  fill: #fff;
-  stroke: var(--ink);
-  stroke-width: 1.4;
-}
-
-.gold {
-  fill: #ee8a12;
-}
-
-.flag path {
-  fill: var(--red);
-  stroke: var(--ink);
-  stroke-width: 1;
-  stroke-linejoin: round;
+  stroke-width: 2.2;
   stroke-linecap: round;
 }
 
-.bumper {
-  fill: var(--red);
-  stroke: var(--ink);
-  stroke-width: 1.2;
-}
-
-.bumperTop {
-  fill: #fff;
-  stroke: var(--ink);
+.pole {
+  stroke: #fff;
   stroke-width: 0.8;
 }
 
-.trayInk,
-.tray {
-  stroke-linecap: round;
-}
-
-.trayInk {
+.flag {
+  fill: var(--red);
   stroke: var(--ink);
-  stroke-width: 4;
-}
-
-.tray {
-  stroke: #dfe4e8;
-  stroke-width: 2.6;
-}
-
-.shotGlass {
-  fill: #ff3d8b;
-  stroke: var(--ink);
-  stroke-width: 0.4;
-}
-
-.trail {
-  fill: none;
-  stroke-width: 4;
-  stroke-linecap: round;
+  stroke-width: 0.9;
   stroke-linejoin: round;
-  opacity: 0.35;
+  transform-origin: 0 -13px;
+  animation: flag 700ms ease-in-out infinite alternate;
+}
+
+/* Krążek ma wielkość z fizyki, postać na nim jest większa. */
+.disc {
+  position: absolute;
+  left: calc(var(--size) / -2);
+  top: calc(var(--size) / -2);
+  width: var(--size);
+  height: var(--size);
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 0.9cqw rgb(255 255 255 / 0.35),
+    0.6cqw 1.2cqw 0 rgb(11 48 36 / 0.4);
+  transition:
+    transform 260ms ease-in,
+    opacity 260ms ease-in;
+}
+
+.disc svg {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  width: 178%;
+  translate: -50%;
+}
+
+.self .disc {
+  outline: 3px solid #fff;
+}
+
+.sunk .disc {
+  transform: scale(0.55);
+}
+
+.pointer {
+  position: absolute;
+  left: -10px;
+  bottom: 20cqw;
+  width: 20px;
+  height: 14px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: point 500ms ease-in-out infinite alternate;
+}
+
+.percent {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  font: 400 8px var(--display);
 }
 
 .guide {
@@ -288,47 +374,6 @@
 
 .ghost {
   opacity: 0.35;
-}
-
-/* Krążek jest większy na oko niż w fizyce, bo postać wystaje ponad niego. */
-.disc {
-  position: absolute;
-  left: calc(var(--size) / -2);
-  top: calc(var(--size) / -2);
-  width: var(--size);
-  height: var(--size);
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  transition:
-    transform 260ms ease-in,
-    opacity 260ms ease-in;
-}
-
-.disc svg {
-  position: absolute;
-  left: 50%;
-  bottom: 12%;
-  width: 122%;
-  translate: -50%;
-}
-
-.self .disc {
-  outline: 3px solid #fff;
-}
-
-.sunk .disc {
-  transform: scale(0.5);
-}
-
-.pointer {
-  position: absolute;
-  left: -9px;
-  bottom: 10.5cqw;
-  width: 18px;
-  height: 12px;
-  background: var(--ink);
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  animation: point 500ms ease-in-out infinite alternate;
 }
 
 /* Palec pokazuje, jak strzelać. */
@@ -379,126 +424,10 @@
   background: #ffb52e;
 }
 
-.great {
-  --look: #ffe45c;
-}
-
-.bad {
-  --look: #fff;
-}
-
-.note {
-  position: absolute;
-  z-index: 4;
-  left: 50%;
-  top: 44%;
-  padding: 4px 18px;
-  border: 4px solid var(--ink);
-  border-radius: 24px;
-  background: var(--look);
-  font: 400 1.5rem / 1.2 var(--display);
-  white-space: nowrap;
-  pointer-events: none;
-  animation: note 1100ms ease-out forwards;
-}
-
-.podium {
-  list-style: none;
-  position: absolute;
-  z-index: 4;
-  left: 4%;
-  right: 4%;
-  top: 34%;
-  margin: 0;
-  padding: 14px 8px;
-  display: flex;
-  justify-content: center;
-  gap: min(12px, 2cqw);
-  border: 4px solid var(--ink);
-  border-radius: 24px;
-  background: #fff;
-  font: 400 1.5rem / 1.3 var(--display);
-  animation: pop 260ms ease-out;
-}
-
-.podium li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.podium svg {
-  width: min(56px, 17cqw);
-}
-
-/* Zwycięzca jest największy. */
-.podium li:first-child svg {
-  width: min(78px, 22cqw);
-}
-
-.podium li {
-  justify-content: flex-end;
-}
-
-.foot {
-  flex: none;
-  width: min(100%, 480px);
-  height: 46px;
-  padding: 0 16px 6px;
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-}
-
-.meter {
-  --power: 0;
-  position: relative;
-  width: 100%;
-  height: 36px;
-  border: 3px solid var(--ink);
-  border-radius: 18px;
-  background: #fff;
-  overflow: hidden;
-}
-
-.meter p {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-auto-flow: column;
-  place-content: center;
-  align-items: center;
-  gap: 0.3em;
-  white-space: pre;
-  -webkit-text-stroke: 4px #fff;
-  paint-order: stroke;
-}
-
-.meter b {
-  min-width: 3.1ch;
-  font: 400 1.25rem / 1 var(--display);
-}
-
-.percent {
-  fill: var(--ink);
-  stroke: #fff;
-  stroke-width: 1.8;
-  paint-order: stroke;
-  text-anchor: middle;
-  font: 400 7px var(--display);
-}
-
-.meter i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #ffe45c 30%, #ff9a2e 60%, var(--red) 90%);
-  clip-path: inset(0 calc((1 - var(--power)) * 100%) 0 0);
-}
-
 .confetti {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 3;
   pointer-events: none;
 }
 
@@ -517,6 +446,190 @@
 
 .confetti i:nth-child(3n + 1) {
   background: #fff;
+}
+
+.trail {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.35;
+}
+
+/* Wycelowany strzał, który czeka na resztę. */
+.ready {
+  opacity: 0.55;
+}
+
+/* Kto jak daleko: postać, pasek drogi, a po wpadnięciu liczba uderzeń. */
+.race {
+  list-style: none;
+  display: flex;
+  gap: 5px;
+}
+
+.race li {
+  position: relative;
+  width: 24px;
+}
+
+.crowd {
+  gap: 3px;
+}
+
+.crowd li {
+  width: 18px;
+}
+
+.race b {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  padding: 0 2px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #ffe45c;
+  text-align: center;
+  font: 400 0.75rem / 1.1 var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.race .check {
+  background: #fff;
+}
+
+.race div {
+  height: 5px;
+  border-radius: 3px;
+  background: rgb(23 18 14 / 0.2);
+  overflow: hidden;
+}
+
+.race div i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  transform-origin: 0 50%;
+  transition: transform 200ms;
+}
+
+/* Czas na celowanie */
+.clock {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 4px 0 var(--ink);
+  font: 400 1.375rem / 1 var(--display);
+}
+
+.hurry .clock {
+  background: var(--red);
+  color: #fff;
+  animation: hurry 250ms ease-in-out infinite alternate;
+}
+
+.long {
+  display: block;
+  max-width: 215px;
+  font-size: 1.625rem;
+  font-weight: 400;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  -webkit-text-stroke-width: 6px;
+}
+
+.podium {
+  list-style: none;
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 40%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 14px 18px;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+  font: 400 1.375rem / 1.3 var(--display);
+  translate: -50%;
+  animation: pop 260ms ease-out;
+}
+
+.podium li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.podium svg {
+  width: 60px;
+}
+
+/* Zwycięzca jest największy. */
+.podium li:first-child svg {
+  width: 84px;
+}
+
+.podium li > span:last-child {
+  white-space: nowrap;
+  font-size: 1rem;
+}
+
+/* Moc na tabliczce */
+.power {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.power b {
+  min-width: 3.1ch;
+  font-weight: 400;
+}
+
+.meter {
+  width: 96px;
+  height: 18px;
+  border: 3px solid var(--ink);
+  border-radius: 9px;
+  background: rgb(23 18 14 / 0.15);
+  overflow: hidden;
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffe45c 30%, #ff9a2e 60%, var(--red) 90%);
+  clip-path: inset(0 calc((1 - var(--power, 0)) * 100%) 0 0);
+}
+
+.first {
+  display: block;
+  font-size: min(1.25rem, 4.6cqw);
+  white-space: nowrap;
+}
+
+.wait {
+  display: block;
+  margin-top: 3px;
+  font: 800 0.875rem / 1 'Figtree Variable', system-ui, sans-serif;
 }
 
 @keyframes pop {
@@ -542,7 +655,7 @@
     transform: scale(0.8);
   }
   to {
-    transform: scale(1.7);
+    transform: scale(1.6);
     opacity: 0;
   }
 }
@@ -571,27 +684,21 @@
   }
 }
 
-@keyframes note {
-  from {
-    transform: translateX(-50%) scale(0.5);
-  }
-  20% {
-    transform: translateX(-50%) scale(1.15);
-  }
-  35%,
-  80% {
-    transform: translateX(-50%);
-    opacity: 1;
-  }
+@keyframes confetti {
   to {
-    transform: translate(-50%, -20px);
-    opacity: 0;
+    transform: translateY(110dvh) rotate(540deg);
   }
 }
 
-@keyframes confetti {
+@keyframes flag {
   to {
-    transform: translateY(150cqh) rotate(540deg);
+    transform: skewY(9deg) scaleX(0.9);
+  }
+}
+
+@keyframes hurry {
+  to {
+    transform: scale(1.15);
   }
 }
 
@@ -602,31 +709,12 @@
     display: none;
   }
 
-  .title,
   .pointer,
   .chevron,
+  .flag,
+  .hurry .clock,
   .race b,
   .podium {
     animation: none;
   }
-}
-
-.board {
-  margin-left: auto;
-  font-weight: 700;
-}
-
-.race .check {
-  background: #fff;
-}
-
-/* Wycelowany strzał, który czeka na resztę. */
-.ready {
-  opacity: 0.55;
-}
-
-.podium li > span:last-child {
-  white-space: nowrap;
-  font-size: 0.875rem;
-  font-weight: 700;
 }
