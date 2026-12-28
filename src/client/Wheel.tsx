@@ -4,6 +4,7 @@ import { ROUNDS } from '../shared/config.ts'
 import { playable, STAKES, type Stake } from '../shared/round.ts'
 import type { ScreenProps } from './Game.tsx'
 import css from './game.module.css'
+import { HitList, HitNotice } from './SabotagePicker.tsx'
 
 const LABELS: Record<Stake, { short: string; full: string }> = {
   sip: { short: 'łyk', full: 'Ostatni pije łyk' },
@@ -24,6 +25,7 @@ export function Wheel({ state, myId }: ScreenProps) {
     const at = pool.findIndex((game) => game.id === state.gameId)
     return Array.from({ length: REEL_LENGTH }, (_, i) => pool[(at + REEL_LENGTH - 1 - i) % pool.length]!.name)
   })
+  const me = state.players[myId]
   const turn = 5 * 360 - (STAKES.indexOf(state.stake) + 0.5) * FIELD
 
   return (
@@ -49,7 +51,12 @@ export function Wheel({ state, myId }: ScreenProps) {
         </div>
       </div>
       <p className={css.stake}>{LABELS[state.stake].full}</p>
-      {!state.players[myId]?.playing && <p className={css.note}>Grasz od następnej rundy.</p>}
+      <div className={css.hardships}>
+        <HitNotice state={state} myId={myId} />
+        {me?.playing && me.handicap > 0 && <p className={css.note}>Prowadzisz, więc masz trudniej.</p>}
+        <HitList state={state} except={myId} />
+      </div>
+      {!me?.playing && <p className={css.note}>Grasz od następnej rundy.</p>}
     </main>
   )
 }
