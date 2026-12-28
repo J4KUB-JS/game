@@ -1,0 +1,463 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: background 400ms;
+}
+
+.rush {
+  background: #ffa552;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 480px);
+  padding: 8px 16px 0;
+}
+
+.hearts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 2rem / 1 var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.hearts i {
+  width: 30px;
+  height: 27px;
+  background: var(--red);
+  clip-path: path('M15 27 C-6 11 1 -3 10 1 C13 2 15 5 15 7 C15 5 17 2 20 1 C29 -3 36 11 15 27 Z');
+}
+
+.life {
+  flex: 1;
+  height: 18px;
+  border: 3px solid var(--ink);
+  border-radius: 9px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.life div {
+  height: 100%;
+  background: var(--red);
+  transition: width 250ms ease-out;
+}
+
+.title {
+  height: 2.25rem;
+  font: 400 1.375rem / 2.25rem var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.field {
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 480px);
+  padding: 0 10px;
+}
+
+.table {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 5px solid var(--ink);
+  border-radius: 18px;
+  background: #d9995a;
+  overflow: hidden;
+}
+
+.lane {
+  position: relative;
+}
+
+.lane:nth-child(even) {
+  background: #c98746;
+}
+
+.lane + .lane {
+  border-left: 3px solid rgb(23 18 14 / 0.35);
+}
+
+.lane.aimed {
+  background: #ffe45c;
+}
+
+/* Pole na końcu toru, na którym stoją unikający. */
+.cell {
+  position: absolute;
+  inset: 72% 0 0;
+  background: rgb(255 255 255 / 0.28);
+}
+
+.serving .cell {
+  inset: 0 0 72%;
+}
+
+.cell.hot {
+  background: var(--red);
+}
+
+.mug {
+  position: absolute;
+  z-index: 2;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border: 4px solid var(--ink);
+  border-radius: 5px 5px 11px 11px;
+  background: linear-gradient(#fff 0 32%, #f29a1f 32%);
+}
+
+.barrel {
+  width: 40%;
+  height: 58px;
+  margin: -29px 0 0 -20%;
+  border-radius: 16px;
+  background: repeating-linear-gradient(90deg, #8a4b20 0 22%, var(--ink) 22% 25%);
+}
+
+.fast {
+  box-shadow: 0 0 0 4px #fff;
+}
+
+.player,
+.keeper {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 72px;
+  margin: -24px 0 0 -36px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.2;
+  transition: left 110ms ease-out;
+}
+
+.player span,
+.keeper span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keeper {
+  left: 50%;
+  top: max(9%, 36px);
+}
+
+.self {
+  z-index: 1;
+}
+
+.self .face {
+  outline: 4px solid #fff;
+}
+
+.dizzy .face {
+  animation: dizzy 330ms linear infinite;
+}
+
+/* Kufelek z pianą i oczami w kolorze gracza. */
+.face {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--ink);
+  border-radius: 6px 6px 12px 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  padding-top: 8px;
+}
+
+.face::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -8px;
+  height: 15px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.face i {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.splash {
+  position: absolute;
+  z-index: 3;
+}
+
+.splash i {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  animation: splash 520ms ease-out forwards;
+}
+
+.splash b {
+  position: absolute;
+  font: 400 2rem / 1 var(--display);
+  color: #fff;
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  animation: lost 800ms ease-out forwards;
+}
+
+/* Kolor zawsze znaczy to samo: złoty świetnie, biały dobrze, czerwony źle. */
+.great {
+  --look: #ffe45c;
+}
+
+.good {
+  --look: #fff;
+}
+
+.bad {
+  --look: var(--red);
+}
+
+.skip {
+  --look: transparent;
+}
+
+.note {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 44%;
+  padding: 4px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: var(--look);
+  font: 400 1.75rem / 1.2 var(--display);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: note 800ms ease-out forwards;
+}
+
+.note.bad {
+  color: #fff;
+}
+
+.controls {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  width: min(100%, 480px);
+  height: 96px;
+  padding: 0 16px;
+  font-size: 1rem;
+}
+
+.controls b {
+  font: 400 1.25rem / 1.2 var(--display);
+}
+
+.arrow {
+  flex: 1;
+  height: 72px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.arrow::before {
+  content: '';
+  width: 34px;
+  height: 38px;
+  background: var(--ink);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+
+.right::before {
+  clip-path: polygon(100% 50%, 0 0, 0 100%);
+}
+
+.off {
+  opacity: 0.3;
+}
+
+/* Kufel barmana napełnia się, aż można rzucić. */
+.ammo {
+  --wait: 0;
+  flex: none;
+  width: 92px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: linear-gradient(to top, #fff calc((1 - var(--wait)) * 100%), transparent 0);
+}
+
+.ammo.loaded {
+  background: #ffe45c;
+}
+
+.shell {
+  width: 40px;
+  height: 40px;
+  border: 4px solid var(--ink);
+  border-radius: 5px 5px 10px 10px;
+  background: linear-gradient(#fff 0 32%, #f29a1f 32%);
+}
+
+.shellBarrel {
+  width: 68px;
+  border-radius: 14px;
+  background: repeating-linear-gradient(90deg, #8a4b20 0 22%, var(--ink) 22% 26%);
+}
+
+/* Ślad dokładnie tam, gdzie dotknął palec. */
+.touch {
+  position: absolute;
+  z-index: 5;
+  width: 88px;
+  height: 88px;
+  margin: -44px 0 0 -44px;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--look);
+  pointer-events: none;
+  animation: touch 340ms ease-out forwards;
+}
+
+.touch.skip {
+  border-style: dashed;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  container-type: size;
+}
+
+.confetti i {
+  position: absolute;
+  top: -40%;
+  width: 12px;
+  height: 18px;
+  background: var(--blue);
+  animation: confetti 1100ms ease-in both;
+}
+
+.confetti i:nth-child(3n) {
+  background: var(--red);
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes dizzy {
+  25% {
+    transform: rotate(-16deg);
+  }
+  75% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes splash {
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes lost {
+  from {
+    transform: translate(-50%, -20px) scale(1.5);
+  }
+  to {
+    transform: translate(-50%, -80px);
+    opacity: 0;
+  }
+}
+
+@keyframes note {
+  from {
+    transform: translateX(-50%) scale(0.5);
+  }
+  20% {
+    transform: translateX(-50%) scale(1.2);
+  }
+  35%,
+  75% {
+    transform: translateX(-50%);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -20px);
+    opacity: 0;
+  }
+}
+
+@keyframes touch {
+  from {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti {
+  to {
+    transform: translateY(170cqh) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti,
+  .touch,
+  .splash i {
+    display: none;
+  }
+
+  .hearts,
+  .title,
+  .dizzy .face {
+    animation: none;
+  }
+
+  .dizzy .face {
+    opacity: 0.5;
+  }
+}
