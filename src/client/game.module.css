@@ -12,8 +12,15 @@
   overflow: hidden;
 }
 
-.round,
 .note {
+  font-weight: 800;
+}
+
+.round {
+  padding: 5px 16px 6px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: #fff;
   font-weight: 800;
 }
 
@@ -39,16 +46,20 @@
 
 .wheelBox {
   position: relative;
-  width: min(76vw, 300px);
+  width: min(76vw, 300px, 40dvh);
   aspect-ratio: 1;
+  border-radius: 50%;
+  /* Cień jest tutaj, bo na samym kole kręciłby się razem z nim. */
+  box-shadow: 0 8px 0 var(--ink);
   margin-top: 12px;
 }
 
 .wheel {
   width: 100%;
   height: 100%;
-  border: 6px solid var(--ink);
+  border: 8px solid var(--ink);
   border-radius: 50%;
+  box-shadow: inset 0 0 0 7px var(--bg);
   background: conic-gradient(var(--blue) 0 25%, var(--red) 0 50%, #fff 0 75%, var(--ink) 0);
   transform: rotate(var(--turn));
   animation: spin 3s cubic-bezier(0.12, 0.7, 0.15, 1);
@@ -57,9 +68,9 @@
 .field {
   position: absolute;
   inset: 0;
-  padding-top: 15%;
+  padding-top: 17%;
   color: #fff;
-  font: 400 1.375rem / 1 var(--display);
+  font: 400 min(1.375rem, 3.2dvh) / 1 var(--display);
 }
 
 .field:nth-child(3) {
@@ -69,15 +80,38 @@
 .pointer {
   position: absolute;
   z-index: 1;
-  top: -14px;
+  top: -22px;
   left: 50%;
-  border: 16px solid transparent;
-  border-top: 28px solid var(--ink);
-  border-bottom: 0;
-  transform: translateX(-50%);
+  width: 46px;
+  height: 52px;
+  margin-left: -23px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.pointer::after {
+  content: '';
+  position: absolute;
+  inset: 5px 9px 14px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.hub {
+  position: absolute;
+  z-index: 1;
+  inset: 40%;
+  border: 6px solid var(--ink);
+  border-radius: 50%;
+  background: var(--bg);
 }
 
 .stake {
+  margin-top: 14px;
+  padding: 12px 20px 14px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
   font: 400 1.5rem / 1.15 var(--display);
   animation: reveal 0.3s 3s backwards;
 }
@@ -122,6 +156,7 @@
   align-items: center;
   gap: 12px;
   padding: 8px 14px 8px 8px;
+  border: 3px solid var(--ink);
   border-radius: 20px;
   background: #fff;
   font-weight: 800;
@@ -131,13 +166,13 @@
   flex: none;
   width: 44px;
   height: 44px;
-  border: 2px solid var(--ink);
   font-size: 1.25rem;
 }
 
 .rows .drinks {
   background: var(--red);
   color: #fff;
+  animation: nudge 500ms ease-out;
 }
 
 .rows .gives {
@@ -149,19 +184,60 @@
 .table ol {
   list-style: none;
   margin: 8px 0 0;
-  padding: 0;
+  padding: 4px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
 }
 
 .table li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   padding: 7px 0;
-  border-top: 2px solid var(--ink);
+  border-top: 2px solid #17120e26;
   font-weight: 700;
 }
 
+.table li:first-child {
+  border-top: 0;
+}
+
+.table .mine {
+  margin: 0 -8px;
+  padding: 7px 8px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: #ffe89a;
+}
+
+.table .mine + li {
+  border-color: transparent;
+}
+
+.place {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font: 400 0.9375rem var(--display);
+}
+
+.place[data-place='1'] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
 .table small {
+  padding: 1px 9px;
+  border-radius: 10px;
+  background: #0b7a3b;
+  color: #fff;
   font-size: 0.875rem;
   font-weight: 800;
 }
@@ -188,6 +264,7 @@
 .podium .name {
   flex: none;
   max-width: 100%;
+  font-size: 0.9375rem;
 }
 
 .step {
@@ -195,19 +272,22 @@
   height: 44px;
   display: grid;
   place-items: center;
+  border: 4px solid var(--ink);
   border-radius: 14px 14px 0 0;
-  background: #fff;
-  font: 400 1.75rem var(--display);
+  background: #e39a5b;
+  font: 400 2rem var(--display);
+  transform-origin: bottom;
+  animation: rise 500ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
 }
 
 .step[data-place='1'] {
   height: 104px;
-  background: var(--blue);
-  color: #fff;
+  background: #fff2b8;
 }
 
 .step[data-place='2'] {
   height: 72px;
+  background: #d5dde4;
 }
 
 /* Przycisk dalej zawsze pod kciukiem, także przy długiej tabeli */
@@ -215,8 +295,77 @@
   position: sticky;
   bottom: 0;
   margin-top: auto;
-  padding: 8px 0 env(safe-area-inset-bottom);
+  padding: 14px 0 env(safe-area-inset-bottom);
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: linear-gradient(transparent, var(--bg) 14px);
+}
+
+/* Kolor szyldu .title */
+.good {
+  --tone: #0b7a3b;
+}
+
+.star {
+  --tone: var(--blue);
+}
+
+.fate {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  font-size: 0.9375rem;
+}
+
+.mug {
+  flex: none;
+  width: 26px;
+  margin: 0 0 -4px 4px;
+}
+
+.crown {
+  width: 46px;
+  margin-bottom: -10px;
+}
+
+.done,
+.busy {
+  padding: 2px 10px 3px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+}
+
+.done {
+  background: #0b7a3b;
+  color: #fff;
+}
+
+.busy {
+  background: #17120e1a;
+}
+
+@keyframes nudge {
+  25% {
+    transform: translateX(-8px);
+  }
+  50% {
+    transform: translateX(7px);
+  }
+  75% {
+    transform: translateX(-4px);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step,
+  .rows .drinks {
+    animation: none;
+  }
 }

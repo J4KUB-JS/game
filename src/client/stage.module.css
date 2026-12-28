@@ -5,8 +5,8 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 8px 10px;
   border-bottom: 4px solid var(--ink);
   background: var(--bg);
 }
@@ -42,7 +42,7 @@
 
 .badge {
   flex: none;
-  padding: 3px 9px;
+  padding: 3px 7px;
   border: 3px solid var(--ink);
   border-radius: 12px;
   background: var(--ink);
@@ -53,7 +53,7 @@
 
 .seconds {
   flex: none;
-  min-width: 1.4em;
+  min-width: 1em;
   font: 400 1.75rem / 1 var(--display);
   text-align: right;
 }
