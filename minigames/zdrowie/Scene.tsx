@@ -31,8 +31,6 @@ interface Props {
 
 export function Scene({ guest, part, grade, open, tease, streak, golden, sleeve, teach }: Props) {
   const hit = grade !== null && isHit(grade)
-  const fail = grade === 'early' || grade === 'late' || grade === 'fooled'
-  const wall = fail ? '#8f1d0c' : golden ? '#26406f' : '#4a2a63'
   const near = Math.min(1, part)
   // Kufel gościa jedzie po łuku z góry, a mój czeka tuż obok miejsca spotkania.
   const his = hit
@@ -43,35 +41,29 @@ export function Scene({ guest, part, grade, open, tease, streak, golden, sleeve,
   const mine = hit ? { x: 92, y: 392, turn: 12 } : grade === 'early' || grade === 'fooled' ? { x: 74, y: 452, turn: 74 } : { x: 62, y: 398, turn: 4 }
   return (
     <svg className={css.svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <rect x="-300" y="-500" width="960" height="1200" fill={wall} />
       {(hit || golden || streak >= 3) && (
         <g className={css.rays}>
           {Array.from({ length: 14 }, (_, i) => (
-            <path key={i} d="M0 0L-36-900H36Z" transform={`rotate(${(i * 360) / 14})`} fill="#ffc928" opacity={hit ? 0.42 : 0.16} />
+            <path key={i} d="M0 0L-36-900H36Z" transform={`rotate(${(i * 360) / 14})`} fill="var(--bg)" opacity={hit ? 0.42 : 0.2} />
           ))}
         </g>
       )}
-      <Shelf />
       <g key={guest} className={css.arrive}>
         <Guest number={guest} mood={tease ? 'fooled' : grade} close={near > 0.55} />
       </g>
-      <rect x="-300" y="486" width="960" height="24" fill="#eaa663" stroke={INK} strokeWidth="5" />
-      <rect x="-300" y="510" width="960" height="190" fill="#b96d2e" stroke={INK} strokeWidth="5" />
-      {[-60, 30, 120, 210, 300, 390].map((x) => (
-        <path key={x} d={`M${x} 513v190`} stroke="#8f4f1c" strokeWidth="4" />
-      ))}
+      <Counter />
       <g className={css.mine} style={{ transform: `translate(${mine.x}px, ${mine.y}px) rotate(${mine.turn}deg)` }}>
-        <Mug sleeve={sleeve} golden={golden} empty={grade === 'early' || grade === 'fooled'} />
+        <Mug sleeve={sleeve} hand="#fff" golden={golden} empty={grade === 'early' || grade === 'fooled'} />
       </g>
       <g
         key={`m${guest}`}
         className={grade ? css.mine : ''}
         style={{ transform: `translate(${his.x}px, ${his.y}px) rotate(${his.turn}deg) scaleX(-1)` }}
       >
-        <Mug sleeve={GUESTS[guest % GUESTS.length]!.shirt} golden={golden} empty={grade === 'late'} />
+        <Mug sleeve={GUESTS[guest % GUESTS.length]!.shirt} hand={GUESTS[guest % GUESTS.length]!.skin} golden={golden} empty={grade === 'late'} />
       </g>
       {(grade === 'early' || grade === 'fooled') && (
-        <path className={css.spill} d="M96 500q-30 6-14 18t70 7 78-9-20-19-62-3-52 6Z" fill="#f29a1f" stroke={INK} strokeWidth="5" />
+        <path className={css.spill} d="M96 500q-30 6-14 18t70 7 78-9-20-19-62-3-52 6Z" fill="var(--beer)" stroke={INK} strokeWidth="5" />
       )}
       {!grade && part > 0 && <Ring part={part} open={open} tease={tease} teach={teach} />}
       {(grade === 'early' || grade === 'late') && <Gap part={part} />}
@@ -120,23 +112,47 @@ function Ring({ part, open, tease, teach }: { part: number; open: boolean; tease
   )
 }
 
-const Shelf = memo(function Shelf() {
-  const bottles = [
-    [-52, '#2fd3c9', 74],
-    [-18, '#ff3d8b', 58],
-    [14, '#1f9d4d', 84],
-    [48, '#ffc928', 62],
-    [284, '#ff3d8b', 80],
-    [318, '#ffc928', 60],
-    [350, '#2fd3c9', 78],
-    [384, '#1f9d4d', 56],
-  ] as const
+const BOTTLES = ['#1f9d63', '#ff3d8b', '#2fd3c9', '#ffc928', '#d92b12', '#7a5be0']
+
+/** Ściana z półkami stoi na osobnej warstwie, więc kufle i kółko nie każą rysować jej od nowa. */
+export const Room = memo(function Room() {
   return (
-    <g stroke={INK} strokeWidth="4" strokeLinejoin="round">
-      {bottles.map(([x, fill, h]) => (
-        <path key={x} d={`M${x} 326v${-h * 0.6}q0-8 8-12v${-h * 0.3}h10v${h * 0.3}q8 4 8 12v${h * 0.6}Z`} fill={fill} />
+    <svg className={`${css.svg} ${css.still}`} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <rect x="-300" y="-500" width="960" height="1200" fill="var(--wall)" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <rect key={i} x={-300 + i * 80} y="-500" width="40" height="1200" fill="var(--wall-dark)" />
       ))}
-      <path d="M-300 326h384v12h-384ZM276 326h384v12H276Z" fill="#b96d2e" />
+      {[86, 206, 326].map((y, row) => (
+        <g key={y}>
+          {Array.from({ length: 26 }, (_, i) => {
+            const h = 42 + ((i * 7 + row) % 3) * 9
+            return (
+              <g key={i} transform={`translate(${-282 + i * 36} ${y})`}>
+                <path d={`M-5 ${-h}h10v13c0 7 6 8 6 16V0h-22v${29 - h}c0-8 6-9 6-16z`} fill={BOTTLES[(i * 5 + row) % 6]} />
+                <path d={`M-6 -10V${34 - h}`} stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity="0.5" />
+                <rect x="-10" y="-19" width="20" height="9" fill="#fff" opacity="0.6" />
+              </g>
+            )
+          })}
+          <rect x="-300" y={y} width="960" height="11" fill="var(--wood-dark)" stroke={INK} strokeWidth="3" />
+        </g>
+      ))}
+      <rect x="-300" y="-500" width="960" height="1200" fill="var(--wall-dark)" opacity="0.35" />
+      <path d="M150-500h60l210 1000H-60Z" fill="var(--light)" opacity="0.18" />
+    </svg>
+  )
+})
+
+const Counter = memo(function Counter() {
+  return (
+    <g>
+      <rect x="-300" y="510" width="960" height="190" fill="var(--wood-dark)" />
+      {[-90, -16, 58, 132, 206, 280, 354, 428].map((x) => (
+        <path key={x} d={`M${x} 513v190`} stroke="var(--wood-deep)" strokeWidth="4" />
+      ))}
+      <rect x="-300" y="512" width="960" height="12" fill={INK} opacity="0.28" />
+      <rect x="-300" y="482" width="960" height="30" fill="var(--wood)" stroke={INK} strokeWidth="5" />
+      <path d="M-300 490H660" stroke="#fff" strokeWidth="3" opacity="0.35" />
     </g>
   )
 })
@@ -196,17 +212,18 @@ const Guest = memo(function Guest({ number, mood, close }: { number: number; moo
 })
 
 /** Początek układu to górna część szkła, żeby kufel obracał się w dłoni. */
-const Mug = memo(function Mug({ sleeve, golden, empty }: { sleeve: string; golden: boolean; empty: boolean }) {
+const Mug = memo(function Mug({ sleeve, hand, golden, empty }: { sleeve: string; hand: string; golden: boolean; empty: boolean }) {
   return (
     <g stroke={INK} strokeWidth="5" strokeLinejoin="round" transform="scale(1.12) translate(-14 -40)">
       <path d="M-396 524L-12 92l30 26L-352 556Z" fill={sleeve} />
       <path d="M28 40H16a10 10 0 0 0-10 10v24a10 10 0 0 0 10 10h12" fill="none" strokeWidth="13" />
       <path d="M28 40H16a10 10 0 0 0-10 10v24a10 10 0 0 0 10 10h12" fill="none" stroke={golden ? '#ffc928' : '#fff'} strokeWidth="5" />
-      <path d="M28 24h62v74a10 10 0 0 1-10 10H38a10 10 0 0 1-10-10z" fill={empty ? '#e9dff2' : golden ? '#ffc928' : '#f29a1f'} />
-      <path d="M46 42v50M59 42v50M72 42v50" stroke={empty ? '#c9bcd6' : '#c97508'} strokeWidth="4" strokeLinecap="round" />
+      <path d="M28 24h62v74a10 10 0 0 1-10 10H38a10 10 0 0 1-10-10z" fill={empty ? '#e9dff2' : golden ? '#ffe45c' : 'var(--beer)'} />
+      {!empty && <path d="M74 27h14v70q0 8-8 8h-6Z" fill={golden ? 'var(--bg)' : 'var(--beer-dark)'} stroke="none" />}
+      <path d="M46 42v50M59 42v50M72 42v50" stroke={empty ? '#c9bcd6' : 'var(--beer-dark)'} strokeWidth="4" strokeLinecap="round" />
       <path d="M37 42v34" stroke="#fff" strokeWidth="5" strokeLinecap="round" opacity="0.7" />
       {!empty && <path d="M22 28a12 12 0 0 1 14-16 15 15 0 0 1 27-2 14 14 0 0 1 24 6 9 9 0 0 1 8 14q-8 8-16 2-6 12-14 0-12 8-20 0-12 6-23-4z" fill="#fff" />}
-      <path d="M-14 92Q-22 50 4 44q18-2 18 8 6 2 4 12 4 4 0 12 0 10-10 14L10 108Z" fill="#f0a07c" />
+      <path d="M-14 92Q-22 50 4 44q18-2 18 8 6 2 4 12 4 4 0 12 0 10-10 14L10 108Z" fill={hand} />
       <path d="M8 56h16M8 68h18M8 80h14" strokeWidth="3.5" strokeLinecap="round" />
     </g>
   )
