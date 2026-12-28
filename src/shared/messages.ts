@@ -1,0 +1,13 @@
+/** Co telefon podaje przy wejściu do pokoju. */
+export interface JoinOptions {
+  /** Tajny klucz telefonu. Po nim serwer poznaje, że gracz wraca. Nigdy nie trafia do stanu pokoju. */
+  key: string
+  name: string
+  noAlcohol: boolean
+}
+
+/** Wiadomości od telefonu do serwera. */
+export interface ClientMessages {
+  color: number
+  noAlcohol: boolean
+}

@@ -1,25 +1,26 @@
-import { useRoom, useRoomState } from '@colyseus/react'
-import { ROOM_NAME } from '../shared/config.ts'
-import { playerCount, type GameState } from '../shared/state.ts'
-import { client } from './connection.ts'
+import { Home } from './Home.tsx'
+import { Lobby } from './Lobby.tsx'
+import { useSession } from './session.ts'
 
-// Tymczasowy ekran: pokazuje, że telefony widzą się przez serwer. Pokoje z kodem zastąpią go w kroku 2.
 export function App() {
-  const { room, error } = useRoom(() => client.joinOrCreate<GameState>(ROOM_NAME))
-  const count = useRoomState(room, (state) => playerCount(state))
+  const session = useSession()
 
+  if (session.status === 'joining') {
+    return (
+      <main className="center">
+        <p className="title">Wchodzę…</p>
+      </main>
+    )
+  }
+  if (session.status === 'home') return <Home error={session.error} />
   return (
-    <main>
-      <h1>Gra imprezowa</h1>
-      {error ? (
-        <p role="alert">Brak połączenia z serwerem. Odśwież stronę.</p>
-      ) : count === undefined ? (
-        <p>Łączę…</p>
-      ) : (
-        <p>
-          Przy stole: <strong data-testid="count">{count}</strong>
+    <>
+      {!session.online && (
+        <p className="offline" role="status">
+          Brak połączenia. Wracam do gry…
         </p>
       )}
-    </main>
+      <Lobby room={session.room} />
+    </>
   )
 }

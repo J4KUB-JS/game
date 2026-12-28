@@ -48,38 +48,7 @@ Kto nie gra w pojedynku albo w 2 na 2, obstawia zwycięzcę. Propozycja: trafien
 
 To najważniejsza część: dzięki niej trzy osoby mogą pracować bez czekania na siebie. Minigra nie wie nic o pokojach, piciu ani tabeli. Dostaje graczy i poziom trudności, oddaje wynik.
 
-```ts
-type Layout = 'ffa' | 'duel' | '2v2' | '1vRest'
-
-interface Minigame {
-  id: string                 // nazwa folderu, np. 'nalej'
-  name: string               // 'Nalej do kreski'
-  rule: string               // jedno zdanie na ekran zasady
-  layouts: Layout[]
-  durationMs: number         // po tym czasie szkielet kończy grę
-  mode: 'local' | 'shared'
-  View: React.ComponentType<ViewProps>
-  server?: SharedLogic       // tylko dla mode 'shared'
-}
-
-interface ViewProps {
-  me: Player
-  players: Player[]          // z numerem drużyny
-  difficulty: number         // 1–10
-  handicap: number           // 0 = brak, 1 = największy
-  seed: number               // to samo losowanie na każdym telefonie
-  state?: unknown            // wspólny stan, tylko 'shared'
-  send(input: unknown): void // ruch gracza, tylko 'shared'
-  finish(score: number): void // więcej = lepiej, tylko 'local'
-}
-
-interface SharedLogic {
-  init(players: Player[], difficulty: number, seed: number): unknown
-  input(state: unknown, playerId: string, input: unknown): unknown
-  tick(state: unknown, dtMs: number): unknown
-  scores(state: unknown): Record<string, number> | null // null = gra trwa
-}
-```
+Dokładny opis pól: [`src/shared/minigame.ts`](../src/shared/minigame.ts). To jedyne miejsce, w którym kontrakt się zmienia.
 
 - **`local`:** każdy gra u siebie i odsyła sam wynik. Prostsze i odporne na słaby internet. To domyślny wybór.
 - **`shared`:** wszyscy są na jednym polu, a stan liczy serwer. Tylko wtedy, gdy gracze naprawdę na siebie wpadają.
@@ -150,7 +119,7 @@ Pokoje stoją na Colyseus, serwerze gier dla Node. Daje gotowe pokoje, powrót p
 4. **Cała runda.** Koło, zasada, odliczanie, minigra, kto pije, tabela, podium. Na razie tylko układ każdy na każdego.
 5. **Utrudnienia.** Trzy sabotaże ekranowe, trudniej dla lidera, trudniej co rundę. Potem próba we trzech na telefonach w jednym Wi-Fi.
 6. **Wspólne pole i układy.** Tryb `shared` sprawdzony na Kapslach, do tego pojedynek, 2 na 2 i jeden na resztę. Od tego kroku można robić Linę i Barmana.
-7. **Internet.** Wdrożenie na Railway i próba na iPhonie oraz Androidzie przez sieć komórkową.
+7. **Internet.** Wdrożenie na Railway Jakuba (sekcja playground) i próba na iPhonie oraz Androidzie przez sieć komórkową.
 
 Ryzyka, które plan sprawdza na prawdziwych telefonach:
 

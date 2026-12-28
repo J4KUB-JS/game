@@ -13,6 +13,12 @@ npm run dev
 
 Terminal pokaże dwa adresy. `Local` otwórz na komputerze, a `Network` na telefonie w tym samym Wi-Fi.
 
+## Praca z Claude Code
+
+Uruchom `claude` w folderze repo na gałęzi `main` i przywitaj się: „Cześć, tu Konrad, lets go”. Claude sam pokaże Twoje minigry i zacznie z Tobą pierwszą.
+
+Jedną minigrę próbuje się bez pokoju i bez innych osób pod adresem `/?test=nalej`.
+
 ## Komendy
 
 | Komenda | Co robi |

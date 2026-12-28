@@ -1,0 +1,43 @@
+.game {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px 24px;
+}
+
+.count {
+  font-weight: 800;
+}
+
+.glass {
+  position: relative;
+  flex: 1;
+  width: min(56vw, 240px);
+  border: 8px solid var(--ink);
+  border-top: 0;
+  border-radius: 0 0 28px 28px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.beer {
+  position: absolute;
+  inset: 0;
+  transform-origin: bottom;
+  background: #f29a1f;
+}
+
+.line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  margin-bottom: -3px;
+  background: var(--blue);
+}
+
+.text {
+  font: 400 2.75rem / 1.1 var(--display);
+}
