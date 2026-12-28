@@ -180,7 +180,7 @@ function Pint({ tilt, v, scared }: { tilt: Vector; v: Vector; scared: boolean })
 function Falling({ drop }: { drop: Drop }) {
   const from = spot(drop.at, drop.tilt)
   const speed = Math.hypot(drop.v.x, drop.v.y) || 1
-  const x = (drop.v.x / speed) * 58
+  const x = (drop.v.x / speed) * 4
   const y = (drop.v.y / speed) * 40 + 86
   return (
     <g transform={`translate(${from.x} ${from.y})`}>

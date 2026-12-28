@@ -64,7 +64,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
             play(FAIL, 100)
             buzz([90, 40, 50])
             shake(board.current)
-            pop({ x: from.x + (v.x / speed) * 58, y: from.y + (v.y / speed) * 40 + 86 }, 26, ['#fff', '#f29a1f'])
+            pop({ x: from.x + (v.x / speed) * 4, y: from.y + (v.y / speed) * 40 + 86 }, 26, ['#fff', '#f29a1f'])
           }, 380),
         )
       }
