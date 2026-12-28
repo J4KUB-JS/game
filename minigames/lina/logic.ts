@@ -91,10 +91,10 @@ export function pull(taps: (Tap | undefined)[], streak: number): Pull {
   const hits = taps.filter((tap): tap is Tap => !!tap && tap.quality > 0)
   if (hits.length === 0) return { force: 0, together: false }
   const average = hits.reduce((sum, tap) => sum + tap.quality, 0) / hits.length
-  if (hits.length < taps.length) return { force: 1.5 * average, together: false }
+  if (hits.length < taps.length) return { force: 2 * average, together: false }
   const offs = hits.map((tap) => tap.off)
   const together = Math.max(...offs) - Math.min(...offs) <= TOGETHER_MS
-  return { force: 5 * average * (together ? 1.4 : 1) + (together ? Math.min(streak, MAX_STREAK) * 0.4 : 0), together }
+  return { force: 6 * average * (together ? 1.5 : 1) + (together ? Math.min(streak, MAX_STREAK) * 0.6 : 0), together }
 }
 
 // Rytm jest zawsze taki sam dla pary trudność i ziarno, więc liczymy go raz.

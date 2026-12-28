@@ -1,6 +1,7 @@
 .game {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -12,6 +13,8 @@
 }
 
 .title {
+  position: relative;
+  z-index: 1;
   height: 2.75rem;
   padding-top: 8px;
   font: 400 1.75rem / 2.25rem var(--display);
@@ -26,55 +29,59 @@
   container-type: size;
 }
 
-/* Kto przeciągnie chorągiewkę za swoją linię, wygrywa. */
-.line {
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  height: 6px;
-  margin-top: -3px;
-  border-radius: 3px;
-  background: var(--ink);
-  opacity: 0.35;
-}
-
-.theirLine {
-  top: 35%;
-}
-
-.ourLine {
-  top: 65%;
-}
-
+/* Granica między połówkami jedzie z chorągiewką: kto zajmie cały ekran, wygrywa. */
 .rope {
+  --mid: calc(50cqh + var(--lead) * 30cqh);
   position: absolute;
   inset: 0;
-  transform: translateY(calc(var(--lead) * 15cqh));
-  transition: transform 220ms ease-out;
 }
 
-.rope::before {
-  content: '';
+.theirs,
+.ours {
   position: absolute;
-  left: 50%;
-  top: 14%;
-  bottom: 14%;
-  width: 14px;
-  margin-left: -7px;
+  left: -100vw;
+  right: -100vw;
+  height: 200cqh;
+  transform: translateY(var(--mid));
+  transition: transform 320ms cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+
+.theirs {
+  bottom: 100%;
+  background: #ff9db0;
+}
+
+.ours {
+  top: 0;
+  height: 100cqh;
+  border-top: 5px solid var(--ink);
+  background: #8fd3ff;
+}
+
+/* Wzór liny przesuwa się razem z nią, więc widać każde szarpnięcie. */
+.cord {
+  position: absolute;
+  left: calc(50% - 10px);
+  top: -100cqh;
+  height: 300cqh;
+  width: 20px;
   border: 3px solid var(--ink);
-  border-radius: 7px;
-  background: repeating-linear-gradient(20deg, #fff 0 8px, #e2b679 8px 16px);
+  background: repeating-linear-gradient(20deg, #fff 0 10px, #e2b679 10px 20px);
+  transform: translateY(calc(var(--lead) * 30cqh));
+  transition: transform 320ms cubic-bezier(0.2, 1.7, 0.4, 1);
 }
 
 .flag {
   position: absolute;
-  left: calc(50% - 22px);
-  top: calc(50% - 12px);
-  width: 44px;
-  height: 24px;
-  border: 3px solid var(--ink);
-  border-radius: 6px;
+  left: calc(50% - 30px);
+  top: -16px;
+  width: 60px;
+  height: 32px;
+  border: 4px solid var(--ink);
+  border-radius: 8px;
   background: var(--red);
+  transform: translateY(var(--mid));
+  transition: transform 320ms cubic-bezier(0.2, 1.7, 0.4, 1);
 }
 
 .team {
@@ -83,17 +90,29 @@
   right: 0;
   display: flex;
   justify-content: center;
-  gap: 28px;
+  gap: 36px;
+  transition: transform 320ms ease-out;
 }
 
 .up {
-  top: 26%;
-  transform: translateY(-50%);
+  top: 4%;
+  transform: translateY(calc(var(--lead) * 8cqh));
 }
 
 .down {
-  top: 74%;
-  transform: translateY(-50%);
+  bottom: 4%;
+  transform: translateY(calc(var(--lead) * 8cqh));
+}
+
+/* Przegrani lecą na drugą stronę. */
+.won .up {
+  transform: translateY(60cqh) rotate(200deg);
+  transition: transform 700ms ease-in;
+}
+
+.lost .down {
+  transform: translateY(-60cqh) rotate(-200deg);
+  transition: transform 700ms ease-in;
 }
 
 .player {
@@ -138,11 +157,11 @@
 }
 
 .up .heave {
-  --pull: -12px;
+  --pull: -20px;
 }
 
 .down .heave {
-  --pull: 12px;
+  --pull: 20px;
 }
 
 .heave {
@@ -171,20 +190,77 @@
   animation: together 650ms ease-out forwards;
 }
 
+/* Piana i iskry po każdym pociągnięciu mojej pary. */
+.dust {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.dust i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  animation: dust 480ms ease-out forwards;
+}
+
+.dust .spark {
+  border-radius: 3px;
+  background: #ffe45c;
+}
+
 .drum {
   flex: none;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 8px 16px 0;
+  border-top: 5px solid var(--ink);
+  background: var(--bg);
+}
+
+.rush .drum {
+  background: #ffa552;
+}
+
+.word,
+.hint {
+  position: relative;
+  z-index: 1;
+  height: 2.25rem;
+  text-align: center;
+}
+
+.word {
+  font: 400 1.75rem / 2.25rem var(--display);
+  animation: pop 200ms ease-out;
+}
+
+.hint {
+  font-weight: 800;
+  line-height: 2.25rem;
+}
+
+.target {
   position: relative;
   display: grid;
   place-items: center;
   width: 100%;
-  height: clamp(170px, 34dvh, 260px);
+  height: clamp(150px, 29dvh, 230px);
 }
 
 .pad,
-.ring {
+.ring,
+.wave {
   position: absolute;
-  width: 124px;
-  height: 124px;
+  width: 108px;
+  height: 108px;
   border-radius: 50%;
 }
 
@@ -192,27 +268,40 @@
   display: grid;
   place-items: center;
   border: 5px solid var(--ink);
-  text-align: center;
+}
+
+.pad b {
+  font: 400 1.5rem / 1 var(--display);
+  opacity: 0;
+}
+
+/* Tylko wtedy stuknięcie się liczy. */
+.now {
+  outline: 10px solid #fff;
+}
+
+.now b {
+  opacity: 1;
 }
 
 .ring {
-  border: 6px solid var(--ink);
+  border: 8px solid var(--red);
   opacity: 0;
 }
 
 .goldRing {
-  border-color: #fff;
-  box-shadow: 0 0 0 4px var(--red);
+  border-color: #ffe45c;
+  outline: 3px solid var(--ink);
+  box-shadow: inset 0 0 0 3px var(--ink);
 }
 
-.word {
-  padding: 0 6px;
-  font: 400 1.25rem / 1.1 var(--display);
-  animation: pop 200ms ease-out;
+.wave {
+  border: 10px solid #fff;
+  animation: wave 380ms ease-out forwards;
 }
 
 .bad {
-  opacity: 0.7;
+  color: var(--red);
 }
 
 .confetti {
@@ -245,7 +334,7 @@
 
 @keyframes heave {
   40% {
-    transform: translateY(var(--pull)) scale(1.12, 0.9);
+    transform: translateY(var(--pull)) scale(1.25, 0.8);
   }
 }
 
@@ -262,6 +351,20 @@
   }
 }
 
+@keyframes dust {
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes wave {
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
 @keyframes confetti {
   to {
     transform: translateY(170cqh) rotate(540deg);
@@ -269,7 +372,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .confetti {
+  .confetti,
+  .wave {
     display: none;
   }
 

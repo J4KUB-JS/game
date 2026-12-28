@@ -4,9 +4,8 @@ import { PLAY_MS, RUSH_MS, WIN, judge, makeBeats, tolerance, type State, type Ta
 import { sound, unlock } from './sound.ts'
 import css from './lina.module.css'
 
-/** Tyle przed uderzeniem pojawia się obręcz. */
-const LEAD_MS = 1100
-const RINGS = 3
+/** Najdłużej tyle przed uderzeniem rusza obręcz. Przy szybkim rytmie rusza dopiero po poprzednim. */
+const LEAD_MS = 900
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -16,7 +15,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const [beats] = useState(() => makeBeats(difficulty, seed))
   const [tap, setTap] = useState<Tap | null>(null)
   const window = tolerance(difficulty, handicap)
-  const rings = useRef<(HTMLDivElement | null)[]>([])
+  const ring = useRef<HTMLDivElement>(null)
   const pad = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLDivElement>(null)
   const tapped = useRef(-1)
@@ -39,25 +38,26 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       frame = requestAnimationFrame(draw)
       const now = clock()
       if (now === null) return
-      let next = beats.findIndex((beat) => beat.at > now)
-      if (next < 0) next = beats.length
-      if (next - 1 > played) {
-        played = next - 1
-        const { gold } = beats[played]!
-        sound.beat(gold)
-        pad.current?.animate?.([{ transform: 'scale(1.1)' }, { transform: 'none' }], 160)
+      while (beats[played + 1] && beats[played + 1]!.at <= now) {
+        played++
+        sound.beat(beats[played]!.gold)
       }
-      for (let i = 0; i < RINGS; i++) {
-        const ring = rings.current[i]
-        if (!ring) continue
-        const beat = beats[next + i]
-        const left = beat ? (beat.at - now) / LEAD_MS : 2
-        ring.style.opacity = left < 1 ? String(1 - left * 0.8) : '0'
-        ring.style.transform = `scale(${1 + left * 1.2})`
-        ring.classList.toggle(css.goldRing!, !!beat?.gold)
+      // Zawsze jedna obręcz: do najbliższego uderzenia, którego jeszcze nie stuknąłem ani nie przegapiłem.
+      const target = beats.findIndex((beat, i) => i > tapped.current && beat.at + window > now)
+      const beat = beats[target]
+      const lead = Math.min(LEAD_MS, beat ? beat.at - (beats[target - 1]?.at ?? 0) : LEAD_MS)
+      const left = beat ? (beat.at - now) / lead : 2
+      if (ring.current) {
+        ring.current.style.opacity = left < 1 ? '1' : '0'
+        ring.current.style.transform = `scale(${1 + Math.max(0, left) * 0.9})`
+        ring.current.classList.toggle(css.goldRing!, !!beat?.gold)
       }
+      pad.current?.classList.toggle(css.now!, !!beat && Math.abs(beat.at - now) <= window)
     })
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      pad.current?.classList.remove(css.now!)
+    }
   }, [over])
 
   const last = state?.last
@@ -71,7 +71,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     }
     const pulled = last.pulls[1 - me.team]!.force > mine.force ? -1 : 1
     if (calm() || last.pulls.every((pull) => pull.force === 0)) return
-    const power = (mine.together ? 9 : 4) * pulled
+    const power = (mine.together ? 26 : 14) * pulled
     field.current?.animate?.(
       [{ transform: 'none' }, { transform: `translateY(${power}px)` }, { transform: 'none' }],
       { duration: 220, easing: 'ease-out' },
@@ -101,11 +101,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     send(judged)
     if (judged.quality > 0) sound.hit(judged.quality === 1)
     else sound.off()
+    if (judged.quality > 0 && !calm()) {
+      pad.current?.animate?.([{ transform: 'scale(0.82)' }, { transform: 'scale(1.14)' }, { transform: 'none' }], 220)
+    }
     navigator.vibrate?.(10)
   }
 
   const word = !tap
-    ? 'Stukaj w rytm!'
+    ? 'Stuknij, gdy obręcz zejdzie się z kołem'
     : tap.quality === 1
       ? 'Idealnie!'
       : tap.quality > 0
@@ -114,7 +117,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           ? 'Za wcześnie'
           : 'Za późno'
   const rush = !!state && !over && state.time >= PLAY_MS - RUSH_MS
-  const title = over ? (result > 0 ? 'Wygrana!' : result < 0 ? 'Przegrana!' : 'Remis!') : rush ? 'Finał: siła x2!' : ''
+  const title = over ? (result > 0 ? 'Wygrana!' : result < 0 ? 'Przegrana!' : 'Remis!') : rush ? 'Finał: siła x2!' : lead > 55 ? 'Dociągnij!' : lead < -55 ? 'Trzymaj!' : ''
   const ours = players.filter((player) => player.team === me.team)
   const theirs = players.filter((player) => player.team !== me.team)
 
@@ -129,22 +132,33 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         {title}
       </p>
       <div ref={field} className={css.field}>
-        <div className={`${css.line} ${css.theirLine}`} />
-        <div className={`${css.line} ${css.ourLine}`} />
         <div
-          className={css.rope}
+          className={`${css.rope} ${over && result > 0 ? css.won : over && result < 0 ? css.lost : ''}`}
           data-testid="lina-rope"
           data-lead={Math.round(lead)}
           style={{ '--lead': lead / WIN } as CSSProperties}
         >
+          <div className={css.theirs} />
+          <div className={css.ours} />
+          <div className={css.cord} />
           <Team players={theirs} me={me} up pulling={last?.pulls[1 - me.team]?.force ? last.beat : -1} />
           <div className={css.flag} />
-          <Team players={ours} me={me} pulling={mine?.force ? last!.beat : -1} />
+          <Team players={ours} me={me} pulling={tap && tap.quality > 0 ? tap.beat : -1} />
         </div>
         {last && mine?.together && !over && (
           <p key={last.beat} className={css.together}>
             Razem!{streak > 1 ? ` x${streak}` : ''}
           </p>
+        )}
+        {last && mine && mine.force > 0 && !over && !calm() && (
+          <div key={`dust${last.beat}`} className={css.dust}>
+            {Array.from({ length: mine.together ? 14 : 6 }, (_, i, count = mine.together ? 14 : 6) => {
+              const angle = (i / count) * 2 * Math.PI
+              const far = 60 + (i % 3) * 30
+              const style = { '--dx': `${Math.cos(angle) * far}px`, '--dy': `${Math.sin(angle) * far}px` }
+              return <i key={i} className={beats[last.beat]?.gold ? css.spark : ''} style={style as CSSProperties} />
+            })}
+          </div>
         )}
         {over && result > 0 && (
           <div className={css.confetti}>
@@ -155,18 +169,19 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         )}
       </div>
       <div className={css.drum}>
-        {!over &&
-          Array.from({ length: RINGS }, (_, i) => (
-            <div key={i} ref={(ring) => void (rings.current[i] = ring)} className={css.ring} />
-          ))}
-        <div ref={pad} className={css.pad} style={{ background: me.bg, color: me.ink }}>
-          <span
-            key={tap?.beat ?? -1}
-            className={`${css.word} ${tap && tap.quality === 0 ? css.bad : ''}`}
-            data-testid="lina-word"
-          >
-            {word}
-          </span>
+        <p
+          key={tap?.beat ?? -1}
+          className={`${tap ? css.word : css.hint} ${tap && tap.quality === 0 ? css.bad : ''}`}
+          data-testid="lina-word"
+        >
+          {word}
+        </p>
+        <div className={css.target}>
+          {tap && tap.quality > 0 && <div key={tap.beat} className={css.wave} />}
+          <div ref={pad} className={css.pad} style={{ background: me.bg, color: me.ink }}>
+            <b>Teraz!</b>
+          </div>
+          {!over && <div ref={ring} className={css.ring} data-testid="lina-ring" />}
         </div>
       </div>
     </div>
