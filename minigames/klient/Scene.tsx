@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
+import { Postac, type Mood } from '../wspolne/Postac.tsx'
 import { INTRO_MS, type Fight, type Side } from './logic.ts'
 import { blow, bossPose, clamp, fade, gone, heroPose, mix, rising } from './ruch.ts'
 import css from './klient.module.css'
@@ -34,7 +35,9 @@ interface Props {
   fight: Fight
   bits: Bit[]
   cracks: Crack[]
-  sleeve: string
+  /** Kolory gracza. */
+  bg: string
+  ink: string
   /** Kamera: przesunięcie, zbliżenie i jak mocno buja się lampa. */
   view: { x: number; y: number; zoom: number; lamp: number; jolt: number }
   teach: boolean
@@ -53,40 +56,53 @@ const shelf = (y: number, shift: number) => (
   </>
 )
 const shelves = [shelf(222, 0), shelf(322, 2)]
-const plank = (y: number) => <path d={`M-600 ${y}H80V${y + 10}H-600ZM280 ${y}H960V${y + 10}H280Z`} fill="#8a4a24" />
-const wall = (
-  <>
-    <path d="M-600-600H960V402H-600Z" fill="#33204f" />
-    <path d="M-600 372H960V402H-600Z" fill="#241639" />
-    <path d="M-600 372H960" />
-  </>
-)
-const floor = (
-  <>
-    <clipPath id="klient-podloga">
-      <path d="M-600 402H960V1300H-600Z" />
-    </clipPath>
-    <path d="M-600 402H960V1300H-600Z" fill="#6b3a2a" />
-    <g clipPath="url(#klient-podloga)" stroke="#4d271c" strokeWidth={4}>
-      {[-620, -390, -170, 40, 250, 460, 700, 960].map((x) => (
-        <path key={x} d={`M180 190L${x} 1100`} />
+const plank = (y: number) => <path d={`M-600 ${y}H80V${y + 10}H-600ZM280 ${y}H960V${y + 10}H280Z`} fill="var(--wood-dark)" stroke="var(--ink)" strokeWidth={3} />
+/** Ściana i podłoga stoją na osobnej warstwie, więc walka nie każe rysować ich od nowa. */
+const Room = memo(function Room() {
+  return (
+    <svg className={`${css.svg} ${css.still}`} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
+      <path d="M-600-600H960V402H-600Z" fill="var(--wall)" />
+      {Array.from({ length: 20 }, (_, i) => (
+        <path key={i} d={`M${-600 + i * 80}-600h40V402h-40Z`} fill="var(--wall-dark)" />
       ))}
-    </g>
-    <path d="M-600 402H960" />
-    <ellipse cx={180} cy={492} rx={196} ry={88} fill="#ffc928" opacity={0.14} stroke="none" />
-  </>
-)
+      <path d="M-600 372H960V402H-600Z" fill="var(--wall-dark)" stroke="var(--ink)" strokeWidth={3} />
+      <path d="M-600 402H960V1300H-600Z" fill="var(--wood-deep)" />
+      <clipPath id="klient-podloga">
+        <path d="M-600 402H960V1300H-600Z" />
+      </clipPath>
+      <g clipPath="url(#klient-podloga)" stroke="var(--ink)" strokeWidth={4} opacity={0.35}>
+        {[-620, -390, -170, 40, 250, 460, 700, 960].map((x) => (
+          <path key={x} d={`M180 190L${x} 1100`} />
+        ))}
+      </g>
+      <path d="M-600 402H960" stroke="var(--ink)" strokeWidth={5} />
+      <ellipse cx={180} cy={492} rx={196} ry={88} fill="var(--light)" opacity={0.16} />
+    </svg>
+  )
+})
+const Shelves = memo(function Shelves() {
+  return (
+    <>
+      {[222, 322].map((y, i) => (
+        <g key={y}>
+          {shelves[i]}
+          {plank(y)}
+        </g>
+      ))}
+    </>
+  )
+})
 const helm = 'M-36-300H36L44-212H-44Z'
 const collar = 'M-52-204Q-60-222-42-222-32-234-18-224-4-234 10-224 24-234 36-223 58-224 52-204 44-190 28-197 12-186-2-196-18-186-30-196-46-190-52-204Z'
 const legs = (
   <>
-    <path d="M-52-60H-8V0H-62Q-62-16-52-22ZM52-60H8V0H62Q62-16 52-22Z" fill="#8a93a6" />
+    <path d="M-52-60H-8V0H-62Q-62-16-52-22ZM52-60H8V0H62Q62-16 52-22Z" fill="var(--metal-dark)" />
     <path d="M-54-26H-8M54-26H8M-50-44H-8M50-44H8" strokeWidth={3} />
   </>
 )
 const pauldrons = (
   <>
-    <path d="M-52-190Q-94-196-96-152-72-140-48-154ZM52-190Q94-196 96-152 72-140 48-154Z" fill="#c3cbd8" />
+    <path d="M-52-190Q-94-196-96-152-72-140-48-154ZM52-190Q94-196 96-152 72-140 48-154Z" fill="var(--metal)" />
     <path d="M-86-178Q-74-184-60-182M86-178Q74-184 60-182" stroke="#fff" strokeWidth={5} />
     <circle cx={-76} cy={-162} r={5} fill="var(--ink)" />
     <circle cx={76} cy={-162} r={5} fill="var(--ink)" />
@@ -95,19 +111,19 @@ const pauldrons = (
 const hammer = (
   <>
     <path d="M0 30V-118" strokeWidth={18} />
-    <path d="M0 28V-116" stroke="#c98a4b" strokeWidth={10} />
-    <path d="M-56-172Q0-186 56-172Q66-140 56-108Q0-94-56-108Q-66-140-56-172Z" fill="#8a4a24" />
+    <path d="M0 28V-116" stroke="var(--wood)" strokeWidth={10} />
+    <path d="M-56-172Q0-186 56-172Q66-140 56-108Q0-94-56-108Q-66-140-56-172Z" fill="var(--wood-deep)" />
     <path d="M-52-150Q0-162 52-150M-52-128Q0-118 52-128" strokeWidth={3} opacity={0.6} />
     <path d="M-34-176Q-42-140-34-104M34-176Q42-140 34-104" strokeWidth={16} />
-    <path d="M-34-175Q-42-140-34-105M34-175Q42-140 34-105" stroke="#c3cbd8" strokeWidth={8} />
+    <path d="M-34-175Q-42-140-34-105M34-175Q42-140 34-105" stroke="var(--metal)" strokeWidth={8} />
     <circle cy={-140} r={9} fill="var(--ink)" />
   </>
 )
 const opener = (
   <>
     <path d="M0 8V-58" strokeWidth={14} />
-    <path d="M0 6V-56" stroke="#dfe5ee" strokeWidth={7} />
-    <path d="M-15-60Q-15-86 0-86T15-60Q6-54 0-63-6-54-15-60Z" fill="#dfe5ee" />
+    <path d="M0 6V-56" stroke="var(--metal)" strokeWidth={7} />
+    <path d="M-15-60Q-15-86 0-86T15-60Q6-54 0-63-6-54-15-60Z" fill="var(--metal)" />
     <path d="M-7-68Q-7-78 1-79" stroke="#fff" strokeWidth={4} />
     <path d="M-11-4H11" strokeWidth={10} />
   </>
@@ -139,16 +155,16 @@ function Boss({ fight }: { fight: Fight }) {
       <ellipse cx={BOSS.x + pose.x * 0.2} cy={BOSS.y + 4} rx={92 * (1 - flat * 0.5)} ry={19 * (1 - flat * 0.5)} fill="var(--ink)" opacity={0.45} stroke="none" />
       <g
         transform={`translate(${BOSS.x + pose.x + way * hurt * 8} ${BOSS.y + pose.y}) rotate(${pose.lean * 0.5 + way * hurt * 3}) scale(${SIZE * (1 + pose.squash * 0.6 + hurt * 0.03)} ${SIZE * (1 - pose.squash - hurt * 0.04)})`}
-        className={hurt > 0.62 ? css.hurt : undefined}
+        strokeWidth={5.5}
       >
         <path d={`M-62-190Q-122-70 ${-98 + wave(0)} 2L${-62 + wave(1)}-14 ${-30 + wave(2)} 4 ${wave(3)}-12 ${30 + wave(4)} 4 ${62 + wave(5)}-14 ${98 + wave(6)} 2Q122-70 62-190Z`} fill="#8c1c2b" />
         {legs}
         <g transform={`rotate(${Math.min(5, pose.lean * 0.35)} 0 -60)`}>
-          <path d="M-56-196Q-88-124-56-50H56Q88-124 56-196Z" fill="#a9632f" />
+          <path d="M-56-196Q-88-124-56-50H56Q88-124 56-196Z" fill="var(--wood-dark)" />
           <path d="M-24-196Q-38-124-24-50M24-196Q38-124 24-50" fill="none" strokeWidth={3} />
-          <path d="M-60-176Q-70-124-58-70" fill="none" stroke="#d08a4e" strokeWidth={5} />
-          <path d="M-63-178H63L68-158H-68Z" fill="#c3cbd8" />
-          <path d="M-68-90H68L62-68H-62Z" fill="#c3cbd8" transform={life < 0.4 ? 'rotate(9 -60 -80) translate(0 7)' : undefined} />
+          <path d="M-60-176Q-70-124-58-70" fill="none" stroke="var(--wood)" strokeWidth={5} />
+          <path d="M-63-178H63L68-158H-68Z" fill="var(--metal)" />
+          <path d="M-68-90H68L62-68H-62Z" fill="var(--metal)" transform={life < 0.4 ? 'rotate(9 -60 -80) translate(0 7)' : undefined} />
           <circle cy={-124} r={20} fill="var(--bg)" />
           <path d="M-8-133H6V-114H-8ZM6-129H11Q14-124 11-119H6" fill="#fff" strokeWidth={3} />
           {/* Im mniej życia, tym więcej pęknięć, a z beczki leje się piwo. */}
@@ -161,7 +177,7 @@ function Boss({ fight }: { fight: Fight }) {
             <path d="M-40-280H-52Q-68-280-68-262V-248Q-68-232-52-232H-38" fill="none" stroke="#e8f4f8" strokeWidth={9} />
             <path d={helm} fill="#cfe3ea" />
             <g clipPath="url(#klient-kufel)" stroke="none">
-              <path d={`M-60 ${level}Q-30 ${level + Math.sin(ms / 130) * 5} 0 ${level}T60 ${level}V-200H-60Z`} fill={angry ? '#ef5a1c' : '#f29a1f'} />
+              <path d={`M-60 ${level}Q-30 ${level + Math.sin(ms / 130) * 5} 0 ${level}T60 ${level}V-200H-60Z`} fill={angry ? '#ef5a1c' : 'var(--beer)'} />
               <path d={`M-60 ${level}Q-30 ${level + Math.sin(ms / 130) * 5} 0 ${level}T60 ${level}`} fill="none" stroke="#fff" strokeWidth={8} />
               {[-22, 2, 24].map((x, i) => {
                 const part = ((ms / (angry ? 420 : 1100) + i * 0.37) % 1) ** 1.2
@@ -197,7 +213,7 @@ function Boss({ fight }: { fight: Fight }) {
           return (
             <g key={i} fill="none">
               <path d={d} strokeWidth={30} />
-              <path d={d} stroke="#8a93a6" strokeWidth={21} />
+              <path d={d} stroke="var(--metal-dark)" strokeWidth={21} />
             </g>
           )
         })}
@@ -206,7 +222,7 @@ function Boss({ fight }: { fight: Fight }) {
           {glint > 0 && <path d="M0-58Q6-6 58 0 6 6 0 58-6 6-58 0-6-6 0-58Z" transform={`translate(0 -140) rotate(${glint * 50}) scale(${glint * 1.35})`} fill="#fff" strokeWidth={3} />}
         </g>
         {grip.map(({ x, y }, i) => (
-          <circle key={i} cx={x} cy={y} r={14} fill="#c3cbd8" />
+          <circle key={i} cx={x} cy={y} r={14} fill="var(--metal)" />
         ))}
       </g>
     </>
@@ -219,13 +235,20 @@ function Leak({ x, y, ms, way }: { x: number; y: number; ms: number; way: number
   return (
     <g fill="none">
       <path d={d} strokeWidth={13} />
-      <path d={d} stroke="#f29a1f" strokeWidth={6} />
+      <path d={d} stroke="var(--beer)" strokeWidth={6} />
       <path d={d} stroke="#ffe2a0" strokeWidth={3} strokeDasharray="7 13" strokeDashoffset={-ms / 9} />
     </g>
   )
 }
 
-function Hero({ fight, sleeve, ghost }: { fight: Fight; sleeve: string; ghost?: boolean }) {
+function moodOf(fight: Fight): Mood {
+  if (fight.diedAt !== null) return 'hit'
+  if (fight.won) return 'happy'
+  if (fight.roll || heroPose(fight).swing > 0) return 'effort'
+  return fight.attack && !fight.attack.landed ? 'scared' : 'ok'
+}
+
+function Hero({ fight, bg, ink, ghost }: { fight: Fight; bg: string; ink: string; ghost?: boolean }) {
   const pose = heroPose(fight)
   const { ms } = fight
   const flap = (n: number) => Math.sin(ms / 170 + n) * 2.5 + pose.drag
@@ -237,19 +260,17 @@ function Hero({ fight, sleeve, ghost }: { fight: Fight; sleeve: string; ghost?: 
     <g transform={`translate(${HERO.x + pose.x} ${HERO.y})`} opacity={ghost ? 1 : 1 - away}>
       {!ghost && <ellipse cy={3} rx={36 * pose.shadow} ry={10 * pose.shadow} fill="var(--ink)" opacity={0.45} stroke="none" />}
       <g transform={`translate(0 ${pose.y + rise * 10}) rotate(${pose.turn} 0 -46) scale(${pose.sx * (1 + rise * 0.2)} ${pose.sy * (1 - rise * 0.6)})`}>
-        <path d="M-17-28H-3V0H-21ZM17-28H3V0H21Z" fill="#5c6475" />
-        <g transform={`translate(${pose.sword < -30 ? -20 : 26} -46) rotate(${pose.sword})`}>{opener}</g>
-        <path d={`M-22-76Q-40-34 ${-33 + flap(0)} ${-10 - pose.lift}L${-14 + flap(1)} ${-19 - pose.lift} ${flap(2)} ${-7 - pose.lift} ${14 + flap(3)} ${-19 - pose.lift} ${33 + flap(4)} ${-10 - pose.lift}Q40-34 22-76Z`} fill={sleeve} />
-        <path d="M-10-66Q-17-40-14-28M10-66Q17-40 14-28" fill="none" strokeWidth={3} opacity={0.5} />
-        <circle cx={-33} cy={-42} r={18} fill="#a9632f" />
-        <circle cx={-33} cy={-42} r={9} fill="var(--bg)" />
-        <path d="M-23-84Q-23-110 0-110T23-84L20-70H-20Z" fill="#c3cbd8" />
-        <path d="M-14-88Q-13-101-3-103" stroke="#fff" strokeWidth={5} fill="none" />
-        <path d="M-27-74L-21-80-15-73-8-80 0-73 8-80 15-73 21-80 27-74 22-66H-22Z" fill="#dfe5ee" strokeWidth={3} />
-        <path d={`M0-110Q${-6 + flap(5)}-130 ${14 + flap(6)}-134 ${10 + flap(6)}-122 6-110Z`} fill="var(--red)" />
+        {/* Peleryna za plecami, tarcza i otwieracz w rękach. */}
+        <path d={`M-24-72Q-46-34 ${-45 + flap(0)} ${-9 - pose.lift}L${-20 + flap(1)} ${-17 - pose.lift} ${flap(2)} ${-6 - pose.lift} ${20 + flap(3)} ${-17 - pose.lift} ${45 + flap(4)} ${-9 - pose.lift}Q46-34 24-72Z`} fill={bg} strokeWidth={5} />
+        <svg className={css.hero} x={-44} y={-98} width={88} height={106} overflow="visible" stroke="none">
+          <Postac bg={bg} ink={ink} mood={moodOf(fight)} />
+        </svg>
+        <g transform={`translate(${pose.sword < -30 ? -36 : 38} -34) rotate(${pose.sword})`}>{opener}</g>
+        <circle cx={-39} cy={-28} r={16} fill="var(--wood-dark)" />
+        <circle cx={-39} cy={-28} r={8} fill="var(--bg)" />
         {weak && !fight.roll && !ghost && [0, 1].map((i) => {
           const part = (ms / 620 + i / 2) % 1
-          return <path key={i} d="M0-8Q6 2 0 6-6 2 0-8Z" transform={`translate(${(i ? 1 : -1) * (28 + part * 10)} ${-96 + part * part * 34})`} fill="#7fd6ff" strokeWidth={3} opacity={1 - part * part} />
+          return <path key={i} d="M0-8Q6 2 0 6-6 2 0-8Z" transform={`translate(${(i ? 1 : -1) * (42 + part * 10)} ${-96 + part * part * 34})`} fill="#7fd6ff" strokeWidth={3} opacity={1 - part * part} />
         })}
       </g>
     </g>
@@ -311,32 +332,26 @@ function Bits({ bits }: { bits: Bit[] }) {
   })
 }
 
-export function Scene({ fight, bits, cracks, sleeve, view, teach }: Props) {
+export function Scene({ fight, bits, cracks, bg, ink, view, teach }: Props) {
   const { ms, clock, attack } = fight
   const swing = Math.sin(clock / 330) * view.lamp
   const rage = fight.rageAt === null ? 0 : clamp((ms - fight.rageAt) / 600)
   const ghosts = fight.roll ? [50, 100].filter((late) => ms - fight.roll!.at > late) : []
   const crit = ms < fight.riposte && !fight.won
   return (
-    <svg className={css.svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} stroke="var(--ink)" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round">
-      <clipPath id="klient-kufel">
-        <path d={helm} />
-      </clipPath>
-      <g transform={`translate(${180 + view.x} ${380 + view.y}) scale(${view.zoom}) translate(-180 -380)`}>
-        {wall}
-        <g stroke="none" transform={`rotate(${swing} 180 -300)`}>
-          <path d="M160-300L10 420H350L200-300Z" fill={rage ? '#8a2f4a' : '#5a3a78'} opacity={0.55} />
-          <path d="M170-300L92 420H268L190-300Z" fill={rage ? '#b8455a' : '#7d55a0'} opacity={0.4} />
+    <div className={css.camera} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
+      <Room />
+      <svg className={`${css.svg} ${css.still}`} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} style={{ transform: `translateY(${-Math.abs(Math.sin(view.jolt * 7)) * view.jolt * 11}px)` }} aria-hidden="true">
+        <Shelves />
+      </svg>
+      <svg className={css.svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} stroke="var(--ink)" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round">
+        <clipPath id="klient-kufel">
+          <path d={helm} />
+        </clipPath>
+        <g stroke="none" fill={rage ? '#ff5a3c' : 'var(--light)'} transform={`rotate(${swing} 180 -300)`}>
+          <path d="M160-300L10 420H350L200-300Z" opacity={0.12} />
+          <path d="M170-300L92 420H268L190-300Z" opacity={0.12} />
         </g>
-        {[222, 322].map((y, i) => (
-          <g key={y}>
-            <g opacity={0.75} transform={`translate(0 ${-Math.abs(Math.sin(view.jolt * 7 + i)) * view.jolt * 11})`}>
-              {shelves[i]}
-            </g>
-            {plank(y)}
-          </g>
-        ))}
-        {floor}
         {/* Kurz w świetle lampy. */}
         {Array.from({ length: 9 }, (_, i) => (
           <circle key={i} cx={70 + ((i * 83) % 220) + Math.sin(clock / 1300 + i * 2) * 16} cy={390 - ((clock / (45 + i * 6) + i * 61) % 330)} r={1.6 + (i % 3)} fill={rage ? '#ff9a6a' : '#ffe9a8'} opacity={0.55} stroke="none" />
@@ -363,10 +378,10 @@ export function Scene({ fight, bits, cracks, sleeve, view, teach }: Props) {
         {rising(fight) > 0 && <path d={`M${HERO.x - 34} ${HERO.y}L${HERO.x - 20}-100H${HERO.x + 20}L${HERO.x + 34} ${HERO.y}Z`} fill="#ffc928" opacity={rising(fight) * 0.6} stroke="none" />}
         {ghosts.map((late) => (
           <g key={late} opacity={late === 50 ? 0.4 : 0.2}>
-            <Hero fight={{ ...fight, ms: ms - late }} sleeve={sleeve} ghost />
+            <Hero fight={{ ...fight, ms: ms - late }} bg={bg} ink={ink} ghost />
           </g>
         ))}
-        <Hero fight={fight} sleeve={sleeve} />
+        <Hero fight={fight} bg={bg} ink={ink} />
         {teach &&
           attack &&
           !attack.landed &&
@@ -380,8 +395,8 @@ export function Scene({ fight, bits, cracks, sleeve, view, teach }: Props) {
               </g>
             ))}
         <Bits bits={bits} />
-      </g>
-    </svg>
+      </svg>
+    </div>
   )
 }
 

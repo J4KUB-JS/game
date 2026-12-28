@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { BOSS, CHEST, HERO, Scene, isIntro, type Bit, type Crack } from './Scene.tsx'
 import { buzz, chord, isCalm, noise, tone, unlock } from './efekty.ts'
 import { FIGHT_MS, LIMIT_MS, ROLL_COST, STEP_MS, act, plan, start, step, type Event, type Fight } from './logic.ts'
@@ -20,7 +21,7 @@ const GOLD = '#ffc928'
 
 interface Word {
   text: string
-  color: string
+  ton: Ton
   id: number
   until: number
 }
@@ -50,7 +51,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     bits: [],
     cracks: [],
     view: { x: 0, y: 0, zoom: 1, lamp: 1, jolt: 0 },
-    word: { text: '', color: '#fff', id: 0, until: 0 },
+    word: { text: '', ton: 'ok', id: 0, until: 0 },
     flash: 0,
     why: '',
     shown: 0,
@@ -63,7 +64,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     const calm = isCalm()
     let bits: Bit[] = []
     let cracks: Crack[] = []
-    let word: Word = { text: '', color: '#fff', id: 0, until: 0 }
+    let word: Word = { text: '', ton: 'ok', id: 0, until: 0 }
     let shake = 0
     let zoom = 1
     let kick = 0
@@ -77,8 +78,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     let given = false
     let fallen = false
 
-    const say = (text: string, color = '#fff', ms = 900) => {
-      word = { text, color, id: word.id + 1, until: fight.current!.clock + ms }
+    const say = (text: string, ton: Ton = 'ok', ms = 900) => {
+      word = { text, ton, id: word.id + 1, until: fight.current!.clock + ms }
     }
     const add = (count: number, make: (i: number) => Partial<Bit> & Pick<Bit, 'kind' | 'x' | 'y'>) => {
       for (let i = 0; i < (calm ? Math.ceil(count / 3) : count); i++) bits.push({ vx: 0, vy: 0, size: 8, color: '#fff', age: 0, life: 650, ...make(i) })
@@ -102,8 +103,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           break
         case 'wind':
           tone({ from: event.second ? 150 : 90, to: event.second ? 260 : 190, ms: 380, type: 'sawtooth', volume: 0.09 })
-          if (now.dodges < 1) say(event.side === 0 ? 'Skacze! Uciekaj!' : 'Uciekaj!', '#ff8a73', 1100)
-          else if (event.second) say('Jeszcze raz!', '#ff8a73', 500)
+          if (now.dodges < 1) say(event.side === 0 ? 'Skacze! Uciekaj!' : 'Uciekaj!', 'bad', 1100)
+          else if (event.second) say('Jeszcze raz!', 'bad', 500)
           break
         case 'glint':
           tone({ from: 1760, to: 2637, ms: 130, type: 'sine', volume: 0.14 })
@@ -122,11 +123,11 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           buzz(55)
           break
         case 'dodge':
-          say(`Unik! Dusze ${times(now.boost)}`, SOUL, 700)
+          say(`Unik! Dusze ${times(now.boost)}`, 'good', 700)
           chord([660, 990], 60, 160)
           break
         case 'perfect':
-          say('Idealnie! Teraz bij!', GOLD, 1200)
+          say('Idealnie! Teraz bij!', 'good', 1200)
           flash = 0.35
           kick = 0.1
           chord([784, 1175, 1568], 55, 420, 0.16)
@@ -147,27 +148,27 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           kick = Math.max(kick, crit ? 0.16 : heavy ? 0.045 : 0.018)
           if (crit) {
             flash = 0.7
-            say('KRYTYCZNY!', GOLD, 1000)
+            say('KRYTYCZNY!', 'good', 1000)
             add(1, () => ({ kind: 'ring', x: CHEST.x, y: CHEST.y, size: 230, color: '#fff', life: 380 }))
-          } else if (event.combo >= 4 && word.until < now.clock + 200) say(`${event.combo} ${event.combo < 5 ? 'ciosy' : 'ciosów'}!`, event.combo >= 7 ? GOLD : '#fff', 650)
-          else if (event.kind === 'open' && event.combo < 4) say('Odsłonięty ×2!', GOLD, 700)
+          } else if (event.combo >= 4 && word.until < now.clock + 200) say(`${event.combo} ${event.combo < 5 ? 'ciosy' : 'ciosów'}!`, event.combo >= 7 ? 'good' : 'ok', 650)
+          else if (event.kind === 'open' && event.combo < 4) say('Odsłonięty ×2!', 'good', 700)
           add(crit ? 22 : big ? 11 : 7, (i) => ({ kind: i % 2 ? 'chip' : 'dot', x, y, vx: any(-0.45, 0.45), vy: any(-0.55, -0.05), size: any(4, crit ? 14 : 9), color: ['#fff', '#f29a1f', GOLD, '#c3cbd8'][i % 4]!, life: 620 }))
           add(crit ? 9 : big ? 4 : 2, () => ({ kind: 'soul', x, y, vx: any(-0.3, 0.3), vy: any(-0.3, 0.15), size: any(7, 11), color: SOUL, life: 620 }))
           bits.push({ kind: 'text', x: x + 34, y: y - 34, vx: 0.02, vy: -0.09, size: crit ? 46 : big ? 34 : 26, color: big ? GOLD : '#fff', age: 0, life: 720, text: `+${event.gain}` })
           break
         }
         case 'back':
-          say(`Odzyskane +${event.gain}`, SOUL, 1200)
+          say(`Odzyskane +${event.gain}`, 'good', 1200)
           chord([523, 659, 784, 1047], 60, 260)
           add(14, () => ({ kind: 'soul', x: HERO.x + any(-30, 30), y: HERO.y - 70, vx: any(-0.35, 0.35), vy: any(-0.2, 0.2), size: any(8, 13), color: SOUL, life: 700 }))
           break
         case 'tired':
           weak++
-          say('Brak kondycji!', '#ff8a73', 500)
+          say('Brak kondycji!', 'bad', 500)
           tone({ from: 150, to: 95, ms: 130, type: 'square', volume: 0.07 })
           break
         case 'rage':
-          say('SZAŁ! Podwójne dusze', '#ff5a3c', 1500)
+          say('SZAŁ! Podwójne dusze', 'bad', 1500)
           shake = 24
           kick = 0.14
           flash = 0.4
@@ -189,7 +190,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           add(12, () => ({ kind: 'soul', x: HERO.x + any(-26, 26), y: HERO.y - any(0, 40), vx: any(-0.12, 0.12), vy: any(-0.2, 0), size: any(6, 10), color: SOUL, life: 900 }))
           break
         case 'rise':
-          say(now.lost ? 'Odbierz dusze!' : 'Jeszcze raz!', now.lost ? SOUL : '#fff', 1100)
+          say(now.lost ? 'Odbierz dusze!' : 'Jeszcze raz!', 'ok', 1100)
           chord([262, 392, 523], 90, 300, 0.12)
           break
         case 'win':
@@ -260,7 +261,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           // Dusza najpierw odskakuje, a potem coraz szybciej leci do licznika.
           if (bit.kind === 'soul' && now.diedAt === null) {
             const pull = clamp(next.age / bit.life - 0.25) ** 2 * 0.045 * flow
-            next.x += (318 - next.x) * pull
+            next.x += (34 - next.x) * pull
             next.y += (12 - next.y) * pull
           }
           return next
@@ -342,72 +343,70 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const over = now.overAt !== null
   const band = !over ? '' : !now.won ? 'BAR ZAMKNIĘTY' : now.clock - now.overAt! > BAND_MS ? 'WYPROSZONY' : ''
   const hint = !over && now.hits === 0 && !now.attack && now.diedAt === null && !isIntro(now) ? 'Stukaj!' : ''
-  const text = word.text || hint
+  const intro = isIntro(now)
 
   return (
     <div className={css.game} onPointerDown={press} onPointerMove={drag} onPointerUp={release} onPointerCancel={cancel}>
-      <Scene fight={now} bits={frame.bits} cracks={frame.cracks} sleeve={me.bg} view={frame.view} teach={now.dodges < 2} />
+      <Scene fight={now} bits={frame.bits} cracks={frame.cracks} bg={me.bg} ink={me.ink} view={frame.view} teach={now.dodges < 2} />
       <div className={css.rage} style={{ opacity: now.rageAt !== null && !over ? 0.75 + Math.sin(now.clock / 150) * 0.25 : 0 }} />
       <div className={css.calm} style={{ opacity: now.slow > 0 && now.diedAt === null && !now.won ? 1 : 0 }} />
       <div className={css.flash} style={{ opacity: frame.flash }} />
 
-      <div className={css.top}>
-        <div className={css.row}>
-          <span>Ostatni klient</span>
-          <span className={css.souls}>
-            {now.boost > 1 && (
-              <b key={now.boost} className={css.boost}>
-                {times(now.boost)}
-              </b>
-            )}
-            <svg viewBox="-20 -52 40 62" stroke="var(--ink)" strokeWidth={6} aria-hidden="true">
-              <path d="M0-46Q20-18 14-6 8 4 0 4-8 4-14-6-20-18 0-46Z" fill={SOUL} />
-            </svg>
-            <span data-testid="klient-dusze">{Math.round(frame.shown)}</span>
-          </span>
-        </div>
-        <div className={css.life}>
-          <b style={{ transform: `scaleX(${life})` }} />
-          <i style={{ transform: `scaleX(${life})` }} />
-        </div>
+      <Tabliczka label="">
+        <svg className={css.soul} viewBox="-20 -52 40 62" stroke="var(--ink)" strokeWidth={6} strokeLinejoin="round" aria-hidden="true">
+          <path d="M0-46Q20-18 14-6 8 4 0 4-8 4-14-6-20-18 0-46Z" fill={SOUL} />
+        </svg>
+        <span data-testid="klient-dusze">{Math.round(frame.shown)}</span>
+        {now.boost > 1 && (
+          <b key={now.boost} className={css.boost}>
+            {times(now.boost)}
+          </b>
+        )}
+      </Tabliczka>
+      <span className={css.boss}>Ostatni klient</span>
+      <div className={css.life}>
+        <b style={{ transform: `scaleX(${life})` }} />
+        <i style={{ transform: `scaleX(${life})` }} />
       </div>
 
-      {isIntro(now) && (
+      {intro && (
         <div className={css.name}>
           <p>Ostatni klient</p>
           <small>Władca Dolewek</small>
         </div>
       )}
-      {text && (
-        <p key={word.text ? word.id : 'hint'} className={css.word} style={{ color: word.text ? word.color : '#fff' }} data-testid="klient-text">
-          {text}
-        </p>
-      )}
+      <div data-testid="klient-text">
+        {word.text ? (
+          <div className={css.krzyk}>
+            <Okrzyk key={word.id} ton={word.ton}>
+              {word.text}
+            </Okrzyk>
+          </div>
+        ) : (
+          hint && <Podpowiedz>{hint}</Podpowiedz>
+        )}
+      </div>
       {!over && rest <= 5 && now.diedAt === null && (
         <p key={rest} className={css.count}>
           {rest}
         </p>
       )}
-      <div key={frame.weak} className={`${css.stamina} ${frame.weak ? css.no : ''}`} style={{ width: `${now.max * 0.72}%` }}>
+      <div key={frame.weak} className={`${css.stamina} ${frame.weak ? css.no : ''}`} style={{ width: `${now.max * 0.72}%`, opacity: intro || hint ? 0 : 1 }}>
         <i className={now.stamina < ROLL_COST ? css.low : ''} style={{ transform: `scaleX(${clamp(now.stamina / now.max)})` }} />
         {/* Kreska pokazuje, ile trzeba zostawić na unik. */}
         <span style={{ left: `${((ROLL_COST + 1) / now.max) * 100}%` }} />
       </div>
 
       {now.diedAt !== null && (
-        <div className={css.dead}>
-          <p>
-            NIE ŻYJESZ
-            <small>{frame.why}</small>
-          </p>
+        <div className={`${css.end} ${css.dead}`}>
+          <Okrzyk ton="bad">NIE ŻYJESZ</Okrzyk>
+          <p>{frame.why}</p>
         </div>
       )}
       {band && (
-        <div className={`${css.dead} ${now.won ? css.won : css.shut}`}>
-          <p>
-            {band}
-            <small>{now.won ? `Dusze: ${now.souls}` : now.souls ? `Dusze: ${now.souls}. Klient został na noc` : 'Klient został na noc'}</small>
-          </p>
+        <div className={css.end}>
+          <Okrzyk ton={now.won ? 'good' : 'bad'}>{band}</Okrzyk>
+          <p>{now.won ? `Dusze: ${now.souls}` : now.souls ? `Dusze: ${now.souls}. Klient został na noc` : 'Klient został na noc'}</p>
         </div>
       )}
     </div>
