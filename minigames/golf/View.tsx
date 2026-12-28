@@ -19,7 +19,7 @@ import { sound, unlock } from './sound.ts'
 import css from './golf.module.css'
 
 /** Pociągnięcie o tyle pikseli to pełna siła, a krótsze od MIN_PULL_PX nic nie robi. */
-const FULL_PULL_PX = 120
+const FULL_PULL_PX = 150
 const MIN_PULL_PX = 14
 const TRAIL = 16
 
@@ -58,9 +58,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const tip = useRef<SVGCircleElement>(null)
   const trail = useRef<SVGPolylineElement>(null)
   const meter = useRef<HTMLDivElement>(null)
+  const amount = useRef<HTMLElement>(null)
+  const label = useRef<SVGTextElement>(null)
   const aim = useRef<Aim | null>(null)
   /** Wycelowany strzał, który czeka na start. */
-  const locked = useRef<Shot | null>(null)
+  const locked = useRef<(Shot & { power: number }) | null>(null)
   const latest = useRef(state)
   latest.current = state
 
@@ -115,7 +117,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     const dy = pull.fromY - pull.y
     const length = Math.sqrt(dx * dx + dy * dy)
     if (length < MIN_PULL_PX) return null
-    const power = Math.min(1, length / FULL_PULL_PX)
+    const power = Math.min(1, (length - MIN_PULL_PX) / (FULL_PULL_PX - MIN_PULL_PX))
     // Liderowi drży ręka: celownik kołysze się i trzeba trafić w moment.
     const sway = handicap * 0.16 * Math.sin(performance.now() / 210)
     const angle = Math.atan2(dy, dx) + sway
@@ -178,11 +180,13 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       trail.current?.setAttribute('points', moving ? path(tail) : '')
 
       const pulled = planned()
-      const shot = pulled ?? (locked.current && { ...locked.current, power: 0 })
+      const shot = pulled ?? locked.current
       const visible = !!shot && open && mine.doneAt === null
       guide.current?.classList.toggle(css.ready!, !pulled)
       guide.current?.setAttribute('points', visible ? path(preview(mine, shot, at)) : '')
-      for (const part of [band.current, tip.current]) part?.setAttribute('opacity', visible && pulled ? '1' : '0')
+      for (const part of [band.current, tip.current, label.current]) part?.setAttribute('opacity', visible && pulled ? '1' : '0')
+      const percent = `${Math.round((shot?.power ?? 0) * 100)}%`
+      if (amount.current) amount.current.textContent = percent
       if (visible) {
         const heat = shot.power > 0.8 ? '#d92b12' : shot.power > 0.45 ? '#ffe45c' : '#fff'
         const length = Math.sqrt(shot.vx ** 2 + shot.vy ** 2)
@@ -193,20 +197,26 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           band.current?.setAttribute(name, String(value))
         }
         band.current?.setAttribute('stroke', heat)
+        // Moc obok krążka, w bok od strzału i w stronę środka planszy, żeby nie zasłaniała toru.
+        const side = -shot.vy * (WIDTH / 2 - mine.x) + shot.vx * (HEIGHT / 2 - mine.y) < 0 ? -1 : 1
+        label.current?.setAttribute('x', String(mine.x - (shot.vy / length) * 15 * side))
+        label.current?.setAttribute('y', String(mine.y + (shot.vx / length) * 15 * side + 2.5))
+        if (label.current) label.current.textContent = percent
         tip.current?.setAttribute('cx', String(x))
         tip.current?.setAttribute('cy', String(y))
         tip.current?.setAttribute('fill', heat)
       }
-      meter.current?.style.setProperty('--power', String(pulled?.power ?? 0))
+      meter.current?.style.setProperty('--power', String(shot?.power ?? 0))
     })
     return () => cancelAnimationFrame(frame)
   }, [over])
 
   /** Początek toru po strzale, razem z odbiciami. Im trudniej, tym krótszy. */
-  function preview(mine: Puck, { vx, vy }: Shot, at: number): Point[] {
+  function preview(mine: Puck, { vx, vy, power }: Shot & { power: number }, at: number): Point[] {
     const ghost: Puck = { ...mine, vx, vy, t: at }
     const points: Point[] = [[ghost.x, ghost.y]]
-    let left = 74 - (difficulty - 1) * 5.5
+    // Słaby strzał ma krótki celownik, mocny długi, więc moc widać też na planszy.
+    let left = (84 - (difficulty - 1) * 6) * (0.2 + 0.8 * power)
     for (let step = 1; step < 90 && left > 0 && ghost.doneAt === null; step++) {
       const { x, y } = ghost
       roll(ghost, index, difficulty, at + step * 15)
@@ -225,8 +235,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     setAiming(false)
     const current = latest.current
     if (!shot || !current || current.launchAt !== null || current.overAt !== null || seen.current.home) return
-    locked.current = { vx: shot.vx, vy: shot.vy }
-    send({ ...locked.current, round: current.round })
+    locked.current = shot
+    send({ vx: shot.vx, vy: shot.vy, round: current.round })
     setAimed(current.round)
     sound.lock()
     navigator.vibrate?.(12)
@@ -292,8 +302,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     : rolling
       ? 'Toczy się!'
       : ready
-        ? `Gotowe! ${waiting ? `Celuje jeszcze: ${waiting}` : ''}`
-        : 'Celuj: pociągnij do tyłu i puść'
+        ? waiting ? `czekamy na ${waiting}` : 'gotowe!'
+        : 'Ciągnij: im dalej, tym mocniej'
   const moodOf = (puck: Puck): Mood => {
     if (puck.doneAt !== null) return 'happy'
     if (over) return 'hit'
@@ -356,6 +366,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             <polyline ref={guide} className={css.guide} />
             <line ref={band} className={css.band} opacity="0" />
             <circle ref={tip} r="2.6" className={css.tip} opacity="0" />
+            <text ref={label} className={css.percent} opacity="0" />
           </svg>
           {players.map((player) => {
             const puck = state?.pucks.find((one) => one.id === player.id)
@@ -433,12 +444,22 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         </div>
       </div>
       <div className={css.foot}>
-        {over ? null : aiming ? (
+        {over ? null : home || rolling ? (
+          <p data-testid="golf-hint">{hint}</p>
+        ) : (
           <div ref={meter} className={css.meter}>
             <i />
+            <p data-testid="golf-hint">
+              {aiming || ready ? (
+                <>
+                  Moc <b ref={amount} />
+                  {!aiming && ` · ${hint}`}
+                </>
+              ) : (
+                hint
+              )}
+            </p>
           </div>
-        ) : (
-          <p data-testid="golf-hint">{hint}</p>
         )}
       </div>
     </div>
