@@ -99,3 +99,43 @@ test('po pudle piłka nigdy nie wpada do kubka', () => {
     expect(miss(bounce(ball, cup, 0.1, BALL), cup)).toBeGreaterThan(0.1)
   }
 })
+
+/** Jedno pstryknięcie widziane przez różne telefony: co ile ms próbka i co telefon zgłasza przy puszczeniu. */
+function phone(every: number, { wait = 0, hold = 0 }: { wait?: number; hold?: number } = {}) {
+  const speed = 4
+  const samples = [{ x: 0.5, y: 1.4, ms: 0 }]
+  for (let t = every; t <= 96; t += every) samples.push({ x: 0.5, y: 1.4 - (speed * t) / 1000, ms: hold + t })
+  const last = samples.at(-1)!
+  return [...samples, { ...last, ms: last.ms + wait }]
+}
+const thrown = (samples: ReturnType<typeof phone>) => BALL.y - landing(samples)!.y
+
+test('ta sama ręka rzuca tak samo daleko na każdym telefonie', () => {
+  const far = 0.45 * Math.sqrt(4)
+  for (const every of [4, 8, 16]) {
+    expect(thrown(phone(every))).toBeCloseTo(far, 2)
+    // Puszczenie powtarza ostatnie miejsce kilkanaście ms później albo palec zatrzymał się na chwilę.
+    for (const wait of [1, 8, 16, 30, 90]) expect(thrown(phone(every, { wait }))).toBeCloseTo(far, 2)
+    // Palec dotknął stołu i chwilę czekał, a telefon o tym nie mówi.
+    for (const hold of [20, 60, 100]) expect(Math.abs(thrown(phone(every, { hold })) / far - 1)).toBeLessThan(0.1)
+  }
+})
+
+test('drżenie palca przed puszczeniem nie osłabia rzutu', () => {
+  const quick = phone(8)
+  const last = quick.at(-1)!
+  const tremble = [1, 2, 3, 4].map((i) => ({ ...last, x: last.x + (i % 2) * 0.003, ms: last.ms + i * 8 }))
+  expect(thrown([...quick, ...tremble])).toBeCloseTo(thrown(quick), 2)
+})
+
+test('kto zatrzymał palec przed puszczeniem, ten nie rzuca', () => {
+  expect(landing(phone(8, { wait: 150 }))).toBeNull()
+})
+
+test('bardzo szybkie pstryknięcie z dwóch próbek też jest rzutem', () => {
+  const ball = landing([
+    { x: 0.5, y: 1.4, ms: 0 },
+    { x: 0.5, y: 1.2, ms: 40 },
+  ])!
+  expect(BALL.y - ball.y).toBeCloseTo(0.45 * Math.sqrt(5), 5)
+})

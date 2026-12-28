@@ -47,17 +47,63 @@ export function cupAt(cup: Cup, ms: number): Point {
   return { x: cup.x + cup.sway * Math.sin((ms / cup.period) * 2 * Math.PI + cup.phase), y: cup.y }
 }
 
+/** Tyle ms końcówki ruchu liczy się do rzutu. */
+const FLICK_MS = 120
+/** Palec, który stoi dłużej przed puszczeniem, rozmyślił się i nie rzuca. */
+const STOP_MS = 100
+
+const way = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
+/** Początek liczonej końcówki ruchu, gdy kończy się on próbką `end`. */
+const startOf = (samples: Sample[], end: Sample) => samples.findIndex((s) => end.ms - s.ms <= FLICK_MS)
+
+/**
+ * Koniec ruchu, bez stania w miejscu tuż przed puszczeniem. Wiele telefonów przy puszczeniu
+ * powtarza ostatnie miejsce kilkanaście ms później i bez tego rzut byłby na nich słabszy.
+ */
+function endOf(samples: Sample[]): number {
+  let end = samples.length - 1
+  while (end > 0) {
+    const last = samples[end]!
+    const before = samples[end - 1]!
+    const start = samples[startOf(samples, before)]!
+    const speed = way(start, before) / Math.max(1, before.ms - start.ms)
+    if (way(before, last) > (speed / 4) * (last.ms - before.ms)) break
+    end--
+  }
+  return end
+}
+
+/**
+ * Ile ms palec naprawdę się ruszał. Telefon milczy, dopóki palec stoi, więc pierwszy odcinek potrafi mieć w sobie
+ * samo czekanie po dotknięciu. Odcinek ponad dwa razy wolniejszy od dalszego ruchu to rozpęd i liczy się krócej.
+ */
+function movingMs(samples: Sample[], start: number, end: number): number {
+  let ms = 0
+  for (let i = end; i > start; i--) {
+    const here = samples[i]!
+    const before = samples[i - 1]!
+    const gap = here.ms - before.ms
+    const speed = way(here, samples[end]!) / Math.max(1, ms)
+    // Z krótszej resztki ruchu nie da się uczciwie policzyć prędkości.
+    ms += ms < 16 || speed === 0 ? gap : Math.min(gap, (2 * way(before, here)) / speed)
+  }
+  return ms
+}
+
 /** Z końcówki ruchu palca liczy miejsce lądowania. Null, gdy to nie był rzut w górę. */
 export function landing(samples: Sample[]): Point | null {
-  const last = samples.at(-1)
-  if (!last) return null
+  if (samples.length === 0) return null
+  const end = endOf(samples)
+  const last = samples[end]!
+  if (samples.at(-1)!.ms - last.ms > STOP_MS) return null
   // Liczy się samo pstryknięcie, a nie wcześniejsze celowanie palcem.
-  const first = samples.find((s) => last.ms - s.ms <= 120)!
+  const start = startOf(samples, last)
+  const first = samples[start]!
   const dx = last.x - first.x
   const dy = last.y - first.y
   const length = Math.hypot(dx, dy)
   if (dy >= 0 || length < 0.06) return null
-  const speed = length / (Math.max(16, last.ms - first.ms) / 1000)
+  const speed = length / (Math.max(16, movingMs(samples, start, end)) / 1000)
   // Pierwiastek łagodzi różnice siły: dwa razy szybciej to tylko 1,4 raza dalej.
   // Najmocniejszy rzut kończy się na brzegu stołu.
   const distance = Math.min(BALL.y - BALL_RADIUS, 0.45 * Math.sqrt(speed))
