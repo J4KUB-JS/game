@@ -5,6 +5,7 @@ import type { MinigamePlayer } from '../shared/minigame.ts'
 import { Avatar, type ScreenProps } from './Game.tsx'
 import css from './game.module.css'
 import { MinigameStage } from './MinigameStage.tsx'
+import { HitNotice, hitsOn } from './SabotagePicker.tsx'
 import { leaveRoom, send } from './session.ts'
 
 const noop = () => {}
@@ -36,6 +37,8 @@ export function Play({ room, state, myId, live }: ScreenProps) {
         difficulty={state.difficulty}
         handicap={me.handicap}
         seed={state.seed}
+        sabotages={hitsOn(state, myId).map((hit) => hit.sabotage)}
+        note={<HitNotice state={state} myId={myId} />}
         send={noop}
         onEnd={setScore}
       />

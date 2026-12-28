@@ -145,6 +145,120 @@
   color: #fff;
 }
 
+/* Sabotaże: wybór zwycięzcy, a na kole i ekranie zasady kto w kogo trafił */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.targets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.targets button,
+.sabotages button {
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.targets button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.targets :global(.avatar) {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--ink);
+  font-size: 1.25rem;
+}
+
+.targets .name {
+  flex: none;
+  max-width: 100%;
+}
+
+.sabotages {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sabotages button {
+  min-height: 56px;
+  padding: 6px 12px;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.sabotages strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.targets button[aria-pressed='true'],
+.sabotages button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--blue);
+  color: #fff;
+}
+
+.targets button:disabled,
+.sabotages button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.hits {
+  list-style: none;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.hitNotice {
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--red);
+  color: #fff;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.hardships {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.hardships:empty {
+  display: none;
+}
+
+/* Na niskim ekranie koło ustępuje miejsca dopiskom. */
+.wheelScreen:has(.hardships:not(:empty)) .wheelBox {
+  width: min(76vw, 300px, 28dvh);
+  min-width: 170px;
+}
+
+.wheelScreen:has(.hardships:not(:empty)) .field {
+  font-size: clamp(1rem, 2.6dvh, 1.375rem);
+}
+
 /* Tabela wieczoru */
 .table ol {
   list-style: none;

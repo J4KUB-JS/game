@@ -18,7 +18,8 @@ import {
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
 import { difficultyOf, playable, settle, STAKES, type Phase } from '../shared/round.ts'
-import { GameState, Player } from '../shared/state.ts'
+import { canHit, SABOTAGES, winnersOf, type Hit } from '../shared/sabotage.ts'
+import { GameState, HitState, Player } from '../shared/state.ts'
 import { TASKS } from '../shared/tasks.ts'
 
 const CODES_IN_USE = 'game:codes'
@@ -79,6 +80,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       player.done = true
       this.finishWhenAllDone()
     },
+    sabotage: (client: Client, choice: unknown) => this.chooseSabotage(client, choice),
     next: (client: Client) => {
       if (this.state.phase !== 'result' || !this.canPlay(client)) return
       if (Date.now() - this.phaseSince < this.resultMinMs) return
@@ -210,8 +212,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.scores.clear()
     this.present.clear()
     for (const player of state.players.values()) {
-      player.assign({ playing: true, done: false, gained: 0, sips: 0, hasTask: false, gives: false })
+      player.assign({ playing: true, done: false, gained: 0, sips: 0, hasTask: false, gives: false, won: false })
     }
+    // Kto nie gra w tej rundzie, tego sabotaż nie dotyczy i nie przechodzi na później.
+    this.keepHits((hit) => state.players.get(hit.target)?.playing === true)
     this.enterPhase('wheel')
   }
 
@@ -233,16 +237,37 @@ export class GameRoom extends Room<{ state: GameState }> {
     const entries = [...players]
       .filter(([, player]) => player.playing)
       .map(([id, { noAlcohol }]) => ({ id, noAlcohol, score: this.scores.get(id) ?? null }))
-    for (const [id, verdict] of settle(entries, stake)) {
+    const verdicts = settle(entries, stake)
+    for (const [id, verdict] of verdicts) {
       const player = players.get(id)!
       player.assign(verdict)
       player.points += verdict.gained
     }
+    for (const id of winnersOf(verdicts)) players.get(id)!.won = true
+    // Sabotaże tej rundy już zadziałały, teraz zwycięzcy wybierają nowe.
+    this.state.hits.clear()
     this.enterPhase('result')
+  }
+
+  private chooseSabotage(client: Client, choice: unknown) {
+    const { phase, round, players, hits } = this.state
+    const [id, winner] = [...players].find(([, player]) => player.sessionId === client.sessionId) ?? []
+    if (phase !== 'result' || round >= ROUNDS || !id || !winner?.won) return
+    if (choice === null) return void hits.delete(id)
+    const { target, sabotage } = (choice ?? {}) as Partial<Hit>
+    if (typeof target !== 'string' || !players.has(target)) return
+    if (!sabotage || !SABOTAGES.some((known) => known.id === sabotage)) return
+    if (canHit(hits, id, target, sabotage)) hits.set(id, new HitState().assign({ target, sabotage, by: winner.name }))
+  }
+
+  private keepHits(keep: (hit: Hit) => boolean) {
+    const { hits } = this.state
+    for (const [id, hit] of [...hits]) if (!keep(hit)) hits.delete(id)
   }
 
   private backToLobby() {
     for (const player of this.state.players.values()) player.playing = false
+    this.state.hits.clear()
     this.state.round = 0
     this.enterPhase('lobby')
   }
@@ -258,6 +283,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private removePlayer(id: string) {
     this.state.players.delete(id)
+    this.keepHits((hit) => hit.target !== id)
     for (const [key, playerId] of this.seats) if (playerId === id) this.seats.delete(key)
   }
 

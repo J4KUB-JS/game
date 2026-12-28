@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { MIN_PLAYERS, RESULT_MIN_MS, ROUNDS } from '../shared/config.ts'
 import { Avatar, type GameView, type PlayerView, type ScreenProps } from './Game.tsx'
 import css from './game.module.css'
+import { SabotagePicker } from './SabotagePicker.tsx'
 import { leaveRoom, send } from './session.ts'
 
 const sipsText = (sips: number) => (sips === 1 ? 'pije łyk' : 'pije dwa łyki')
@@ -51,6 +52,7 @@ export function Result({ room, state, myId }: ScreenProps) {
           {state.task}
         </p>
       )}
+      {state.round < ROUNDS && <SabotagePicker room={room} state={state} myId={myId} />}
       <Table state={state} gains />
       <Advance state={state} ready={ready} onClick={() => send(room, 'next', null)}>
         {state.round >= ROUNDS ? 'Na podium' : 'Dalej'}

@@ -1,5 +1,6 @@
 import { schema, t, type SchemaType } from '@colyseus/schema'
 import type { Phase, Stake } from './round.ts'
+import type { SabotageId } from './sabotage.ts'
 
 export const Player = schema({
   name: t.string(),
@@ -20,10 +21,19 @@ export const Player = schema({
   sips: t.number().default(0),
   hasTask: t.boolean().default(false),
   gives: t.boolean().default(false),
+  /** Wygrał ostatnią rundę, więc wybiera sabotaż na następną. */
+  won: t.boolean().default(false),
   /** Utrudnienie lidera od 0 do 1. Na razie zawsze 0, liczy je krok 5. */
   handicap: t.number().default(0),
 }, 'Player')
 export type Player = SchemaType<typeof Player>
+
+/** Pola opisuje `Hit` w sabotage.ts. */
+export const HitState = schema({
+  target: t.string(),
+  sabotage: t.string<SabotageId>(),
+  by: t.string(),
+}, 'Hit')
 
 /**
  * Stan pokoju. Colyseus sam rozsyła zmiany do wszystkich telefonów.
@@ -41,5 +51,7 @@ export const GameState = schema({
   task: t.string().default(''),
   difficulty: t.number().default(1),
   seed: t.number().default(0),
+  /** Id wybierającego → sabotaż. Na ekranie wyniku to wybór na następną rundę, od koła do końca minigry działa. */
+  hits: t.map(HitState),
 }, 'GameState')
 export type GameState = SchemaType<typeof GameState>

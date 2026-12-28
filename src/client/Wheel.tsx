@@ -4,6 +4,7 @@ import { ROUNDS } from '../shared/config.ts'
 import { playable, STAKES, type Stake } from '../shared/round.ts'
 import type { ScreenProps } from './Game.tsx'
 import css from './game.module.css'
+import { HitList, HitNotice } from './SabotagePicker.tsx'
 
 const LABELS: Record<Stake, { short: string; full: string }> = {
   sip: { short: 'łyk', full: 'Ostatni pije łyk' },
@@ -49,6 +50,10 @@ export function Wheel({ state, myId }: ScreenProps) {
         </div>
       </div>
       <p className={css.stake}>{LABELS[state.stake].full}</p>
+      <div className={css.hardships}>
+        <HitNotice state={state} myId={myId} />
+        <HitList state={state} except={myId} />
+      </div>
       {!state.players[myId]?.playing && <p className={css.note}>Grasz od następnej rundy.</p>}
     </main>
   )
