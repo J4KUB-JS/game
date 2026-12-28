@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { TOASTS, isHit, type Grade } from './logic.ts'
 import css from './zdrowie.module.css'
 
@@ -8,6 +9,8 @@ export const WIDTH = 360
 export const HEIGHT = 600
 /** Tu spotykają się kufle. */
 export const MEET = { x: 180, y: 420 }
+/** Promień małego kółka. */
+const TARGET = 46
 
 interface Props {
   /** Numer gościa. */
@@ -15,14 +18,18 @@ interface Props {
   /** 0: kufel daleko, 1: zetknięcie. */
   part: number
   grade: Grade | null
+  /** Stuknięcie teraz byłoby trafieniem. */
+  open: boolean
+  /** Gość tylko udawał i właśnie cofa kufel. */
+  tease: boolean
   streak: number
   golden: boolean
   sleeve: string
-  /** Pokaż palec i słowo „teraz”, przy pierwszym toaście. */
+  /** Pokaż palec, dopóki gracz pierwszy raz nie trafi. */
   teach: boolean
 }
 
-export function Scene({ guest, part, grade, streak, golden, sleeve, teach }: Props) {
+export function Scene({ guest, part, grade, open, tease, streak, golden, sleeve, teach }: Props) {
   const hit = grade !== null && isHit(grade)
   const fail = grade === 'early' || grade === 'late' || grade === 'fooled'
   const wall = fail ? '#8f1d0c' : golden ? '#26406f' : '#4a2a63'
@@ -46,7 +53,7 @@ export function Scene({ guest, part, grade, streak, golden, sleeve, teach }: Pro
       )}
       <Shelf />
       <g key={guest} className={css.arrive}>
-        <Guest number={guest} mood={grade} close={near > 0.55} />
+        <Guest number={guest} mood={tease ? 'fooled' : grade} close={near > 0.55} />
       </g>
       <rect x="-300" y="486" width="960" height="24" fill="#eaa663" stroke={INK} strokeWidth="5" />
       <rect x="-300" y="510" width="960" height="190" fill="#b96d2e" stroke={INK} strokeWidth="5" />
@@ -66,26 +73,43 @@ export function Scene({ guest, part, grade, streak, golden, sleeve, teach }: Pro
       {(grade === 'early' || grade === 'fooled') && (
         <path className={css.spill} d="M96 500q-30 6-14 18t70 7 78-9-20-19-62-3-52 6Z" fill="#f29a1f" stroke={INK} strokeWidth="5" />
       )}
-      {!grade && part > 0 && <Ring part={part} teach={teach} />}
+      {!grade && part > 0 && <Ring part={part} open={open} tease={tease} teach={teach} />}
+      {(grade === 'early' || grade === 'late') && <Gap part={part} />}
       {hit && <circle className={css.wave} cx={MEET.x} cy={MEET.y} r="54" fill="none" stroke="#fff" strokeWidth="9" />}
     </svg>
   )
 }
 
-/** Duże kółko kurczy się do małego. Gdy się pokryją, kufle się stykają. */
-function Ring({ part, teach }: { part: number; teach: boolean }) {
-  const now = Math.abs(part - 1) < 0.13
-  const r = 46 + Math.max(0, 1 - part) * 150
+/** Promień dużego kółka. Po zetknięciu kurczy się dalej, więc spóźnienie też widać. */
+const radius = (part: number) => TARGET + (1 - part) * 150
+
+/** Po pudle: kółko zatrzymane w chwili stuknięcia i czerwony pas, czyli o ile się nie zgadzało. */
+function Gap({ part }: { part: number }) {
+  const r = radius(part)
   return (
     <g fill="none">
-      <circle cx={MEET.x} cy={MEET.y} r="46" stroke={INK} strokeWidth="15" opacity="0.8" />
-      <circle cx={MEET.x} cy={MEET.y} r="46" stroke={now ? '#5dff8f' : '#fff'} strokeWidth="8" />
+      <circle cx={MEET.x} cy={MEET.y} r={(r + TARGET) / 2} stroke="#ff3b1f" strokeWidth={Math.abs(r - TARGET)} opacity="0.45" />
+      <circle cx={MEET.x} cy={MEET.y} r={TARGET} stroke={INK} strokeWidth="15" />
+      <circle cx={MEET.x} cy={MEET.y} r={TARGET} stroke="#fff" strokeWidth="8" />
+      <circle cx={MEET.x} cy={MEET.y} r={r} stroke={INK} strokeWidth="13" />
+      <circle cx={MEET.x} cy={MEET.y} r={r} stroke="#ffc928" strokeWidth="7" />
+    </g>
+  )
+}
+
+/** Duże kółko kurczy się do małego. Gdy się pokryją, kufle się stykają. */
+function Ring({ part, open, tease, teach }: { part: number; open: boolean; tease: boolean; teach: boolean }) {
+  const r = radius(part)
+  return (
+    <g fill="none">
+      <circle cx={MEET.x} cy={MEET.y} r={TARGET} stroke={INK} strokeWidth="15" opacity="0.8" />
+      <circle cx={MEET.x} cy={MEET.y} r={TARGET} stroke={open ? '#5dff8f' : '#fff'} strokeWidth="8" />
       <circle cx={MEET.x} cy={MEET.y} r={r} stroke={INK} strokeWidth="13" opacity={Math.min(0.8, part * 2)} />
-      <circle data-testid="zdrowie-kolo" cx={MEET.x} cy={MEET.y} r={r} stroke={now ? '#5dff8f' : '#ffc928'} strokeWidth="7" opacity={Math.min(1, part * 3)} />
+      <circle data-testid="zdrowie-kolo" cx={MEET.x} cy={MEET.y} r={r} stroke={open ? '#5dff8f' : tease ? '#ff3d8b' : '#ffc928'} strokeWidth="7" opacity={Math.min(1, part * 3)} />
       {teach && (
         <path
           d="M170 484Q154 466 156 454q8-4 14 6V422q0-8 8-8t8 8v24q18 0 20 12 0 14-8 26Z"
-          transform={`translate(0 ${now ? 0 : 26}) scale(1)`}
+          transform={`translate(0 ${open ? 0 : 26})`}
           fill="#fff"
           stroke={INK}
           strokeWidth="5"
@@ -96,7 +120,7 @@ function Ring({ part, teach }: { part: number; teach: boolean }) {
   )
 }
 
-function Shelf() {
+const Shelf = memo(function Shelf() {
   const bottles = [
     [-52, '#2fd3c9', 74],
     [-18, '#ff3d8b', 58],
@@ -115,7 +139,7 @@ function Shelf() {
       <path d="M-300 326h384v12h-384ZM276 326h384v12H276Z" fill="#b96d2e" />
     </g>
   )
-}
+})
 
 const GUESTS = [
   { skin: '#f0a07c', shirt: '#fff', hair: '#7a3b12', cut: 'short', tash: true, beard: false },
@@ -125,7 +149,7 @@ const GUESTS = [
   { skin: '#c98254', shirt: '#ffc928', hair: '#17120e', cut: 'curly', tash: true, beard: false },
 ] as const
 
-function Guest({ number, mood, close }: { number: number; mood: Grade | null; close: boolean }) {
+const Guest = memo(function Guest({ number, mood, close }: { number: number; mood: Grade | null; close: boolean }) {
   const { skin, shirt, hair, cut, tash, beard } = GUESTS[number % GUESTS.length]!
   const happy = mood === 'perfect' || mood === 'good' || mood === 'fooled' || mood === 'dodged'
   const sad = mood === 'early' || mood === 'late'
@@ -169,13 +193,13 @@ function Guest({ number, mood, close }: { number: number; mood: Grade | null; cl
       </g>
     </g>
   )
-}
+})
 
 /** Początek układu to górna część szkła, żeby kufel obracał się w dłoni. */
-function Mug({ sleeve, golden, empty }: { sleeve: string; golden: boolean; empty: boolean }) {
+const Mug = memo(function Mug({ sleeve, golden, empty }: { sleeve: string; golden: boolean; empty: boolean }) {
   return (
     <g stroke={INK} strokeWidth="5" strokeLinejoin="round" transform="scale(1.12) translate(-14 -40)">
-      <path d="M-140 236L-12 92l30 26L-96 268Z" fill={sleeve} />
+      <path d="M-396 524L-12 92l30 26L-352 556Z" fill={sleeve} />
       <path d="M28 40H16a10 10 0 0 0-10 10v24a10 10 0 0 0 10 10h12" fill="none" strokeWidth="13" />
       <path d="M28 40H16a10 10 0 0 0-10 10v24a10 10 0 0 0 10 10h12" fill="none" stroke={golden ? '#ffc928' : '#fff'} strokeWidth="5" />
       <path d="M28 24h62v74a10 10 0 0 1-10 10H38a10 10 0 0 1-10-10z" fill={empty ? '#e9dff2' : golden ? '#ffc928' : '#f29a1f'} />
@@ -186,7 +210,7 @@ function Mug({ sleeve, golden, empty }: { sleeve: string; golden: boolean; empty
       <path d="M8 56h16M8 68h18M8 80h14" strokeWidth="3.5" strokeLinecap="round" />
     </g>
   )
-}
+})
 
 /** Osiem kropek toastów: trafione, zepsute i te, które zostały. */
 export function Marks({ results, current }: { results: boolean[]; current: number }) {
