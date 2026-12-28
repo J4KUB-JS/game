@@ -1,6 +1,7 @@
 .game {
   position: relative;
   flex: 1;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -8,6 +9,8 @@
 }
 
 .head {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -48,6 +51,41 @@
   animation: pop 260ms ease-out;
 }
 
+/* Promienie i półki z butelkami za wieżą. Blade, żeby nie konkurowały z kuflami. */
+.sun {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 220vmax;
+  height: 220vmax;
+  margin: -110vmax 0 0 -110vmax;
+  background: repeating-conic-gradient(rgb(255 255 255 / 0.2) 0 10deg, transparent 10deg 20deg);
+}
+
+.shelves {
+  position: absolute;
+  left: -100vw;
+  right: -100vw;
+  bottom: 8cqw;
+  height: 640cqw;
+  opacity: 0.13;
+  background:
+    linear-gradient(transparent 95px, var(--ink) 95px) 0 0 / 100px 100px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cpath d='M14 95V62l6-10V38h8v14l6 10v33zM52 95V66h28v29zM56 60h20v6H56z' fill='%2317120e'/%3E%3C/svg%3E");
+}
+
+/* Moja postać kibicuje z lewego rogu. */
+.me {
+  position: absolute;
+  left: 1cqw;
+  bottom: 5cqw;
+  width: 21cqw;
+}
+
+.jump {
+  animation: jump 420ms ease-out;
+}
+
 /* 1cqw to jeden procent szerokości pola, czyli jednostka z logic.ts. */
 .field {
   position: relative;
@@ -70,7 +108,10 @@
   right: -100vw;
   bottom: 0;
   height: 8cqw;
-  background: var(--ink);
+  border-top: 4px solid var(--ink);
+  background:
+    linear-gradient(rgb(255 255 255 / 0.35) 0 5px, transparent 5px),
+    repeating-linear-gradient(90deg, #8a4b20 0 58px, #6f3a16 58px 61px);
 }
 
 .keg,
@@ -85,14 +126,11 @@
   border-radius: 10px;
 }
 
-/* Piana na górze, piwo pod nią. */
 .mug {
   border-radius: 4px 4px 8px 8px;
-  background: linear-gradient(#fff 0 28%, #f29a1f 28%);
 }
 
 .gold {
-  background: linear-gradient(#fff 0 28%, #ffe45c 28%);
   box-shadow: 0 0 0 4px #fff;
 }
 
@@ -231,6 +269,12 @@
   background: #fff;
 }
 
+@keyframes jump {
+  40% {
+    transform: translateY(-9cqw) rotate(-8deg);
+  }
+}
+
 @keyframes touch {
   from {
     transform: scale(0.3);
@@ -320,6 +364,7 @@
   .score,
   .text,
   .landed,
+  .jump,
   .streak .lit,
   .grow {
     animation: none;

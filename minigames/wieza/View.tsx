@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { LIMIT_MS, MAX_STREAK, REGROW_FROM, drop, mugs, newRun, position, speed, type Mug, type Run } from './logic.ts'
 import { sound, unlock } from './sound.ts'
+import { Postac, type Mood } from '../wspolne/Postac.tsx'
+import shared from '../wspolne/wspolne.module.css'
 import css from './wieza.module.css'
 
 /** Lot kufla. W tym czasie przypadkowe drugie stuknięcie nic nie robi. */
@@ -128,6 +130,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
               : last.gold
                 ? 'Złoty!'
                 : ''
+  const mood: Mood =
+    phase === 'miss' ? 'hit' : phase === 'end' || last?.perfect ? 'happy' : phase === 'fall' || narrow ? 'scared' : 'ok'
   const moving = { x: phase === 'move' ? (fromRight ? 100 - top.width : 0) : dropX, width: top.width }
   const middle = { left: `${top.x + top.width / 2}cqw`, '--level': placed } as CSSProperties
   const burst = !last?.mug ? 0 : last.gold ? 18 : last.perfect ? 8 + 2 * Math.min(streak, MAX_STREAK) : 4
@@ -154,17 +158,21 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           ))}
         </div>
       </div>
+      <div className={css.sun} />
       <div ref={field} className={css.field}>
         <div className={css.world} style={{ '--camera': Math.max(0, placed - VISIBLE) } as CSSProperties}>
+          <div className={css.shelves} />
           <div className={css.bar} />
           {tower.map((mug, level) => {
             const look =
-              level === 0 ? css.keg : `${css.mug} ${css.landed} ${next(level - 1).gold ? css.gold : ''}`
-            const color = level === 0 ? { background: me.bg } : {}
+              level === 0
+                ? `${css.keg} ${shared.beczka}`
+                : `${css.mug} ${shared.kufel} ${css.landed} ${next(level - 1).gold ? `${css.gold} ${shared.zloty}` : ''}`
+            const color = level === 0 ? ({ '--wood': me.bg } as CSSProperties) : {}
             return <div key={level} data-level={level} className={look} style={{ ...place(mug, level), ...color }} />
           })}
           {last?.mug && last.cut && (
-            <div key={`cut${placed}`} className={`${css.mug} ${css.cut}`} style={place(last.cut, placed)} />
+            <div key={`cut${placed}`} className={`${css.mug} ${shared.kufel} ${css.cut}`} style={place(last.cut, placed)} />
           )}
           {last?.mug && (
             <div key={`fx${placed}`} className={css.effects} style={middle}>
@@ -184,10 +192,13 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
               key={`mover${placed}`}
               ref={mover}
               data-testid="wieza-mover"
-              className={`${css.mug} ${gold ? css.gold : ''} ${phase === 'fall' ? css.fall : phase === 'miss' ? css.miss : ''}`}
+              className={`${css.mug} ${shared.kufel} ${gold ? `${css.gold} ${shared.zloty}` : ''} ${phase === 'fall' ? css.fall : phase === 'miss' ? css.miss : ''}`}
               style={place(moving, tower.length + 1.4)}
             />
           )}
+        </div>
+        <div key={last?.perfect ? `jump${placed}` : 'me'} className={`${css.me} ${last?.perfect ? css.jump : ''}`}>
+          <Postac bg={me.bg} ink={me.ink} mood={mood} />
         </div>
         {phase === 'end' && (
           <div className={css.confetti}>

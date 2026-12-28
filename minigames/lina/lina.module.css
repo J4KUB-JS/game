@@ -49,14 +49,15 @@
 
 .theirs {
   bottom: 100%;
-  background: #ff9db0;
+  background: repeating-linear-gradient(-45deg, #ff9db0 0 26px, #ff8ba1 26px 52px);
 }
 
 .ours {
   top: 0;
   height: 100cqh;
   border-top: 5px solid var(--ink);
-  background: #8fd3ff;
+  box-shadow: inset 0 12px 0 #fff;
+  background: repeating-linear-gradient(45deg, #8fd3ff 0 26px, #7ac6f7 26px 52px);
 }
 
 /* Wzór liny przesuwa się razem z nią, więc widać każde szarpnięcie. */
@@ -67,7 +68,8 @@
   height: 300cqh;
   width: 20px;
   border: 3px solid var(--ink);
-  background: repeating-linear-gradient(20deg, #fff 0 10px, #e2b679 10px 20px);
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.5) 4px, transparent 4px 10px, rgb(23 18 14 / 0.2) 10px),
+    repeating-linear-gradient(24deg, #f3d09a 0 9px, #b97f3c 9px 11px, #e2b679 11px 20px);
   transform: translateY(calc(var(--lead) * 30cqh));
   transition: transform 320ms cubic-bezier(0.2, 1.7, 0.4, 1);
 }
@@ -80,7 +82,9 @@
   height: 32px;
   border: 4px solid var(--ink);
   border-radius: 8px;
-  background: var(--red);
+  background:
+    linear-gradient(rgb(255 255 255 / 0.35) 0 7px, transparent 7px),
+    repeating-linear-gradient(90deg, var(--red) 0 13px, #fff 13px 26px);
   transform: translateY(var(--mid));
   transition: transform 320ms cubic-bezier(0.2, 1.7, 0.4, 1);
 }
@@ -91,17 +95,17 @@
   right: 0;
   display: flex;
   justify-content: center;
-  gap: 36px;
+  gap: 22px;
   transition: transform 320ms ease-out;
 }
 
 .up {
-  top: 4%;
+  top: 6%;
   transform: translateY(calc(var(--lead) * 8cqh));
 }
 
 .down {
-  bottom: 4%;
+  bottom: 3%;
   transform: translateY(calc(var(--lead) * 8cqh));
 }
 
@@ -117,65 +121,56 @@
 }
 
 .player {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 84px;
+  width: min(92px, 23cqh);
 }
 
-/* Kufelek z pianą i oczami w kolorze gracza. */
+/* Para stoi po obu stronach liny, druga osoba trochę bliżej środka. */
+.down .player:nth-child(2) {
+  top: -5cqh;
+}
+
+.up .player:nth-child(2) {
+  top: 5cqh;
+}
+
 .body {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  border: 3px solid var(--ink);
-  border-radius: 6px 6px 12px 12px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  padding-top: 8px;
+  width: 100%;
 }
 
-.body::before {
-  content: '';
+/* Dłoń na linie. */
+.hand {
   position: absolute;
-  left: -6px;
-  right: -6px;
-  top: -8px;
-  height: 16px;
+  top: 46%;
+  width: 19px;
+  height: 19px;
   border: 3px solid var(--ink);
-  border-radius: 8px;
-  background: #fff;
+  border-radius: 50%;
 }
 
-.body i {
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  background: #fff;
+.player:nth-child(1) .hand {
+  right: -16px;
+}
+
+.player:nth-child(2) .hand {
+  left: -16px;
 }
 
 .up .heave {
-  --pull: -20px;
+  --pull: -16px;
+  --lean: 1;
 }
 
 .down .heave {
-  --pull: 20px;
+  --pull: 16px;
+  --lean: -1;
 }
 
 .heave {
-  animation: heave 240ms ease-out;
-}
-
-.name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.875rem;
-  font-weight: 800;
+  animation: heave 260ms ease-out;
 }
 
 .together {
@@ -436,7 +431,7 @@
 
 @keyframes heave {
   40% {
-    transform: translateY(var(--pull)) scale(1.25, 0.8);
+    transform: translateY(var(--pull)) rotate(calc(var(--lean) * 9deg)) scale(1.14, 0.88);
   }
 }
 

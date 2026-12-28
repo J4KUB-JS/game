@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { MinigamePlayer, ViewProps } from '../../src/shared/minigame.ts'
 import { PLAY_MS, RUSH_MS, WIN, judge, makeBeats, tolerance, type State, type Tap } from './logic.ts'
 import { sound, unlock } from './sound.ts'
+import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
 import css from './lina.module.css'
 
 /** Najdłużej tyle przed uderzeniem rusza obręcz. Przy szybkim rytmie rusza dopiero po poprzednim. */
@@ -161,9 +162,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           <div className={css.theirs} />
           <div className={css.ours} />
           <div className={css.cord} />
-          <Team players={theirs} me={me} up pulling={last?.pulls[1 - me.team]?.force ? last.beat : -1} />
+          <Team players={theirs} me={me} up over={over ? 0 - result : null} pulling={last?.pulls[1 - me.team]?.force ? last.beat : -1} />
           <div className={css.flag} />
-          <Team players={ours} me={me} pulling={tap && tap.quality > 0 ? tap.beat : -1} />
+          <Team players={ours} me={me} over={over ? result : null} pulling={tap && tap.quality > 0 ? tap.beat : -1} />
         </div>
         {last && mine?.together && !over && (
           <p key={last.beat} className={css.together}>
@@ -224,20 +225,25 @@ interface TeamProps {
   players: MinigamePlayer[]
   me: MinigamePlayer
   up?: boolean
+  /** Wynik tej pary po końcu gry albo null. */
+  over: number | null
   /** Numer uderzenia, w którym para pociągnęła: jego zmiana odpala animację. */
   pulling: number
 }
 
-function Team({ players, me, up, pulling }: TeamProps) {
+function Team({ players, me, up, over, pulling }: TeamProps) {
+  const mood: Mood = over === null ? (pulling >= 0 ? 'effort' : 'ok') : over > 0 ? 'happy' : over < 0 ? 'hit' : 'ok'
   return (
     <div className={`${css.team} ${up ? css.up : css.down}`}>
       {players.map((player) => (
         <div key={player.id} className={css.player}>
-          <div key={pulling} className={`${css.body} ${pulling >= 0 ? css.heave : ''}`} style={{ background: player.bg }}>
-            <i />
-            <i />
+          <div key={pulling} className={`${css.body} ${pulling >= 0 ? css.heave : ''}`}>
+            <Postac bg={player.bg} ink={player.ink} mood={mood} />
           </div>
-          <span className={css.name}>{player.id === me.id ? 'Ty' : player.name}</span>
+          <i className={css.hand} style={{ background: player.bg }} />
+          <Imie bg={player.bg} ink={player.ink} me={player.id === me.id}>
+            {player.id === me.id ? 'Ty' : player.name}
+          </Imie>
         </div>
       ))}
     </div>

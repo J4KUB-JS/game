@@ -71,7 +71,7 @@
   grid-template-columns: repeat(4, 1fr);
   border: 5px solid var(--ink);
   border-radius: 18px;
-  background: #d9995a;
+  background: #dc9c5c;
   overflow: hidden;
 }
 
@@ -79,8 +79,14 @@
   position: relative;
 }
 
+.lane {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='180' fill='none' stroke='%237a421a' stroke-width='2' opacity='.28'%3E%3Cpath d='M12 0q10 45 0 90t0 90M34 0q-8 50 2 90t-2 90M58 0q12 40 0 80 -14 30 0 100M78 0q-6 60 0 180'/%3E%3Cellipse cx='58' cy='92' rx='7' ry='15'/%3E%3C/svg%3E"),
+    linear-gradient(90deg, rgb(255 255 255 / 0.22), transparent 18% 82%, rgb(23 18 14 / 0.14));
+}
+
 .lane:nth-child(even) {
-  background: #c98746;
+  background-color: #cb8a49;
 }
 
 .lane + .lane {
@@ -88,7 +94,7 @@
 }
 
 .lane.aimed {
-  background: #ffe45c;
+  background-color: #ffe45c;
 }
 
 /* Pole na końcu toru, na którym stoją unikający. */
@@ -103,7 +109,7 @@
 }
 
 .cell.hot {
-  background: var(--red);
+  background: repeating-linear-gradient(-45deg, var(--red) 0 14px, #f0553c 14px 28px);
 }
 
 .mug {
@@ -114,7 +120,6 @@
   margin: -23px 0 0 -23px;
   border: 4px solid var(--ink);
   border-radius: 5px 5px 11px 11px;
-  background: linear-gradient(#fff 0 32%, #f29a1f 32%);
 }
 
 .barrel {
@@ -122,11 +127,28 @@
   height: 58px;
   margin: -29px 0 0 -20%;
   border-radius: 16px;
-  background: repeating-linear-gradient(90deg, #8a4b20 0 22%, var(--ink) 22% 25%);
 }
 
 .fast {
   box-shadow: 0 0 0 4px #fff;
+}
+
+/* Smuga za szybkim kuflem. */
+.fast::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: calc(100% + 8px);
+  height: 54px;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(transparent, rgb(255 255 255 / 0.8));
+}
+
+.serving .fast::before {
+  bottom: auto;
+  top: calc(100% + 8px);
+  rotate: 180deg;
 }
 
 .player,
@@ -135,71 +157,51 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 72px;
-  margin: -24px 0 0 -36px;
-  font-size: 0.875rem;
-  font-weight: 800;
-  line-height: 1.2;
+  width: 62px;
+  margin: -40px 0 0 -31px;
   transition: left 110ms ease-out;
 }
 
-.player span,
-.keeper span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.player > svg,
+.keeper > div {
+  flex: none;
+  width: 58px;
+}
+
+.player > span {
+  margin-top: -6px;
 }
 
 .keeper {
-  left: 50%;
-  top: max(9%, 36px);
+  z-index: 3;
+  top: 11%;
+  width: 76px;
+  margin-left: -38px;
+  transition: left 180ms ease-out;
 }
 
-.self {
-  z-index: 1;
+.serving .keeper {
+  top: calc(100% - 70px);
 }
 
-.self .face {
-  outline: 4px solid #fff;
+.toss {
+  animation: toss 260ms ease-out;
 }
 
-.dizzy .face {
-  animation: dizzy 330ms linear infinite;
-}
-
-/* Kufelek z pianą i oczami w kolorze gracza. */
-.face {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  border: 3px solid var(--ink);
-  border-radius: 6px 6px 12px 12px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
-  padding-top: 8px;
-}
-
-.face::before {
-  content: '';
+/* Strzałka nad moją postacią. */
+.pointer {
   position: absolute;
-  left: -6px;
-  right: -6px;
-  top: -8px;
-  height: 15px;
-  border: 3px solid var(--ink);
-  border-radius: 8px;
-  background: #fff;
+  bottom: 100%;
+  width: 26px;
+  height: 17px;
+  margin-bottom: -4px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: point 500ms ease-in-out infinite alternate;
 }
 
-.face i {
-  width: 8px;
-  height: 8px;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  background: #fff;
+.dizzy > svg {
+  animation: dizzy 330ms linear infinite;
 }
 
 .splash {
@@ -326,13 +328,11 @@
   height: 40px;
   border: 4px solid var(--ink);
   border-radius: 5px 5px 10px 10px;
-  background: linear-gradient(#fff 0 32%, #f29a1f 32%);
 }
 
 .shellBarrel {
   width: 68px;
   border-radius: 14px;
-  background: repeating-linear-gradient(90deg, #8a4b20 0 22%, var(--ink) 22% 26%);
 }
 
 /* Ślad dokładnie tam, gdzie dotknął palec. */
@@ -380,6 +380,18 @@
 @keyframes pop {
   from {
     transform: scale(1.35);
+  }
+}
+
+@keyframes toss {
+  40% {
+    transform: scale(1.18, 0.85) translateY(8px);
+  }
+}
+
+@keyframes point {
+  to {
+    transform: translateY(-6px);
   }
 }
 
@@ -453,11 +465,13 @@
 
   .hearts,
   .title,
-  .dizzy .face {
+  .pointer,
+  .toss,
+  .dizzy > svg {
     animation: none;
   }
 
-  .dizzy .face {
+  .dizzy > svg {
     opacity: 0.5;
   }
 }

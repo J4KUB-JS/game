@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { LANES, PLAY_MS, RUSH_MS, SAFE_MS, cooldown, covers, isBarrel, laneAt, type Input, type State } from './logic.ts'
 import { sound, unlock } from './sound.ts'
+import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
+import shared from '../wspolne/wspolne.module.css'
 import css from './barman.module.css'
 
 /** Tyle przed uderzeniem tor świeci na czerwono. */
@@ -213,6 +215,18 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
     lane: dodger.id === me.id ? lane : laneAt(dodger, Infinity),
   }))
 
+  // Barman staje przy torze, w który celuje albo właśnie rzucił.
+  const lastMug = state?.mugs.at(-1)
+  const keeper = useRef(1.5)
+  if (lastMug) keeper.current = lastMug.lane + (lastMug.barrel ? 0.5 : 0)
+  const keeperLane = aim ?? keeper.current
+  const moodOf = (safe: boolean, lane: number): Mood => {
+    if (over) return hearts > 0 ? 'happy' : 'hit'
+    if (safe) return 'hit'
+    const near = state?.mugs.some((mug) => covers(mug, lane) && mug.to > state.time && mug.to - state.time < WARN_MS)
+    return near ? 'scared' : 'ok'
+  }
+
   return (
     <div
       className={`${css.game} ${iServe ? css.serving : ''} ${rush ? css.rush : ''}`}
@@ -246,26 +260,33 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
                 if (element) mugs.current.set(mug.id, element)
                 else mugs.current.delete(mug.id)
               }}
-              className={`${css.mug} ${mug.barrel ? css.barrel : ''} ${mug.fast ? css.fast : ''}`}
+              className={`${css.mug} ${mug.barrel ? `${css.barrel} ${shared.beczka}` : shared.kufel} ${mug.fast ? css.fast : ''}`}
               style={{ left: `${((mug.lane + (mug.barrel ? 1 : 0.5)) / LANES) * 100}%`, top: '-20%' }}
             />
           ))}
           {standing.map(({ dodger, player, lane }) => {
             // Kilka osób na jednym torze rozsuwa się na boki.
             const here = standing.filter((other) => other.lane === lane)
-            const shift = here.findIndex((other) => other.dodger === dodger) - (here.length - 1) / 2
+            const order = here.findIndex((other) => other.dodger === dodger)
+            const shift = order - (here.length - 1) / 2
             const self = dodger.id === me.id
             const safe = !!state && dodger.safeUntil > state.time
             const x = ((lane + 0.5) / LANES) * 100 + shift * Math.min(9, 16 / here.length)
             return (
               <div
                 key={dodger.id}
-                className={`${css.player} ${self ? css.self : ''} ${safe ? css.dizzy : ''}`}
-                style={{ left: `${x}%`, top: `${iServe ? 100 - TO : TO}%` }}
+                data-testid={self ? 'barman-me' : undefined}
+                className={`${css.player} ${safe ? css.dizzy : ''}`}
+                style={{ left: `${x}%`, top: `${(iServe ? 100 - TO : TO) + (order % 2) * 5}%`, zIndex: self ? 2 : 1 }}
               >
-                <Face bg={player.bg} />
+                {self && <i className={css.pointer} />}
+                <Postac bg={player.bg} ink={player.ink} mood={moodOf(safe, lane)} />
                 {/* W tłoku imiona by się zlały, więc zostaje tylko moje. */}
-                {(self || here.length === 1) && <span>{self ? 'Ty' : player.name}</span>}
+                {(self || here.length === 1) && (
+                  <Imie bg={player.bg} ink={player.ink} me={self}>
+                    {self ? 'Ty' : player.name}
+                  </Imie>
+                )}
               </div>
             )
           })}
@@ -284,10 +305,14 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
               <b>-1</b>
             </div>
           ))}
-          {barman && !iServe && (
-            <div className={css.keeper}>
-              <Face bg={barman.bg} />
-              <span>{barman.name}</span>
+          {barman && (
+            <div className={css.keeper} style={{ left: `${((keeperLane + 0.5) / LANES) * 100}%` }}>
+              <div key={thrown} className={thrown ? css.toss : ''}>
+                <Postac bg={barman.bg} ink={barman.ink} mood={over ? (hearts === 0 ? 'happy' : 'hit') : rush ? 'effort' : 'ok'} />
+              </div>
+              <Imie bg={barman.bg} ink={barman.ink} me={iServe}>
+                {iServe ? 'Ty' : barman.name}
+              </Imie>
             </div>
           )}
           {note && !over && (
@@ -308,7 +333,7 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
         {iServe ? (
           <>
             <div ref={ammo} className={css.ammo}>
-              <div className={`${css.shell} ${next ? css.shellBarrel : ''}`} />
+              <div className={`${css.shell} ${next ? `${css.shellBarrel} ${shared.beczka}` : shared.kufel}`} />
             </div>
             <p>
               <b>{next ? 'Beczka na dwa tory!' : 'Stuknij tor'}</b>
@@ -329,10 +354,3 @@ export function View({ me, players, handicap, state: raw, send }: ViewProps) {
     </div>
   )
 }
-
-const Face = ({ bg }: { bg: string }) => (
-  <div className={css.face} style={{ background: bg }}>
-    <i />
-    <i />
-  </div>
-)
