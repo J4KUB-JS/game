@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Minigame, ViewProps } from '../shared/minigame.ts'
+import type { SabotageId } from '../shared/sabotage.ts'
+import { SabotageLayer } from './sabotage/SabotageLayer.tsx'
 
 type Props = Omit<ViewProps, 'finish'> & {
   game: Minigame
+  /** Nakładki na samą rozgrywkę. Działają najwyżej dwie pierwsze. */
+  sabotages?: SabotageId[]
   /** Wynik gracza albo null, gdy czas minął bez wyniku. */
   onEnd(score: number | null): void
 }
 
 /** Ekran zasady, odliczanie i sama minigra. Używa go strona testowa, a od kroku 4 także pokój. */
-export function MinigameStage({ game, onEnd, ...view }: Props) {
+export function MinigameStage({ game, sabotages, onEnd, ...view }: Props) {
   const [count, setCount] = useState(3)
   const ended = useRef(false)
 
@@ -38,7 +42,9 @@ export function MinigameStage({ game, onEnd, ...view }: Props) {
   return (
     <div className="stage">
       <div className="timebar" style={{ animationDuration: `${game.durationMs}ms` }} />
-      <game.View {...view} finish={(score) => end(Number.isFinite(score) ? score : null)} />
+      <SabotageLayer sabotages={sabotages} seed={view.seed}>
+        <game.View {...view} finish={(score) => end(Number.isFinite(score) ? score : null)} />
+      </SabotageLayer>
     </div>
   )
 }

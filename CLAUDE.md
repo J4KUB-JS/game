@@ -28,6 +28,7 @@ Podział gier to propozycja: gdy ktoś woli inną grę, zgódź się i przypomni
 - Losuj tylko przez `seededRandom(seed)`, żeby wszyscy mieli te same warunki. Czas mierz `performance.now()`, nie liczbą klatek.
 - W `shared` stan to zwykły JSON, a `scores` po `durationMs` musi już zwracać wyniki.
 - Dotyk obsługuj przez Pointer Events, razem z `onPointerCancel`.
+- Pozycję dotyku licz z `event.nativeEvent.offsetX / event.currentTarget.clientWidth` (w pionie `offsetY` i `clientHeight`), a elementom wewnątrz pola daj `pointer-events: none`. Z `clientX` i `getBoundingClientRect` pod sabotażem Lustro wyjdzie miejsce odbite, a pod Trzęsawką lekko przesunięte.
 - Kolory i krój: zmienne `--ink`, `--bg`, `--blue`, `--red`, `--display` z `src/client/style.css`; kolory graczy są w `me.bg` i `me.ink`.
 - Skończona gra: `npm run check` przechodzi, sprawdzona na prawdziwym telefonie, potem push gałęzi i PR do `main`. Jakub scala.
 
