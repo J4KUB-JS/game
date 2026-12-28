@@ -46,6 +46,18 @@ export function plan(seed: number, difficulty: number): Toast[] {
   })
 }
 
+/** Czy oszust już zawrócił. Od tej chwili widać, że to ściema. */
+export const turned = (toast: Toast, ms: number) => toast.trick && ms > toast.start + TRICK_AT * (toast.meet - toast.start)
+
+/** Czy stuknięcie w tej chwili jest trafieniem. Wtedy, i tylko wtedy, kółka są zielone. */
+export const isOpen = (toast: Toast, ms: number, window: number) => !toast.trick && Math.abs(ms - toast.meet) <= window
+
+/** Ocena toastu, przy którym gracz nie stuknął, albo null, gdy jeszcze może stuknąć. */
+export function missed(toast: Toast, ms: number, window: number): Grade | null {
+  if (toast.trick) return ms > toast.meet ? 'dodged' : null
+  return ms > toast.meet + window ? 'late' : null
+}
+
 /** Jak daleko jest kufel gościa: 0 na początku, 1 przy zetknięciu. Oszust dojeżdża do połowy i wraca. */
 export function way(toast: Toast, ms: number): number {
   const part = Math.max(0, (ms - toast.start) / (toast.meet - toast.start))
@@ -63,6 +75,12 @@ export function grade(toast: Toast, error: number, window: number): Grade {
 }
 
 export const isHit = (result: Grade) => result === 'perfect' || result === 'good'
+
+/** Ile trafień z rzędu jest na końcu listy. Przejrzany oszust serii nie przerywa, ale też jej nie przedłuża. */
+export function streakOf(grades: Grade[]): number {
+  const real = grades.filter((g) => g !== 'dodged')
+  return real.length - 1 - real.findLastIndex((g) => !isHit(g))
+}
 
 /** Punkty za toast. `streak` to trafienia z rzędu przed nim, a ostatni toast liczy się podwójnie. */
 export function points(result: Grade, error: number, window: number, streak: number, last: boolean): number {

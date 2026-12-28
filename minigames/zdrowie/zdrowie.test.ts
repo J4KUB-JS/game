@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { DURATION_MS, TOASTS, TRICK_AT, grade, plan, points, way, windowMs } from './logic.ts'
+import { DURATION_MS, TOASTS, TRICK_AT, grade, isHit, isOpen, missed, plan, points, streakOf, turned, way, windowMs } from './logic.ts'
 
 const seeds = Array.from({ length: 200 }, (_, i) => i)
 
@@ -62,4 +62,37 @@ test('dokładność, seria i ostatni toast dają więcej, a stukanie na oślep n
   expect(points('good', 150, 200, 3, true)).toBe(points('good', 150, 200, 3, false) * 2)
   expect(points('early', -400, 200, 3, false)).toBe(0)
   expect(points('fooled', 0, 200, 3, false)).toBeLessThan(0)
+})
+
+test('zielone kółko i ocena zgadzają się co do milisekundy', () => {
+  for (const [difficulty, handicap] of [[1, 0], [1, 1], [10, 0], [10, 1]] as const) {
+    const window = windowMs(difficulty, handicap)
+    for (const toast of plan(3, difficulty)) {
+      for (let ms = toast.start; ms < toast.end; ms++) {
+        expect(isOpen(toast, ms, window)).toBe(isHit(grade(toast, ms - toast.meet, window)))
+      }
+    }
+  }
+})
+
+test('bez stuknięcia toast jest spóźniony, a oszust przejrzany', () => {
+  const [real] = plan(3, 5)
+  expect(missed(real!, real!.meet + 100, 100)).toBe(null)
+  expect(missed(real!, real!.meet + 101, 100)).toBe('late')
+  const trick = { ...real!, trick: true }
+  expect(missed(trick, trick.meet, 100)).toBe(null)
+  expect(missed(trick, trick.meet + 1, 100)).toBe('dodged')
+  // Oszust pokazuje się dopiero, gdy zawraca, a zwykły gość nigdy.
+  expect(turned(trick, trick.start)).toBe(false)
+  expect(turned(trick, trick.meet)).toBe(true)
+  expect(turned(real!, real!.meet)).toBe(false)
+})
+
+test('serię przerywa pudło, a przejrzany oszust nie', () => {
+  expect(streakOf([])).toBe(0)
+  expect(streakOf(['good', 'perfect'])).toBe(2)
+  expect(streakOf(['good', 'dodged', 'perfect', 'dodged'])).toBe(2)
+  expect(streakOf(['good', 'fooled', 'perfect'])).toBe(1)
+  expect(streakOf(['good', 'late'])).toBe(0)
+  expect(streakOf(['good', 'early', 'dodged'])).toBe(0)
 })

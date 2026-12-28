@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { HEIGHT, MEET, Marks, Scene, WIDTH } from './Scene.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
-import { TOASTS, TRICK_AT, grade, isHit, plan, points, way, windowMs, type Grade } from './logic.ts'
+import { TOASTS, TRICK_AT, grade, isHit, isOpen, missed, plan, points, streakOf, turned, way, windowMs, type Grade } from './logic.ts'
 import css from './zdrowie.module.css'
 
 interface Result {
   grade: Grade
   gain: number
+  /** Pomyłka w ms, ujemna przed zetknięciem. */
+  error: number
+  /** Gdzie był kufel, gdy zapadł wynik. Kółko zostaje w tym miejscu i pokazuje, ile zabrakło. */
+  part: number
 }
 
 const WORDS: Record<Grade, string> = {
@@ -15,8 +20,15 @@ const WORDS: Record<Grade, string> = {
   good: 'Na zdrowie!',
   early: 'Za wcześnie!',
   late: 'Za późno!',
-  fooled: 'Nabrał cię!',
+  fooled: 'To ściema!',
   dodged: 'Sprytnie!',
+}
+
+/** Mały dopisek pod oceną: co poprawić albo co się właśnie stało. */
+function note({ grade, error }: Result): string {
+  if (grade === 'dodged' || grade === 'fooled') return 'Kufel zawrócił'
+  if (grade === 'good') return error < 0 ? 'Ciut za wcześnie' : 'Ciut za późno'
+  return ''
 }
 
 export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
@@ -25,22 +37,21 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   /** Wyniki po kolei, razem z toastami na niby. */
   const [results, setResults] = useState<Result[]>([])
   const root = useRef<HTMLDivElement>(null)
-  const live = useRef({ begin: 0, index: 0, tapped: false, results: [] as Result[] })
+  const live = useRef({ begin: 0, index: 0, tapped: false, over: false, teased: -1, results: [] as Result[] })
   const margin = windowMs(difficulty, handicap)
 
-  const streakOf = (list: Result[]) => {
-    const real = list.filter((r) => r.grade !== 'dodged')
-    return real.length - 1 - real.findLastIndex((r) => !isHit(r.grade))
-  }
-
-  function settle(result: Grade, error: number) {
+  function settle(result: Grade, ms: number) {
     const game = live.current
     if (game.results.length > game.index) return
-    const streak = streakOf(game.results)
+    const toast = toasts[game.index]!
+    const error = ms - toast.meet
+    const streak = streakOf(game.results.map((r) => r.grade))
     const last = game.index === toasts.length - 1
     const gain = points(result, error, margin, streak, last)
-    game.results = [...game.results, { grade: result, gain }]
+    game.results = [...game.results, { grade: result, gain, error, part: way(toast, ms) }]
     setResults(game.results)
+    // Zaległe toasty po odblokowaniu telefonu liczą się po cichu, bez serii trąbek naraz.
+    if (ms >= toast.end) return
 
     if (isHit(result)) {
       // Brzęk szkła, a nad nim nuta tym wyższa, im dłuższa seria.
@@ -61,16 +72,38 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     }
   }
 
+  /** Zamyka toasty, których czas minął. Zwraca false, gdy gra się skończyła. */
+  function advance(ms: number): boolean {
+    const game = live.current
+    while (!game.over) {
+      const toast = toasts[game.index]!
+      const result = missed(toast, ms, margin)
+      if (result) settle(result, ms)
+      if (ms < toast.end) return true
+      if (game.index < toasts.length - 1) {
+        game.index++
+        continue
+      }
+      game.over = true
+      // Kto ani razu nie stuknął, nie oddaje wyniku i jest ostatni.
+      if (game.tapped) finish(game.results.reduce((sum, r) => sum + r.gain, 0))
+    }
+    return false
+  }
+
   // Jeden zegar na całą grę, żeby na wszystkich telefonach przy stole kufle szły razem.
   useEffect(() => {
     const game = live.current
     game.begin = performance.now()
+    // Tam, gdzie wystarczy wcześniejsze dotknięcie strony, słychać już pierwszy toast.
+    unlock()
     let beat = -1
+    // Przy zgaszonym ekranie klatki stoją. Zegar odda wynik, zanim szkielet uzna, że gracz go nie ma.
+    const closing = setTimeout(() => advance(performance.now() - game.begin), toasts.at(-1)!.end + 50)
     let frame = requestAnimationFrame(function draw() {
       const ms = performance.now() - game.begin
+      if (!advance(ms)) return
       const toast = toasts[game.index]!
-      if (!toast.trick && ms > toast.meet + margin) settle('late', ms - toast.meet)
-      if (toast.trick && ms > toast.meet) settle('dodged', 0)
       // Trzy pyknięcia w równym rytmie prowadzą ucho do chwili stuknięcia.
       const part = way(toast, ms)
       const tick = Math.floor((ms - toast.start) / ((toast.meet - toast.start) / 4))
@@ -79,44 +112,51 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         beat = heard
         play([330 + tick * 55], 0, 'sine')
       }
-      if (ms >= toast.end) {
-        if (game.index === toasts.length - 1) {
-          // Kto ani razu nie stuknął, nie oddaje wyniku i jest ostatni.
-          if (game.tapped) finish(game.results.reduce((sum, r) => sum + r.gain, 0))
-          return
-        }
-        game.index++
+      if (turned(toast, ms) && game.teased !== game.index && game.results.length <= game.index) {
+        game.teased = game.index
+        play([440, 330], 70, 'sine')
       }
-      setNow(ms)
+      // Bez flushSync kółko byłoby na ekranie o klatkę za zegarem, który ocenia stuknięcie.
+      flushSync(() => setNow(ms))
       frame = requestAnimationFrame(draw)
     })
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(closing)
+    }
   }, [])
 
-  function tap() {
+  function tap(event: PointerEvent) {
     unlock()
     const game = live.current
-    const ms = performance.now() - game.begin
+    // Liczy się chwila dotknięcia, a nie chwila, w której zajęty telefon się nim zajął.
+    const waited = performance.now() - event.timeStamp
+    const ms = performance.now() - game.begin - (waited > 0 && waited < 150 ? waited : 0)
+    if (!advance(ms)) return
     const toast = toasts[game.index]!
     game.tapped = true
     // Między gośćmi nie ma czego zepsuć.
     if (ms < toast.start) return
-    settle(grade(toast, ms - toast.meet, margin), ms - toast.meet)
+    settle(grade(toast, ms - toast.meet, margin), ms)
   }
 
   const index = live.current.index
   const toast = toasts[index]!
   const result = results[index]
   const real = results.filter((_, i) => !toasts[i]!.trick)
-  const streak = streakOf(results)
+  const streak = streakOf(results.map((r) => r.grade))
   const golden = index === toasts.length - 1
-  const first = index === 0 && !result
-  const part = way(toast, now)
-  const hint = first ? (Math.abs(part - 1) < 0.13 ? 'TERAZ!' : 'Czekaj…') : golden ? 'Ostatni: ×2!' : streak >= 2 ? `Seria ×${streak}` : ''
+  // Podpowiedź zostaje, dopóki gracz pierwszy raz nie trafi.
+  const teach = !result && !golden && !results.some((r) => isHit(r.grade))
+  // Po ściemie kufel cofa się dalej, żeby było widać, że zetknięcia miało nie być.
+  const part = result && result.grade !== 'fooled' ? result.part : way(toast, now)
+  const open = !result && isOpen(toast, now, margin)
+  const tease = !result && turned(toast, now)
+  const hint = teach ? (open ? 'TERAZ!' : 'Czekaj…') : golden ? 'Ostatni: ×2!' : streak >= 2 ? `${streak} z rzędu!` : ''
 
   return (
-    <div ref={root} className={css.game} onPointerDown={tap}>
-      <Scene guest={toast.guest} part={part} grade={result?.grade ?? null} streak={streak} golden={golden} sleeve={me.bg} teach={first} />
+    <div ref={root} className={css.game} onPointerDown={tap} onPointerUp={unlock}>
+      <Scene guest={toast.guest} part={part} grade={result?.grade ?? null} open={open} tease={tease} streak={streak} golden={golden} sleeve={me.bg} teach={teach} />
       <div className={css.top}>
         <Marks results={real.map((r) => isHit(r.grade))} current={real.length - (result && !toast.trick ? 1 : 0)} />
         <p key={results.length} className={`${css.sum} ${css.pop}`}>
@@ -130,6 +170,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       >
         {result ? WORDS[result.grade] : hint}
         {result && result.gain !== 0 && <span className={css.gain}>{result.gain > 0 ? `+${result.gain}` : result.gain}</span>}
+        {result && note(result) && <span className={css.note}>{note(result)}</span>}
       </p>
     </div>
   )
