@@ -27,7 +27,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
 }
 
 .board {
@@ -59,62 +59,6 @@
   }
 }
 
-.stock {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 92px;
-  height: 44px;
-  padding: 0 14px 5px 12px;
-  border-radius: 14px;
-  background: var(--ink);
-  color: #fff;
-  font: 400 1.625rem / 1 var(--display);
-  overflow: hidden;
-}
-
-.stock svg {
-  width: 21px;
-  height: 25px;
-  fill: #dca566;
-  stroke: #8a5a2b;
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-.none {
-  background: var(--red);
-}
-
-.shake {
-  animation: shake 0.25s linear;
-}
-
-@keyframes shake {
-  25%,
-  75% {
-    transform: translateX(-6px);
-  }
-  50% {
-    transform: translateX(6px);
-  }
-}
-
-.refill {
-  position: absolute;
-  inset: auto 0 0;
-  height: 6px;
-  background: rgb(255 255 255 / 0.25);
-}
-
-.refill div {
-  height: 100%;
-  background: #dca566;
-  transform-origin: left;
-  transform: scaleX(0);
-}
-
 .text {
   height: 24px;
   flex: none;
@@ -135,8 +79,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bump,
-  .shake {
+  .bump {
     animation: none;
   }
 }

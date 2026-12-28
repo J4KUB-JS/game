@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { draw, drawGround, type Effects } from './draw.ts'
-import { COLS, END_STEPS, ROWS, STEP_MS, advance, build, create, firstRoute, isRoad, remove, score, trace } from './logic.ts'
+import { COLS, END_STEPS, ROWS, STEP_MS, advance, build, buildingNear, connection, create, extend, firstRoute, isLinked, mateAt, score, trace, type Building } from './logic.ts'
 import css from './korki.module.css'
 
 const END_MS = END_STEPS * STEP_MS
 const RESULT_MS = 900
-/** Tyle czasu jest na drugie stuknięcie, które zabiera drogę. */
-const MARK_MS = 1000
 
 interface Finger {
   id: number
@@ -15,24 +13,23 @@ interface Finger {
   cell: number
   x: number
   y: number
-  /** Stuknięcie w gotową drogę: palec jeszcze nie opuścił pola. */
-  tap: boolean
+  start: Building
+  path: number[]
 }
 
 export function View({ difficulty, handicap, seed, finish }: ViewProps) {
   const [game] = useState(() => create(seed, difficulty, handicap))
-  const [effects] = useState<Effects>(() => ({ pops: [], built: new Map(), marked: null, hint: firstRoute(game) }))
+  const [effects] = useState<Effects>(() => ({ pops: [], built: new Map(), draft: null, failed: null, hint: firstRoute(game) }))
   const canvas = useRef<HTMLCanvasElement>(null)
-  const refill = useRef<HTMLDivElement>(null)
   const finger = useRef<Finger | null>(null)
   const start = useRef(0)
   const done = useRef(finish)
   done.current = finish
 
   const [points, setPoints] = useState(0)
-  const [pieces, setPieces] = useState(game.pieces)
-  /** Ile razy zabrakło klocka: zmiana klucza powtarza potrząśnięcie licznika. */
-  const [denied, setDenied] = useState(0)
+  const [waiting, setWaiting] = useState(1)
+  /** Palec zaczął albo skończył w złym miejscu. */
+  const [missed, setMissed] = useState(false)
   const [started, setStarted] = useState(false)
   const [over, setOver] = useState(false)
 
@@ -56,13 +53,10 @@ export function View({ difficulty, handicap, seed, finish }: ViewProps) {
 
     const update = (now: number) => {
       advance(game, now - start.current)
-      for (const event of game.events) {
-        if (event.type === 'delivery') effects.pops.push({ cell: event.cell, text: `+${event.worth}`, at: now })
-        if (event.type === 'lost') effects.pops.push({ cell: event.cell, text: '?', at: now })
-      }
+      for (const { cell } of game.events) effects.pops.push({ cell, at: now })
       game.events.length = 0
-      setPoints(game.points)
-      setPieces(game.pieces)
+      setPoints(game.deliveries)
+      setWaiting(game.buildings.filter((b) => b.kind === 'house' && !isLinked(game, b)).length)
     }
 
     let frame = 0
@@ -73,8 +67,6 @@ export function View({ difficulty, handicap, seed, finish }: ViewProps) {
       if (node.width && ground.width) ctx.drawImage(ground, 0, 0)
       ctx.setTransform(node.width / COLS, 0, 0, node.height / ROWS, 0, 0)
       draw(ctx, game, effects, now, calm.matches)
-      const part = ((game.steps * STEP_MS) % game.params.refillMs) / game.params.refillMs
-      if (refill.current) refill.current.style.transform = `scaleX(${part})`
       frame = requestAnimationFrame(paint)
     }
 
@@ -90,6 +82,7 @@ export function View({ difficulty, handicap, seed, finish }: ViewProps) {
       const now = performance.now()
       update(Math.max(now, start.current + END_MS + 1))
       finger.current = null
+      effects.draft = null
       setOver(true)
       const late = document.hidden || now - start.current > END_MS + 300
       if (late) done.current(score(game))
@@ -112,27 +105,15 @@ export function View({ difficulty, handicap, seed, finish }: ViewProps) {
     }
   }
 
-  function lay(cell: number) {
-    const result = build(game, cell)
-    if (result === 'empty') setDenied((n) => n + 1)
-    if (result !== 'built') return
-    effects.built.set(cell, performance.now())
-    effects.hint = null
-    setStarted(true)
-    setPieces(game.pieces)
-  }
-
   function press(event: PointerEvent<HTMLDivElement>) {
     if (over || finger.current) return
     const { x, y } = place(event)
-    // Trochę poza brzegiem planszy też się liczy, bo palec rzadko trafia idealnie.
-    if (x < -0.3 || y < -0.3 || x > COLS + 0.3 || y > ROWS + 0.3) return
+    const start = buildingNear(game, x, y)
+    setMissed(!start)
+    if (!start) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    const col = Math.min(COLS - 1, Math.max(0, Math.floor(x)))
-    const row = Math.min(ROWS - 1, Math.max(0, Math.floor(y)))
-    const cell = row * COLS + col
-    finger.current = { id: event.pointerId, cell, x, y, tap: isRoad(game, cell) }
-    lay(cell)
+    finger.current = { id: event.pointerId, cell: start.cell, x, y, start, path: [start.cell] }
+    effects.hint = null
   }
 
   function move(event: PointerEvent) {
@@ -141,32 +122,46 @@ export function View({ difficulty, handicap, seed, finish }: ViewProps) {
     const to = place(event)
     for (const cell of trace(from.cell, from, to)) {
       from.cell = cell
-      from.tap = false
-      lay(cell)
+      from.path = extend(game, from.path, cell)
+      // Palec dojechał do pary: droga gotowa, nie trzeba go podnosić.
+      if (mateAt(game, from.start, cell)) return finishRoad(from)
     }
     from.x = to.x
     from.y = to.y
+    effects.draft = { start: from.start, path: from.path, ok: connection(game, from.start, from.path) !== null }
+  }
+
+  function finishRoad({ start, path }: Finger) {
+    const now = performance.now()
+    const cells = connection(game, start, path)
+    finger.current = null
+    effects.draft = null
+    setMissed(!cells)
+    if (cells) {
+      build(game, cells)
+      for (const cell of cells) effects.built.set(cell, now)
+      setStarted(true)
+    } else if (path.length > 1) effects.failed = { path, at: now }
   }
 
   function release(event: PointerEvent) {
-    const from = finger.current
-    if (from?.id !== event.pointerId) return
     move(event)
-    finger.current = null
-    if (!from.tap) return
-    const now = performance.now()
-    if (effects.marked?.cell === from.cell && now <= effects.marked.until) {
-      remove(game, from.cell)
-      effects.marked = null
-      setPieces(game.pieces)
-    } else effects.marked = { cell: from.cell, until: now + MARK_MS }
+    if (finger.current?.id === event.pointerId) finishRoad(finger.current)
   }
 
   function cancel(event: PointerEvent) {
-    if (finger.current?.id === event.pointerId) finger.current = null
+    if (finger.current?.id !== event.pointerId) return
+    finger.current = null
+    effects.draft = null
   }
 
-  const text = !started ? 'Połącz dom ze sklepem' : pieces === 0 ? 'Brak drogi! Stuknij zbędną 2 razy' : 'Stuknij drogę 2 razy, żeby ją zabrać'
+  const text = missed
+    ? 'Zacznij na domu, skończ przy sklepie'
+    : !started
+      ? 'Przeciągnij od domu do sklepu'
+      : waiting
+        ? 'Połącz dom, który miga'
+        : 'Wszystko jeździ! Czekaj na nowy dom'
 
   return (
     <div className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={cancel}>
@@ -177,16 +172,6 @@ export function View({ difficulty, handicap, seed, finish }: ViewProps) {
           </span>
           <small>pkt</small>
         </p>
-        <div key={denied} className={`${css.stock} ${pieces === 0 ? css.none : ''} ${denied ? css.shake : ''}`}>
-          <svg viewBox="0 0 24 28" aria-hidden="true">
-            <path d="M4 3h16l-2 22H6Z" />
-            <path d="M9 9h2M14 13h2M9 18h2" />
-          </svg>
-          <span data-testid="korki-pieces">{pieces}</span>
-          <div className={css.refill}>
-            <div ref={refill} />
-          </div>
-        </div>
       </div>
       <canvas ref={canvas} className={css.board} role="img" aria-label="Plan miasta" />
       <p className={css.text}>{text}</p>

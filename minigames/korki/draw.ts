@@ -1,4 +1,4 @@
-import { CELLS, COLS, ROWS, STEP_MS, carPose, isLinked, isRoad, neighbors, type Building, type Game } from './logic.ts'
+import { CELLS, COLS, ROWS, STEP_MS, carPose, isLinked, isRoad, mateAt, neighbors, type Building, type Game } from './logic.ts'
 
 // Cały rysunek jest w jednostkach pola planszy: jedno pole ma bok 1.
 
@@ -14,11 +14,13 @@ type Ctx = CanvasRenderingContext2D
 
 /** Krótkie efekty. Czas w ms z performance.now(). */
 export interface Effects {
-  pops: { cell: number; text: string; at: number }[]
+  pops: { cell: number; at: number }[]
   /** Kiedy pole dostało drogę, do błysku pod palcem. */
   built: Map<number, number>
-  /** Droga stuknięta raz: drugie stuknięcie ją zabiera. */
-  marked: { cell: number; until: number } | null
+  /** Droga pod palcem, od budynku `start`. `ok`: po puszczeniu palca zostanie. */
+  draft: { start: Building; path: number[]; ok: boolean } | null
+  /** Rysunek, który niczego nie połączył i właśnie znika. */
+  failed: { path: number[]; at: number } | null
   /** Trasa podpowiedzi, dopóki gracz nie narysuje pierwszej drogi. */
   hint: number[] | null
 }
@@ -81,9 +83,9 @@ function symbol(ctx: Ctx, color: number, x: number, y: number, r: number) {
   inked(ctx, COLORS[color]!, r * 0.28)
 }
 
-/** Tło, które się nie zmienia: trawa nocą, rzeka, mosty, park i puste działki. */
+/** Tło, które się nie zmienia: trawa nocą, park i puste działki. */
 export function drawGround(ctx: Ctx, game: Game) {
-  const { water, bridges, park, buildings } = game.city
+  const { park, buildings } = game.city
   ctx.fillStyle = '#35306b'
   ctx.fillRect(0, 0, COLS, ROWS)
   ctx.fillStyle = '#3e397a'
@@ -92,35 +94,6 @@ export function drawGround(ctx: Ctx, game: Game) {
     ctx.fill()
   }
 
-  const river = [...water, ...bridges]
-  if (river.length) {
-    const y = Math.floor(river[0]! / COLS)
-    ctx.fillStyle = '#14708c'
-    ctx.fillRect(0, y + 0.08, COLS, 0.84)
-    ctx.strokeStyle = '#4fb4c4'
-    ctx.lineWidth = 0.05
-    ctx.lineCap = 'round'
-    for (const cell of water)
-      for (const [dx, dy] of [[-0.18, -0.16], [0.16, 0.16]] as const) {
-        ctx.beginPath()
-        ctx.arc(cx(cell) + dx - 0.09, cy(cell) + dy, 0.09, Math.PI, 0)
-        ctx.arc(cx(cell) + dx + 0.09, cy(cell) + dy, 0.09, Math.PI, 0, true)
-        ctx.stroke()
-      }
-  }
-  for (const cell of bridges) {
-    const x = cx(cell) - 0.4
-    const y = cy(cell) - 0.5
-    box(ctx, x, y, 0.8, 1, 0.08)
-    inked(ctx, '#6d5a86')
-    ctx.beginPath()
-    for (let i = 1; i < 5; i++) {
-      ctx.moveTo(x, y + i * 0.2)
-      ctx.lineTo(x + 0.8, y + i * 0.2)
-    }
-    ctx.lineWidth = 0.03
-    ctx.stroke()
-  }
   for (const cell of park) {
     box(ctx, cx(cell) - 0.47, cy(cell) - 0.47, 0.94, 0.94, 0.2)
     ctx.fillStyle = '#1d6650'
@@ -182,14 +155,14 @@ function drawCar(ctx: Ctx, game: Game, car: Game['cars'][number]) {
   inked(ctx, COLORS[game.buildings[car.house]!.color]!, 0.045)
   ctx.fillStyle = INK
   ctx.fillRect(-0.07, -0.11, 0.14, 0.06)
-  if (car.worth > 0) {
+  if (car.loaded) {
     box(ctx, -0.075, -0.02, 0.15, 0.15, 0.03)
     inked(ctx, '#fff', 0.03)
   }
   ctx.restore()
 }
 
-function drawBuilding(ctx: Ctx, building: Building, angry: boolean) {
+function drawBuilding(ctx: Ctx, building: Building) {
   const color = COLORS[building.color]!
   if (building.kind === 'house') {
     box(ctx, -0.31, -0.12, 0.62, 0.52, 0.05)
@@ -205,7 +178,7 @@ function drawBuilding(ctx: Ctx, building: Building, angry: boolean) {
     return
   }
   box(ctx, -0.42, -0.36, 0.84, 0.78, 0.07)
-  inked(ctx, angry ? '#ff8a75' : '#fff')
+  inked(ctx, '#fff')
   symbol(ctx, building.color, 0, 0.15, 0.2)
   // Markiza w paski odróżnia sklep od domu.
   for (let i = 0; i < 5; i++) {
@@ -231,22 +204,12 @@ export function draw(ctx: Ctx, game: Game, effects: Effects, now: number, calm: 
     }
   }
 
-  if (effects.marked) {
-    const { cell, until } = effects.marked
-    if (now > until || !isRoad(game, cell)) effects.marked = null
-    else {
-      dot(ctx, cx(cell), cy(cell), 0.36)
-      inked(ctx, '#d92b12')
-      ctx.beginPath()
-      for (const s of [-1, 1]) {
-        ctx.moveTo(cx(cell) - 0.15, cy(cell) - 0.15 * s)
-        ctx.lineTo(cx(cell) + 0.15, cy(cell) + 0.15 * s)
-      }
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth = 0.1
-      ctx.stroke()
-    }
+  if (effects.failed) {
+    const age = (now - effects.failed.at) / 350
+    if (age >= 1) effects.failed = null
+    else drawDraft(ctx, effects.failed.path, '#ff5d4a', 1 - age)
   }
+  if (effects.draft) drawDraft(ctx, effects.draft.path, effects.draft.ok ? CORK : '#fff', effects.draft.ok ? 1 : 0.6)
 
   for (const car of game.cars) if (car.phase === 'toShop' || car.phase === 'toHome') drawCar(ctx, game, car)
 
@@ -259,8 +222,7 @@ export function draw(ctx: Ctx, game: Game, effects: Effects, now: number, calm: 
   }
 
   for (const building of game.buildings) {
-    const { cell, kind, anger } = building
-    const angry = anger >= 1
+    const { cell, kind } = building
     const age = (time - building.at) / 300
     const pop = effects.pops.find((p) => p.cell === cell)
     let scale = 1
@@ -268,8 +230,9 @@ export function draw(ctx: Ctx, game: Game, effects: Effects, now: number, calm: 
       if (age < 1 && building.at > 0) scale = 0.3 + age * (1.9 - 1.2 * age)
       else if (pop) scale = 1 + 0.22 * Math.max(0, 1 - (now - pop.at) / 220)
     }
-    // Dom bez drogi woła o połączenie.
-    if (kind === 'house' && !isLinked(game, building)) {
+    // Dom bez drogi woła o połączenie. Gdy palec rysuje, woła tylko to, do czego ma dojechać.
+    const { draft } = effects
+    if (draft ? mateAt(game, draft.start, cell) : kind === 'house' && !isLinked(game, building)) {
       ctx.strokeStyle = '#fff'
       ctx.lineWidth = 0.07
       ctx.globalAlpha = calm ? 0.8 : 0.55 + 0.45 * Math.sin(now / 160)
@@ -278,18 +241,10 @@ export function draw(ctx: Ctx, game: Game, effects: Effects, now: number, calm: 
       ctx.globalAlpha = 1
     }
     ctx.save()
-    ctx.translate(cx(cell) + (angry && !calm ? Math.sin(now / 28) * 0.03 : 0), cy(cell))
+    ctx.translate(cx(cell), cy(cell))
     ctx.scale(scale, scale)
-    drawBuilding(ctx, building, angry)
+    drawBuilding(ctx, building)
     ctx.restore()
-    if (kind === 'shop' && anger > 0.25) {
-      box(ctx, cx(cell) - 0.4, cy(cell) + 0.38, 0.8, 0.13, 0.06)
-      inked(ctx, '#fff', 0.035)
-      box(ctx, cx(cell) - 0.38, cy(cell) + 0.4, 0.76 * Math.min(1, anger), 0.09, 0.04)
-      ctx.fillStyle = '#d92b12'
-      ctx.fill()
-    }
-    if (angry) label(ctx, '!', cx(cell) + 0.36, cy(cell) - 0.34, 0.5, '#fff', '#d92b12')
   }
 
   // Klakson nad autem, które stoi dłużej: korek ma być widać z daleka.
@@ -300,11 +255,11 @@ export function draw(ctx: Ctx, game: Game, effects: Effects, now: number, calm: 
   }
 
   effects.pops = effects.pops.filter((pop) => now - pop.at < 750)
-  for (const { cell, text, at } of effects.pops) {
+  for (const { cell, at } of effects.pops) {
     const age = (now - at) / 750
     const x = cx(cell)
     const y = cy(cell)
-    if (!calm && text.startsWith('+'))
+    if (!calm)
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + cell
         const far = 0.3 + 0.75 * (1 - (1 - age) ** 3)
@@ -317,11 +272,26 @@ export function draw(ctx: Ctx, game: Game, effects: Effects, now: number, calm: 
         ctx.restore()
       }
     ctx.globalAlpha = Math.min(1, (1 - age) * 3)
-    label(ctx, text, Math.min(COLS - 0.4, Math.max(0.4, x)), Math.max(0.3, y - 0.35 - (calm ? 0 : age * 0.55)), 0.58, '#fff')
+    label(ctx, '+1', Math.min(COLS - 0.4, Math.max(0.4, x)), Math.max(0.3, y - 0.35 - (calm ? 0 : age * 0.55)), 0.58, '#fff')
     ctx.globalAlpha = 1
   }
 
   if (effects.hint) drawHint(ctx, effects.hint, now, calm)
+}
+
+function drawDraft(ctx: Ctx, path: number[], color: string, alpha: number) {
+  ctx.globalAlpha = alpha
+  ctx.beginPath()
+  for (const cell of path) ctx.lineTo(cx(cell), cy(cell))
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 0.6
+  ctx.stroke()
+  ctx.strokeStyle = color
+  ctx.lineWidth = 0.48
+  ctx.stroke()
+  ctx.globalAlpha = 1
 }
 
 /** Kropki i palec na trasie z pierwszego domu do sklepu. */
