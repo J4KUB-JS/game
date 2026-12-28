@@ -1,4 +1,5 @@
 import { schema, t, type SchemaType } from '@colyseus/schema'
+import type { Phase, Stake } from './round.ts'
 
 export const Player = schema({
   name: t.string(),
@@ -8,6 +9,19 @@ export const Player = schema({
   noAlcohol: t.boolean(),
   /** Bieżące połączenie gracza. Puste, gdy telefon jest rozłączony; miejsce wtedy czeka. */
   sessionId: t.string(),
+  /** Gra w tej rundzie. Kto dołączył w trakcie, czeka na następną. */
+  playing: t.boolean().default(false),
+  /** Oddał już wynik w tej rundzie. */
+  done: t.boolean().default(false),
+  /** Punkty wieczoru i ile z nich dała ostatnia runda. */
+  points: t.number().default(0),
+  gained: t.number().default(0),
+  /** Rozstrzygnięcie ostatniej rundy: ile łyków pije, czy robi zadanie, czy rozdaje łyki. */
+  sips: t.number().default(0),
+  hasTask: t.boolean().default(false),
+  gives: t.boolean().default(false),
+  /** Utrudnienie lidera od 0 do 1. Na razie zawsze 0, liczy je krok 5. */
+  handicap: t.number().default(0),
 }, 'Player')
 export type Player = SchemaType<typeof Player>
 
@@ -18,5 +32,14 @@ export type Player = SchemaType<typeof Player>
 export const GameState = schema({
   /** Klucz to stałe id gracza, to samo po powrocie do gry. */
   players: t.map(Player),
+  phase: t.string<Phase>().default('lobby'),
+  /** Numer rundy od 1, w lobby 0. */
+  round: t.number().default(0),
+  /** Wylosowana minigra, stawka i treść zadania tej rundy. */
+  gameId: t.string().default(''),
+  stake: t.string<Stake>().default('sip'),
+  task: t.string().default(''),
+  difficulty: t.number().default(1),
+  seed: t.number().default(0),
 }, 'GameState')
 export type GameState = SchemaType<typeof GameState>

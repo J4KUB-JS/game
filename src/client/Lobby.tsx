@@ -1,5 +1,5 @@
 import { useRoomState } from '@colyseus/react'
-import { COLORS, MAX_PLAYERS } from '../shared/config.ts'
+import { COLORS, MAX_PLAYERS, MIN_PLAYERS } from '../shared/config.ts'
 import { QrCode } from './QrCode.tsx'
 import { leaveRoom, roomUrl, send, type GameConnection } from './session.ts'
 import { storage } from './storage.ts'
@@ -8,6 +8,7 @@ export function Lobby({ room }: { room: GameConnection }) {
   // Do pierwszej wiadomości z serwera stan jest pusty.
   const players = Object.entries(useRoomState(room, (state) => state.players) ?? {})
   const me = players.find(([, player]) => player.sessionId === room.sessionId)?.[1]
+  const online = players.filter(([, player]) => player.sessionId).length
 
   return (
     <main>
@@ -36,6 +37,15 @@ export function Lobby({ room }: { room: GameConnection }) {
           )
         })}
       </ul>
+
+      <button
+        type="button"
+        className="primary"
+        disabled={online < MIN_PLAYERS}
+        onClick={() => send(room, 'start', null)}
+      >
+        {online < MIN_PLAYERS ? 'Czekamy na drugą osobę' : 'Zaczynamy'}
+      </button>
 
       {me && (
         <section className="mine">

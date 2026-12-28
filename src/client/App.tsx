@@ -1,5 +1,5 @@
+import { Game } from './Game.tsx'
 import { Home } from './Home.tsx'
-import { Lobby } from './Lobby.tsx'
 import { useSession } from './session.ts'
 
 export function App() {
@@ -20,7 +20,7 @@ export function App() {
           Brak połączenia. Wracam do gry…
         </p>
       )}
-      <Lobby room={session.room} />
+      <Game room={session.room} />
     </>
   )
 }
