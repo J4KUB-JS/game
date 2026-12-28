@@ -91,15 +91,23 @@ test('bez kondycji nie ma uniku', () => {
   expect(tired.events.at(-1)).toEqual({ type: 'tired' })
 })
 
-test('po śmierci pierwszy cios oddaje połowę dusz, a druga śmierć zabiera je na dobre', () => {
+test('po śmierci wypada tylko część dusz: cios je oddaje, a druga śmierć zabiera na dobre', () => {
   const { fight, swings } = until(100)
   const dead = run({ ...fight, souls: 200 }, swings, 200)
-  expect([dead.souls, dead.lost]).toEqual([0, 100])
+  expect([dead.souls, dead.lost]).toEqual([140, 60])
   let alive = dead
   while (alive.diedAt !== null) alive = step(alive, swings)
-  expect(act(alive, 'hit').souls).toBe(110)
+  expect(act(alive, 'hit').souls).toBe(210)
   while (alive.deaths < 2) alive = step(alive, swings)
-  expect(alive.lost).toBe(0)
+  expect([alive.souls, alive.lost]).toEqual([98, 42])
+})
+
+test('uniki podbijają mnożnik dusz, a śmierć go zeruje', () => {
+  const { fight, swings, away } = until(300)
+  const safe = run(act(fight, away), swings, 400)
+  expect(safe.boost).toBe(1.5)
+  expect(act({ ...safe, roll: null, attack: null }, 'hit').souls).toBe(15)
+  expect(run({ ...fight, boost: 3 }, swings, 400).boost).toBe(1)
 })
 
 test('cios zrobiony w trakcie turlania wychodzi zaraz po nim', () => {

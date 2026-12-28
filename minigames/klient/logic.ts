@@ -28,6 +28,10 @@ export const OPEN_MS = 950
 const AGAIN_MS = 230
 export const DEAD_MS = 1800
 export const WIN_BONUS = 500
+/** Tyle dusz wypada po śmierci. Reszta jest bezpieczna, więc jeden błąd nie kasuje całej walki. */
+export const DROP = 0.3
+/** Każdy unik podnosi mnożnik dusz o pół, idealny o jeden, a śmierć go zeruje. */
+export const MAX_BOOST = 3
 
 /** Strona, w którą wali młot: -1 lewa, 1 prawa. 0 to skok na środek, przed którym można uciec w obie strony. */
 export type Side = -1 | 0 | 1
@@ -107,6 +111,8 @@ export interface Fight {
   diedAt: number | null
   deaths: number
   dodges: number
+  /** Mnożnik dusz, od 1 do MAX_BOOST. */
+  boost: number
   swing: number
   attack: Attack | null
   nextAt: number
@@ -155,6 +161,7 @@ export function start(difficulty: number, handicap: number): Fight {
     diedAt: null,
     deaths: 0,
     dodges: 0,
+    boost: 1,
     swing: 0,
     attack: null,
     nextAt: INTRO_MS + 500,
@@ -206,7 +213,7 @@ function hit(fight: Fight): Fight {
   const { ms } = fight
   const kind = ms < fight.riposte ? 'crit' : isOpen(fight) ? 'open' : 'plain'
   const combo = ms - fight.hitAt < COMBO_MS ? fight.combo + 1 : 1
-  const gain = worth(combo, kind, fight.rageAt !== null)
+  const gain = Math.round(worth(combo, kind, fight.rageAt !== null) * fight.boost)
   const events: Event[] = [...fight.events, { type: 'hit', gain, combo, kind }]
   const next: Fight = {
     ...fight,
@@ -247,19 +254,21 @@ function land(fight: Fight, attack: Attack): Fight {
     return {
       ...next,
       dodges: fight.dodges + 1,
+      boost: Math.min(MAX_BOOST, fight.boost + (perfect ? 1 : 0.5)),
       stamina: Math.min(fight.max, fight.stamina + (perfect ? 40 : 12)),
       riposte: perfect ? fight.ms + RIPOSTE_MS : 0,
       slow: perfect ? 480 : 0,
     }
   }
-  const left = Math.floor(fight.souls / 2)
+  const left = Math.round(fight.souls * DROP)
   events.push({ type: 'die', left, gone: fight.lost, tired: !fight.roll && fight.stamina < ROLL_COST })
   return {
     ...next,
     diedAt: fight.ms,
     deaths: fight.deaths + 1,
-    souls: 0,
+    souls: fight.souls - left,
     lost: left,
+    boost: 1,
     combo: 0,
     roll: null,
     queue: null,
@@ -288,7 +297,7 @@ export function step(before: Fight, swings: Swing[]): Fight {
 
   if (fight.diedAt !== null) {
     if (fight.ms - fight.diedAt < DEAD_MS) return fight
-    return { ...fight, diedAt: null, attack: null, stamina: fight.max * 0.7, nextAt: fight.ms + 1000, events: [...fight.events, { type: 'rise' }] }
+    return { ...fight, diedAt: null, attack: null, stamina: fight.max * 0.5, nextAt: fight.ms + 1000, events: [...fight.events, { type: 'rise' }] }
   }
 
   const rest = fight.ms - fight.usedAt

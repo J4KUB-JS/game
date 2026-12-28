@@ -38,6 +38,7 @@ interface Frame {
   weak: number
 }
 
+const times = (boost: number) => `×${String(boost).replace('.', ',')}`
 const any = (from: number, to: number) => from + Math.random() * (to - from)
 
 export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
@@ -121,7 +122,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           buzz(55)
           break
         case 'dodge':
-          say('Unik!', SOUL, 600)
+          say(`Unik! Dusze ${times(now.boost)}`, SOUL, 700)
           chord([660, 990], 60, 160)
           break
         case 'perfect':
@@ -166,7 +167,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           tone({ from: 150, to: 95, ms: 130, type: 'square', volume: 0.07 })
           break
         case 'rage':
-          say('SZAŁ! Dusze ×2', '#ff5a3c', 1500)
+          say('SZAŁ! Podwójne dusze', '#ff5a3c', 1500)
           shake = 24
           kick = 0.14
           flash = 0.4
@@ -178,7 +179,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           add(20, () => ({ kind: 'dot', x: CHEST.x + any(-20, 20), y: CHEST.y - 90, vx: any(-0.4, 0.4), vy: any(-0.6, -0.1), size: any(5, 12), color: '#ffd9c9', life: 900 }))
           break
         case 'die':
-          why = event.left ? `${event.left} dusz leży na ziemi. Odbierz je ciosem!` : event.gone ? 'Dusze przepadły na dobre' : event.tired ? 'Zabrakło kondycji na unik' : 'Klient ma zawsze rację'
+          why = event.left ? `Wypadło ${event.left} dusz. Odbierz je ciosem, mnożnik od nowa` : event.gone ? 'Dusze przepadły na dobre' : event.tired ? 'Zabrakło kondycji na unik' : 'Klient ma zawsze rację'
           word = { ...word, text: '' }
           shake = 26
           flash = 0.5
@@ -354,6 +355,11 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         <div className={css.row}>
           <span>Ostatni klient</span>
           <span className={css.souls}>
+            {now.boost > 1 && (
+              <b key={now.boost} className={css.boost}>
+                {times(now.boost)}
+              </b>
+            )}
             <svg viewBox="-20 -52 40 62" stroke="var(--ink)" strokeWidth={6} aria-hidden="true">
               <path d="M0-46Q20-18 14-6 8 4 0 4-8 4-14-6-20-18 0-46Z" fill={SOUL} />
             </svg>
