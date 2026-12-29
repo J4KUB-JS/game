@@ -1,6 +1,6 @@
 import { schema, t, type SchemaType } from '@colyseus/schema'
 import type { Layout } from './minigame.ts'
-import type { Phase, Stake } from './round.ts'
+import type { Level, Phase, Stake } from './round.ts'
 import type { SabotageId } from './sabotage.ts'
 import { DEFAULT_SETTINGS, type Breaks, type Shots } from './settings.ts'
 
@@ -63,6 +63,7 @@ export const GameState = schema({
   shots: t.string<Shots>().default(DEFAULT_SETTINGS.shots),
   duels: t.boolean().default(DEFAULT_SETTINGS.duels),
   breaks: t.string<Breaks>().default(DEFAULT_SETTINGS.breaks),
+  level: t.string<Level>().default(DEFAULT_SETTINGS.level),
   /** Komu zwycięzca oddał karę przy stawce „give”. */
   gift: t.string().default(''),
   phase: t.string<Phase>().default('lobby'),

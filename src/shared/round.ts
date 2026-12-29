@@ -5,8 +5,14 @@ export type Phase = 'lobby' | 'wheel' | 'play' | 'result' | 'podium'
 export const STAKES = ['shot', 'task', 'give'] as const
 export type Stake = (typeof STAKES)[number]
 
-/** Od 1 w pierwszej rundzie do 10 w ostatniej. */
-export const difficultyOf = (round: number, rounds: number) => Math.round(1 + ((round - 1) * 9) / (rounds - 1))
+/** Trudność w pierwszej i ostatniej rundzie wieczoru dla każdego poziomu. */
+export const LEVELS = { rising: [1, 10], easy: [1, 4], medium: [4, 7], hard: [7, 10] } as const
+export type Level = keyof typeof LEVELS
+
+export function difficultyOf(round: number, rounds: number, level: Level = 'rising') {
+  const [from, to] = LEVELS[level]
+  return Math.round(from + ((round - 1) * (to - from)) / (rounds - 1))
+}
 
 export interface Entry {
   id: string

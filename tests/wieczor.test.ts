@@ -65,8 +65,17 @@ describe('ustawienia', () => {
     for (const rounds of ROUND_CHOICES) expect([difficultyOf(1, rounds), difficultyOf(rounds, rounds)]).toEqual([1, 10])
   })
 
+  test.each([['rising', 1, 10], ['easy', 1, 4], ['medium', 4, 7], ['hard', 7, 10]] as const)('poziom %s idzie od %i do %i', (level, from, to) => {
+    for (const rounds of ROUND_CHOICES) {
+      const all = Array.from({ length: rounds }, (_, i) => difficultyOf(i + 1, rounds, level))
+      expect([all[0], all.at(-1)]).toEqual([from, to])
+      expect(all).toEqual([...all].sort((a, b) => a - b))
+    }
+    expect(cleanSettings(DEFAULT_SETTINGS, { level }).level).toBe(level)
+  })
+
   test('śmieci z telefonu niczego nie zmieniają', () => {
-    for (const junk of [null, 7, 'x', {}, { rounds: 5, shots: 'dużo', duels: 1, breaks: null }]) {
+    for (const junk of [null, 7, 'x', {}, { rounds: 5, shots: 'dużo', duels: 1, breaks: null, level: 'boski' }]) {
       expect(cleanSettings(DEFAULT_SETTINGS, junk)).toEqual(DEFAULT_SETTINGS)
     }
     expect(cleanSettings(DEFAULT_SETTINGS, { rounds: 6, shots: 'none' })).toEqual({ ...DEFAULT_SETTINGS, rounds: 6, shots: 'none' })

@@ -12,7 +12,7 @@ export function Lobby({ room }: { room: GameConnection }) {
   // Do pierwszej wiadomości z serwera stan jest pusty.
   const players = Object.entries(useRoomState(room, (state) => state.players) ?? {})
   const me = players.find(([, player]) => player.sessionId === room.sessionId)?.[1]
-  const settings = useRoomState(room, ({ rounds, shots, duels, breaks }) => ({ rounds, shots, duels, breaks }))
+  const settings = useRoomState(room, ({ rounds, shots, duels, breaks, level }) => ({ rounds, shots, duels, breaks, level }))
   const host = players.find(([id]) => id === hostOf(players))?.[1]
   const online = players.filter(([, player]) => player.sessionId).length
 

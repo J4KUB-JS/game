@@ -97,8 +97,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     settings: (client: Client, change: unknown) => {
       const { state } = this
       if (state.phase !== 'lobby' || this.idOf(client) !== hostOf(state.players)) return
-      const { rounds, shots, duels, breaks } = state
-      state.assign(cleanSettings({ rounds, shots, duels, breaks }, change))
+      const { rounds, shots, duels, breaks, level } = state
+      state.assign(cleanSettings({ rounds, shots, duels, breaks, level }, change))
     },
     start: (client: Client) => {
       if (this.state.phase === 'lobby' && this.canPlay(client)) this.startEvening()
@@ -352,7 +352,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     state.betsOpen = hasBets(state.layout)
     state.stake = pick(wheelFor(state.shots))
     state.task = pick(TASKS)
-    state.difficulty = difficultyOf(state.round, state.rounds)
+    state.difficulty = difficultyOf(state.round, state.rounds, state.level)
     state.seed = randomInt(2 ** 31)
     this.scores.clear()
     this.present.clear()

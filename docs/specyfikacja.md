@@ -36,7 +36,7 @@ Wieczór to domyślnie 12 rund. Na końcu jest podium i rewanż jednym przyciski
 
 Stawki na kole: szot, zadanie albo zwycięzca wybiera, kto dostaje karę. W jednej rundzie nikt nie pije więcej niż jednego szota. Każdy może w pokoju włączyć „bez alkoholu” i wtedy zawsze dostaje zadanie zamiast szota.
 
-Gospodarz ustawia w lobby liczbę gier (6, 9, 12, 18), szoty (co kilka rund, każda przegrana, bez szotów), pojedynki i długość przerw. Gra wraca dopiero, gdy przejdą wszystkie. Przy trzech i więcej osobach po pojedynku są co najmniej trzy rundy dla całego stołu, a gra może wymagać większej ekipy polem `minPlayers`.
+Gospodarz ustawia w lobby liczbę gier (6, 9, 12, 18), poziom trudności (rosnący 1–10, łatwy 1–4, średni 4–7, trudny 7–10), szoty (co kilka rund, każda przegrana, bez szotów), pojedynki i długość przerw. Gra wraca dopiero, gdy przejdą wszystkie. Przy trzech i więcej osobach po pojedynku są co najmniej trzy rundy dla całego stołu, a gra może wymagać większej ekipy polem `minPlayers`.
 
 Po grze przegrany klika „Zrobione”, a zwycięzca „Widziałem” i wybiera sabotaż albo odpuszcza. „Dalej” działa, gdy stół zrobił swoje, a po minucie można pominąć. Każdy może ocenić grę; zestawienie opinii jest na podium.
 
