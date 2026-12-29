@@ -21,43 +21,70 @@
   pointer-events: none;
 }
 
-/* Trasa z postaciami graczy, w połowie kreska drugiego okrążenia. */
-.trasa {
+/* Tor z góry z głowami graczy, w prawym górnym rogu. */
+.mapa {
   position: absolute;
-  top: 25px;
-  left: 16px;
+  top: 20px;
   right: 16px;
-  height: 11px;
-  border: 3px solid var(--ink);
-  border-radius: 8px;
-  background: linear-gradient(90deg, #fff 49.4%, var(--ink) 49.4% 50.6%, #fff 50.6%);
 }
 
-.trasa::after {
-  content: '';
-  position: absolute;
-  top: -9px;
-  right: -5px;
-  width: 12px;
-  height: 23px;
-  border: 3px solid var(--ink);
-  border-radius: 3px;
-  background: repeating-conic-gradient(var(--ink) 0 25%, #fff 0 50%) 0 0 / 6px 6px;
+.mapa > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.mapa > svg > path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+
+.mapa > svg > path:first-child {
+  fill: rgb(16 22 58 / 0.6);
+  stroke: var(--ink);
+  stroke-width: 11;
+}
+
+.mapa > svg > path:last-child {
+  stroke: var(--red);
+  stroke-width: 4;
 }
 
 .glowa {
   position: absolute;
-  top: -18px;
+  top: -11px;
   left: 0;
-  width: 23px;
-  margin-left: -11.5px;
+  width: 18px;
+  margin-left: -9px;
   will-change: transform;
 }
 
 .moja {
-  top: -24px;
-  width: 35px;
-  margin-left: -17.5px;
+  z-index: 1;
+  top: -16px;
+  width: 28px;
+  margin-left: -14px;
+}
+
+/* Strzałka wokół mojej głowy pokazuje, dokąd jadę. */
+.moja i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.moja i::before {
+  content: '';
+  position: absolute;
+  top: -27px;
+  left: -7px;
+  border: 7px solid transparent;
+  border-top: 0;
+  border-bottom: 10px solid var(--bg);
+  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink));
 }
 
 /* Kołysanie i mruganie ośmiu małych postaci kazałoby telefonowi rysować je w każdej klatce. */
@@ -67,7 +94,7 @@
 
 .wynik {
   position: absolute;
-  top: 36px;
+  top: 0;
   left: 0;
   width: 100%;
 }
@@ -123,15 +150,15 @@
   color: #fff;
 }
 
-/* Kto oberwał. Po prawej u góry, nad horyzontem. */
+/* Kto oberwał. Między tabliczką miejsca a okrzykiem, na lewo od mapy. */
 .wiesci {
   position: absolute;
-  top: 46px;
-  right: 8px;
-  max-width: calc(100% - 158px);
+  top: 88px;
+  left: 10px;
+  max-width: calc(100% - 134px);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 4px;
   list-style: none;
 }
@@ -166,7 +193,7 @@
 /* Napis zawsze mieści się w jednej linii: wielkość zależy od liczby znaków. */
 .okrzyk {
   position: absolute;
-  top: max(17%, 116px);
+  top: max(18%, 124px);
   left: 0;
   right: 0;
   height: 44px;
@@ -185,7 +212,7 @@
 /* Na dole są wózek, drążek i przycisk, więc podpowiedź wisi pod okrzykiem, nad horyzontem. */
 .wskazowka {
   position: absolute;
-  top: calc(max(17%, 116px) + 48px);
+  top: calc(max(18%, 124px) + 48px);
   left: 0;
   right: 0;
 }
@@ -354,7 +381,7 @@
 .koniec {
   position: absolute;
   z-index: 5;
-  top: 52px;
+  top: 132px;
   left: 50%;
   width: max-content;
   max-width: calc(100% - 24px);
@@ -402,10 +429,7 @@
 }
 
 .poMecie {
-  top: 176px;
-  right: 50%;
-  max-width: 100%;
-  translate: 50%;
+  top: 14px;
 }
 
 .papierek {
@@ -442,7 +466,7 @@
 
 @keyframes wpada {
   from {
-    transform: translateX(40px);
+    transform: translateX(-40px);
     opacity: 0;
   }
 }
