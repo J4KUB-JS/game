@@ -9,7 +9,7 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  background: linear-gradient(var(--far), var(--sky) 55%);
+  background: var(--top);
 }
 
 .game * {
@@ -97,33 +97,6 @@
   overflow-y: visible;
 }
 
-/* Zero rysunku to linia podłogi, a góra sięga poza pole, na wysokim telefonie też coś tam jest. */
-.parallax {
-  position: absolute;
-  left: 0;
-  bottom: 25cqw;
-  width: 300cqw;
-  height: 125cqw;
-  will-change: transform;
-}
-
-.scenery {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* Łuna przy podłodze bije w rytm muzyki. */
-.glow {
-  position: absolute;
-  left: -20%;
-  right: -20%;
-  bottom: 25cqw;
-  height: 70cqw;
-  background: radial-gradient(50% 100% at 50% 100%, var(--glow), transparent 75%);
-  will-change: opacity;
-}
-
 .shadow {
   position: absolute;
   z-index: 1;
@@ -167,6 +140,128 @@
   display: block;
 }
 
+.paints {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* Tło stoi na linii podłogi i sięga w górę dalej, niż widać na niskim telefonie. */
+.sky,
+.parallax {
+  position: absolute;
+  left: 0;
+  bottom: 25cqw;
+  height: 125cqw;
+}
+
+.sky {
+  width: 100cqw;
+  background: var(--sky);
+}
+
+.parallax {
+  width: 300cqw;
+  will-change: transform;
+}
+
+.scenery {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Światło nad horyzontem bije w rytm muzyki. */
+.glow {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: 25cqw;
+  height: 75cqw;
+  background: radial-gradient(50% 100% at 50% 100%, var(--glow), transparent 78%);
+  will-change: opacity;
+}
+
+/* Mgiełka przy podłodze odcina przeszkody od tła. */
+.haze {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 25cqw;
+  height: 30cqw;
+  background: linear-gradient(transparent, var(--glow));
+  opacity: 0.22;
+}
+
+.gateSpot {
+  position: absolute;
+  top: 12.5cqw;
+  width: 20cqw;
+  height: 66.667cqw;
+}
+
+.gate,
+.arrows {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.gateArt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.goUp,
+.goDown {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  animation: goUp 520ms linear infinite;
+}
+
+.goDown {
+  animation-direction: reverse;
+}
+
+.tint {
+  position: absolute;
+  z-index: 1;
+  inset: -50cqw 0;
+  background: radial-gradient(circle at 24% 60%, #fff, var(--tint) 45%);
+  opacity: 0;
+}
+
+.block {
+  fill: url(#kostka-box);
+  stroke: var(--ink);
+  stroke-width: 0.12;
+  stroke-linejoin: round;
+}
+
+.spike {
+  fill: url(#kostka-spike);
+  stroke: var(--ink);
+  stroke-width: 0.1;
+  stroke-linejoin: round;
+}
+
+.rim {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.13;
+}
+
+.wave {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.13;
+  stroke-linecap: round;
+}
+
 .camera {
   position: absolute;
   inset: 0;
@@ -183,55 +278,6 @@
   display: block;
   width: 100%;
   overflow: visible;
-}
-
-.edge {
-  fill: none;
-  stroke: var(--edge);
-  stroke-width: 0.1;
-}
-
-.pit {
-  fill: var(--beer);
-}
-
-.wave {
-  fill: none;
-  stroke: var(--foam);
-  stroke-width: 0.12;
-  stroke-linecap: round;
-}
-
-.box {
-  fill: var(--box);
-}
-
-.spike {
-  fill: var(--spike);
-  stroke: var(--ink);
-  stroke-width: 0.1;
-  stroke-linejoin: round;
-}
-
-/* Biały obrys oddziela kolec od każdego tła. */
-.aura {
-  fill: #fff;
-  stroke: #fff;
-  stroke-width: 0.24;
-  stroke-linejoin: round;
-}
-
-.glint {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 0.07;
-  stroke-linecap: round;
-}
-
-.lip {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 0.26;
 }
 
 .pad {
@@ -259,13 +305,6 @@
   stroke: #ffe45c;
   stroke-width: 0.09;
   stroke-dasharray: 0.35 0.2;
-}
-
-.arrows {
-  fill: none;
-  stroke-width: 0.17;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .body {
@@ -428,6 +467,12 @@
 @keyframes pop {
   from {
     transform: scale(1.12);
+  }
+}
+
+@keyframes goUp {
+  to {
+    transform: translateY(-25%);
   }
 }
 

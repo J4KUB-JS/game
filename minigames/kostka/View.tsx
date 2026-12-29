@@ -16,7 +16,7 @@ import {
   type Input,
   type State,
 } from './logic.ts'
-import { ABOVE, CHUNK, Blizej, Kawalek, Kostka, Tlo } from './Swiat.tsx'
+import { ABOVE, Brama, CHUNK, Farby, Kawalek, Kostka, Niebo, Plan } from './Swiat.tsx'
 import { music, sound, unlock } from './sound.ts'
 import css from './kostka.module.css'
 
@@ -45,7 +45,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const table = useRef<HTMLDivElement>(null)
   const camera = useRef<HTMLDivElement>(null)
   const far = useRef<HTMLDivElement>(null)
+  const middle = useRef<HTMLDivElement>(null)
   const near = useRef<HTMLDivElement>(null)
+  const flash = useRef<HTMLDivElement>(null)
   const glow = useRef<HTMLDivElement>(null)
   const shade = useRef<HTMLDivElement>(null)
   const dots = useRef<(HTMLElement | null)[]>([])
@@ -179,6 +181,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             const event = step(track, body, handicap)
             if (event === 'jump') setHopped(true)
             if (event && event !== 'land' && event !== 'dead') sound[event]()
+            if (event === 'flip') {
+              squash = 0.35
+              flash.current?.style.setProperty('--tint', body.down < 0 ? '#ff4fa0' : '#21c8ff')
+              flash.current?.animate?.([{ opacity: 0.35 }, { opacity: 0 }], { duration: 280, easing: 'ease-out' })
+            }
             if (event === 'jump' || event === 'pad' || event === 'orb') squash = 0.3
             if (event === 'land') squash = -0.32
             if (event === 'jump' || event === 'land') puff(body.x, body.y, 6, body.down)
@@ -228,8 +235,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         if (element) element.style.transform = `translate(${ax * UNIT}cqw, ${(ABOVE - ay - 1) * UNIT}cqw) rotate(${angle}deg) scale(${size})`
       }
       if (camera.current) camera.current.style.transform = `translate3d(${(MINE_AT - x) * UNIT}cqw, 0, 0)`
-      if (far.current) far.current.style.transform = `translate3d(${-((x * 0.14 * UNIT) % 200)}cqw, 0, 0)`
-      if (near.current) near.current.style.transform = `translate3d(${-((x * 0.38 * UNIT) % 200)}cqw, 0, 0)`
+      if (far.current) far.current.style.transform = `translate3d(${-((x * 0.05 * UNIT) % 200)}cqw, 0, 0)`
+      if (near.current) near.current.style.transform = `translate3d(${-((x * 0.27 * UNIT) % 200)}cqw, 0, 0)`
+      if (middle.current) middle.current.style.transform = `translate3d(${-((x * 0.13 * UNIT) % 200)}cqw, 0, 0)`
       if (glow.current) glow.current.style.opacity = slow ? '0.5' : `${0.25 + music.pulse() ** 2 * 0.6}`
       squash *= 0.8 ** (gone / 16)
       place(self.current, MINE_AT, y, turn)
@@ -308,10 +316,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     else sound.lose()
   }, [state.over])
 
+  const gates = Array.from({ length: CHUNK * 4 }, (_, i) => (chunk - 1) * CHUNK + i).flatMap((x) => {
+    const kind = x < 0 ? '' : track.cells[x % track.length]![0]
+    return kind === 'u' || kind === 'd' ? [{ x, up: kind === 'u' }] : []
+  })
   const partner = players.find((player) => player.id !== me.id && player.team === me.team)
   const scale = Math.max(track.length, ...runs.map((run) => run.best))
-  const { sky, far: distant, floor, box, edge, glow: light, spike, style } = map.look
-  const look = { '--glow': light, '--spike': spike, '--sky': sky, '--far': distant, '--ground': floor, '--box': box, '--edge': edge } as CSSProperties
+  const { style, sky, glow: light, edge, liquid } = map.look
+  const look = { '--top': sky[0], '--sky': `linear-gradient(${sky[0]}, ${sky[1]} 38%, ${sky[2]} 76%, ${sky[3]})`, '--glow': light, '--edge': edge, '--liquid': liquid } as CSSProperties
 
   return (
     <div className={css.game} style={look} data-testid="kostka" onPointerDown={press} onPointerUp={release} onPointerCancel={release}>
@@ -339,17 +351,30 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       </div>
       <div className={css.frame}>
         <div ref={table} className={css.table} data-testid="kostka-field">
-          <div ref={far} className={css.parallax}>
-            <Tlo style={style} />
+          <Farby style={style} />
+          <div className={css.sky}>
+            <Niebo style={style} />
           </div>
           <div ref={glow} className={css.glow} />
-          <div ref={near} className={css.parallax}>
-            <Blizej style={style} />
+          <div ref={far} className={css.parallax}>
+            <Plan style={style} depth="far" />
           </div>
+          <div ref={middle} className={css.parallax}>
+            <Plan style={style} depth="mid" />
+          </div>
+          <div ref={near} className={css.parallax}>
+            <Plan style={style} depth="close" />
+          </div>
+          <div className={css.haze} />
           <div ref={camera} className={css.camera}>
             {[-1, 0, 1, 2].map((shift) => (
               <div key={chunk + shift} className={css.slot} style={{ left: `${(chunk + shift) * CHUNK * UNIT}cqw` }}>
                 <Kawalek track={track} index={chunk + shift} handicap={handicap} />
+              </div>
+            ))}
+            {gates.map(({ x, up }) => (
+              <div key={`brama-${x}`} className={css.gateSpot} style={{ left: `${(x - 0.7) * UNIT}cqw` }}>
+                <Brama up={up} />
               </div>
             ))}
             <div className={css.sign} style={{ left: `${4.5 * UNIT}cqw` }}>
@@ -414,6 +439,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               style={{ background: me.bg, opacity: 0.5 - i * 0.065, visibility: 'hidden' }}
             />
           ))}
+          <div ref={flash} className={css.tint} />
           <div ref={self} className={css.body} style={{ visibility: dead ? 'hidden' : 'visible' }} data-testid="kostka-me">
             <Kostka bg={me.bg} ink={me.ink} />
           </div>

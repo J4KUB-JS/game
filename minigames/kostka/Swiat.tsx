@@ -12,12 +12,15 @@ const ROOF = 15
 const DEEP = 9
 
 const at = (track: Track, x: number) => ((x % track.length) + track.length) % track.length
-const top = (y: number) => -y - 1
+/** Ta sama liczba dla tego samego miejsca, żeby wzór nie skakał między kawałkami. */
+const mix = (a: number, b: number) => (((a * 73 + b * 151) % 97) + 97) % 97
+const upTo = (n: number) => Array.from({ length: n }, (_, i) => i)
 
 /** Kostka lodu w kolorze gracza. Bok ma jedną kratkę. W locie otwiera buzię. */
 export const Kostka = memo(function Kostka({ bg, ink }: { bg: string; ink: string }) {
   return (
     <svg className={css.cube} viewBox="-50 -50 100 100" aria-hidden="true">
+      <rect x="-50" y="-50" width="100" height="100" rx="21" fill="none" stroke="#fff" strokeWidth="5" />
       <rect x="-46" y="-46" width="92" height="92" rx="17" fill={bg} stroke="var(--ink)" strokeWidth="9" />
       <path fill="#fff" opacity=".38" d="M-41-29q0-12 12-12h58q12 0 12 12l-10 5q0-7-7-7h-48q-7 0-7 7v48q0 7 7 7l-5 10q-12 0-12-12z" />
       <path fill="#17120e" opacity=".22" d="M41 29q0 12-12 12h-58l5-10h48q7 0 7-7v-48l10-5z" />
@@ -35,465 +38,504 @@ export const Kostka = memo(function Kostka({ bg, ink }: { bg: string; ink: strin
   )
 })
 
-/** Kolec to odłamek szkła: ciemna i jasna ścianka z błyskiem. */
+/** Przejścia kolorów każdej mapy: podłoga, skrzynie, kolce, wnętrze dziury i trzy plany tła, od góry w dół. */
+const SHADES: Record<Style, Record<'floor' | 'box' | 'spike' | 'pit' | 'far' | 'mid' | 'close', [string, string]>> = {
+  zachod: {
+    floor: ['#c8702f', '#4a1d2e'], box: ['#ffc56b', '#d9772f'], spike: ['#ffffff', '#ff4f7e'], pit: ['#5a1f3a', '#2c1030'],
+    far: ['#f08a78', '#ffb36b'], mid: ['#b8487c', '#ec7c63'], close: ['#5e2468', '#a8406a'],
+  },
+  piwnica: {
+    floor: ['#3f6f63', '#12302f'], box: ['#c98a4b', '#7d4a26'], spike: ['#e6fff0', '#4fc48c'], pit: ['#123634', '#081a1c'],
+    far: ['#3f9a86', '#8fd49a'], mid: ['#226660', '#46a083'], close: ['#113f43', '#246e61'],
+  },
+  neon: {
+    floor: ['#3a0f6e', '#0a0420'], box: ['#3b1280', '#15063a'], spike: ['#ffffff', '#ff3fa8'], pit: ['#1c0745', '#0a0420'],
+    far: ['#7b2ab0', '#ff6ab8'], mid: ['#4b1490', '#b02aa6'], close: ['#1d0850', '#5a1688'],
+  },
+  chmury: {
+    floor: ['#8fd3ff', '#2f6fd0'], box: ['#f2fbff', '#8ccdf7'], spike: ['#ffffff', '#ff5a8a'], pit: ['#3f86dc', '#2456ad'],
+    far: ['#d3f0ff', '#ffffff'], mid: ['#ffffff', '#e4f6ff'], close: ['#ffffff', '#c4e6fb'],
+  },
+  pieklo: {
+    floor: ['#4a1a22', '#14060c'], box: ['#5c2430', '#260c16'], spike: ['#ffffff', '#ffb02e'], pit: ['#2a0810', '#12040a'],
+    far: ['#c23a22', '#ff9a3a'], mid: ['#7a1a22', '#dc4a22'], close: ['#2c0a18', '#8a1e20'],
+  },
+}
+
+/** Wspólne przejścia kolorów. Wystarczy narysować raz na ekranie. */
+export const Farby = memo(function Farby({ style }: { style: Style }) {
+  const shades = SHADES[style]
+  const ramp = (id: string, [from, to]: [string, string], y1: number, y2: number) => (
+    <linearGradient key={id} id={`kostka-${id}`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={y1} y2={y2}>
+      <stop offset="0" stopColor={from} />
+      <stop offset="1" stopColor={to} />
+    </linearGradient>
+  )
+  return (
+    <svg className={css.paints} aria-hidden="true">
+      <defs>
+        {ramp('floor', shades.floor, 0, 7)}
+        {ramp('box', shades.box, -5, 0)}
+        {ramp('spike', shades.spike, -0.95, 0)}
+        {ramp('pit', shades.pit, 0, 3)}
+        {ramp('far', shades.far, -90, 0)}
+        {ramp('mid', shades.mid, -80, 0)}
+        {ramp('close', shades.close, -60, 0)}
+        <linearGradient id="kostka-glow" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="3.2">
+          <stop offset="0" stopColor="var(--glow)" stopOpacity=".75" />
+          <stop offset="1" stopColor="var(--glow)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+    </svg>
+  )
+})
+
+/** Kolec: kryształ z trzech odłamków, jasny na czubku. */
 const Kolec = ({ x, y, hang, tall, half }: { x: number; y: number; hang: boolean; tall: number; half: number }) => {
   // Rysunek jest trochę większy od tego, co naprawdę kłuje, żeby pudło nigdy nie wyglądało niesprawiedliwie.
-  const high = Math.min(1, tall + 0.32)
-  const wide = 0.32 + half * 0.8
+  const high = Math.min(1, tall + 0.34)
+  const wide = 0.34 + half * 0.8
   return (
     <g transform={`translate(${x + 0.5} ${hang ? -y - 1 : -y}) scale(1 ${hang ? -1 : 1})`}>
-      <path className={css.aura} d={`M${-wide} 0 0 ${-high} ${wide} 0z`} />
       <path className={css.spike} d={`M${-wide} 0 0 ${-high} ${wide} 0z`} />
-      <path fill="#fff" opacity=".45" d={`M${-wide + 0.1}-.04 0 ${-high + 0.12} -.04-.04z`} />
-      <path fill="#17120e" opacity=".28" d={`M.12-.04 0 ${-high + 0.12} ${wide - 0.1}-.04z`} />
-      <path className={css.glint} d={`M-.1-.14 -.03 ${-high * 0.55}`} />
+      <path fill="#17120e" opacity=".2" d={`M.06-.05 0 ${-high + 0.16} ${wide - 0.12}-.05z`} />
+      <path fill="#fff" opacity=".6" d={`M${-wide + 0.13}-.06-.02 ${-high + 0.2}-.14-.06z`} />
     </g>
   )
 }
 
-/** Ta sama liczba dla tego samego miejsca, żeby wzór nie skakał między kawałkami. */
-const mix = (a: number, b: number) => (((a * 73 + b * 151) % 97) + 97) % 97
-
-/** Wnętrze skrzyni, inne na każdej mapie. Kratka ma róg w (0, 0). */
-function Wypelnienie({ style, seed }: { style: Style; seed: number }) {
+/** Cała skrzynia naraz, od lewego górnego rogu, więc wzór nie rwie się na kratkach. */
+function Blok({ style, w, h, seed }: { style: Style; w: number; h: number; seed: number }) {
+  const body = <rect className={css.block} x=".06" y=".06" width={w - 0.12} height={h - 0.12} rx=".16" />
+  const shine = <path fill="none" stroke="#fff" strokeWidth=".09" strokeLinecap="round" opacity=".75" d={`M.3.24H${w - 0.34}`} />
   switch (style) {
-    case 'lada':
-      // Skrzynka z butelkami
+    case 'zachod':
+      // Drewniana skrzynia: deski, listwy po bokach i gwoździe
       return (
         <>
-          <path fill="#5b3115" d="M.12.16h.76v.68H.12z" />
-          {[0.27, 0.5, 0.73].map((x, i) => (
-            <path key={x} fill={['#39b36a', '#d9812c', '#c23a6b'][(i + seed) % 3]} d={`M${x - 0.03}.2h.06v.14q.06.04.06.12v.38h-.18V.46q0-.08.06-.12z`} />
+          {body}
+          {upTo(h * 2 - 1).map((i) => (
+            <path key={i} stroke="#8a3f1c" strokeWidth=".06" opacity=".55" d={`M.14 ${(i + 1) / 2}H${w - 0.14}`} />
           ))}
-          <path fill="var(--box)" d="M0 .52h1v.2H0z" />
-          <path fill="#fff" opacity=".22" d="M0 .52h1v.05H0z" />
-          <path fill="#17120e" opacity=".5" d="M.36.58h.28v.08H.36z" />
+          {w > 1 && <path stroke="#a9521f" strokeWidth=".2" opacity=".55" strokeLinecap="round" d={`M.5 ${h - 0.3} ${w - 0.5}.3`} />}
+          <path fill="#b35a22" stroke="#17120e" strokeWidth=".07" d={`M.1.1h.3v${h - 0.2}h-.3zM${w - 0.4}.1h.3v${h - 0.2}h-.3z`} />
+          {upTo(h).flatMap((i) => [0.25, w - 0.25].map((x) => <circle key={`${i}/${x}`} cx={x} cy={i + 0.5} r=".06" fill="#ffe3a8" />))}
+          {shine}
         </>
       )
     case 'piwnica':
-      // Dno beczki
+      // Beczki ustawione jedna przy drugiej
       return (
         <>
-          <circle cx=".5" cy=".5" r=".45" fill="#2a1a10" />
-          <circle cx=".5" cy=".5" r=".41" fill="#a9662f" />
-          <path stroke="#6e3d1c" strokeWidth=".035" d="M.3.14v.72M.5.09v.82M.7.14v.72" />
-          <circle cx=".5" cy=".5" r=".37" fill="none" stroke="#929daa" strokeWidth=".07" />
-          <path fill="none" stroke="#fff" strokeWidth=".04" strokeLinecap="round" opacity=".6" d="M.2.36Q.28.2.44.16" />
-          <circle cx=".5" cy=".62" r=".07" fill="#2a1a10" />
+          {upTo(h).flatMap((row) =>
+            upTo(w).map((x) => (
+              <g key={`${row}/${x}`} transform={`translate(${x} ${row})`}>
+                <path className={css.block} d="M.12.06h.76q.12.44 0 .88H.12q-.12-.44 0-.88z" />
+                <path stroke="#6b3a1a" strokeWidth=".05" opacity=".7" d="M.34.1v.8M.5.1v.8M.66.1v.8" />
+                <path fill="#c9d6d2" stroke="#17120e" strokeWidth=".04" d="M.07.2h.86v.13H.07zM.07.67h.86V.8H.07z" />
+                <path stroke="#fff" strokeWidth=".07" strokeLinecap="round" opacity=".6" d="M.22.42v.16" />
+              </g>
+            )),
+          )}
         </>
       )
     case 'neon':
+      // Ciemna płyta z neonową ramką
       return (
         <>
-          <path fill="#17051f" opacity=".55" d="M.1.1h.8v.8H.1z" />
-          <path fill="none" stroke="#ff7ae0" strokeWidth=".16" opacity=".25" d="M.22.22h.56v.56H.22z" />
-          <path fill="none" stroke="#ffb8f0" strokeWidth=".05" d="M.22.22h.56v.56H.22z" />
-          <path fill="none" stroke="#5ff2ff" strokeWidth=".05" strokeLinecap="round" d={seed % 2 ? 'M.36.36.64.64M.64.36.36.64' : 'M.5.34v.32M.34.5h.32'} />
+          <rect x="-.08" y="-.08" width={w + 0.16} height={h + 0.16} rx=".28" fill="var(--edge)" opacity=".22" />
+          {body}
+          <path fill="var(--edge)" opacity=".16" d={`M.1.1H${w - 0.1}V${Math.min(h - 0.1, 0.7)}H.1z`} />
+          <rect x=".17" y=".17" width={w - 0.34} height={h - 0.34} rx=".1" fill="none" stroke="var(--edge)" strokeWidth=".12" />
+          <rect x=".17" y=".17" width={w - 0.34} height={h - 0.34} rx=".1" fill="none" stroke="#fff" strokeWidth=".035" />
+          <path stroke="#ff5ac8" strokeWidth=".07" strokeLinecap="round" opacity=".85" d={upTo(Math.max(1, Math.floor(w * 1.4))).map((i) => `M${0.45 + i * 0.6} ${h - 0.36}l.24-.3`).join('')} />
         </>
       )
-    case 'kafle':
+    case 'chmury':
+      // Bryła lodu z bąbelkami
       return (
         <>
-          <path fill="#fff" opacity=".9" d="M.07.07h.86v.86H.07z" />
-          <path fill="var(--box)" d="M.5.14.86.5.5.86.14.5z" />
-          <path fill="var(--sky)" d="M.5.32.68.5.5.68.32.5z" />
-          <path fill="#fff" d="M.07.07h.2l-.2.2z" />
+          {body}
+          <path fill="#fff" opacity=".6" d={`M.55.14h.4L.14 ${Math.min(h - 0.2, 1.1)}V.62zM1.15.14h.16L.14 ${Math.min(h - 0.12, 1.5)}v-.2z`} />
+          {upTo(w * h).map((i) => (
+            <circle key={i} cx={0.4 + (mix(seed + i, 3) / 97) * (w - 0.8)} cy={0.45 + (mix(seed + i, 7) / 97) * (h - 0.8)} r={0.06 + (i % 3) * 0.025} fill="none" stroke="#fff" strokeWidth=".05" />
+          ))}
+          <path fill="none" stroke="#5aaee8" strokeWidth=".09" strokeLinecap="round" opacity=".7" d={`M.3 ${h - 0.24}H${w - 0.26}V.5`} />
         </>
       )
-    case 'kurtyna':
-      // Głośnik
+    case 'pieklo':
+      // Zwęglony głaz, w szczelinach żar
       return (
         <>
-          <path fill="#2a0d10" d="M.05.05h.9v.9h-.9z" />
-          <circle cx=".5" cy=".5" r=".37" fill="var(--box)" />
-          <circle cx=".5" cy=".5" r=".28" fill="#17120e" />
-          <circle cx=".5" cy=".5" r=".2" fill="#4a1a1a" />
-          <circle cx=".5" cy=".5" r=".09" fill="var(--edge)" />
-          <path fill="none" stroke="#fff" strokeWidth=".04" strokeLinecap="round" opacity=".5" d="M.22.4Q.28.24.42.2" />
+          {body}
+          <path fill="none" stroke="#ff5a1c" strokeWidth=".16" strokeLinejoin="round" opacity=".45" d={upTo(w).map((x) => `M${x + 0.2} ${h - 0.12}l.22-.34-.1-.24.3-.2`).join('')} />
+          <path fill="none" stroke="#ffd06a" strokeWidth=".06" strokeLinejoin="round" d={upTo(w).map((x) => `M${x + 0.2} ${h - 0.12}l.22-.34-.1-.24.3-.2`).join('')} />
+          <path fill="none" stroke="#ff8a3a" strokeWidth=".1" strokeLinecap="round" d={`M.26.22H${w - 0.26}`} />
         </>
       )
   }
 }
 
-/** Jedna kolumna podłogi od zera w dół. `gx` to jej numer w świecie. */
-function Podloga({ style, x, gx }: { style: Style; x: number; gx: number }) {
-  const base = <path fill="var(--ground)" d={`M${x - 0.01} 0h1.02v${DEEP}h-1.02z`} />
+/** Zwisający brzeg mchu i piany. Zaczyna się i kończy na tej samej wysokości, więc kawałki pasują do siebie. */
+const MOSS = `L0 .5${upTo(12).map((i) => `q.25 ${0.28 + (mix(i, 2) % 3) * 0.13}.5 0t.5 0`).join('')}`
+const FOAM = `L0 .5${upTo(8).map((i) => `q.38 ${0.45 + (i % 3) * 0.22}.75 0t.75 0`).join('')}`
+/** Podłoga na cały kawałek mapy naraz: 12 kratek w bok, zero to jej wierzch. */
+const Podloga = memo(function Podloga({ style }: { style: Style }) {
+  const base = <path fill="url(#kostka-floor)" d={`M-.02 0h12.04v${DEEP}h-12.04z`} />
   switch (style) {
-    case 'lada':
+    case 'zachod':
       return (
         <>
           {base}
-          <path fill="#fff" opacity=".2" d={`M${x - 0.01} 0h1.02v.5h-1.02z`} />
-          <path fill="none" stroke="#17120e" strokeWidth=".05" strokeLinecap="round" opacity=".3" d={`M${x + 0.1} ${0.2 + (mix(gx, 1) % 3) * 0.08}h.55`} />
-          <path fill="#17120e" opacity=".45" d={`M${x - 0.01}.5h1.02v.16h-1.02z`} />
-          {gx % 2 === 0 && <path fill="#17120e" opacity=".22" d={`M${x + 0.12} 1h1.76v${DEEP}h-1.76z`} />}
-          {gx % 2 === 0 && <path fill="none" stroke="#fff" strokeWidth=".05" opacity=".18" d={`M${x + 0.3} 3.5V1.2h1.4`} />}
-          <path fill="#ffc928" d={`M${x - 0.01} 2h1.02v.17h-1.02z`} />
-          <path fill="#fff" opacity=".6" d={`M${x - 0.01} 2.03h1.02v.05h-1.02z`} />
-          {gx % 4 === 0 && <path fill="#b98a2a" d={`M${x - 0.1} 1.9h.2v.4h-.2z`} />}
+          {[0.55, 1.75, 3, 4.3, 5.7, 7.2].map((y, row) => (
+            <g key={y} opacity={1 - row * 0.12}>
+              {row % 2 === 0 && <path fill="#ffb870" opacity=".13" d={`M-.02 ${y}h12.04v${1.2 + row * 0.05}h-12.04z`} />}
+              <path stroke="#2c1030" strokeWidth=".09" opacity=".55" d={`M-.02 ${y + 1.2 + row * 0.05}h12.04`} />
+              <path fill="none" stroke="#2c1030" strokeWidth=".06" strokeLinecap="round" opacity=".32" d={`M${0.5 + row} ${y + 0.45}h2.4q.5-.28 1 0t1 0h1.6M${8.3 - row * 0.7} ${y + 0.85}h3`} />
+              <circle cx={[3, 9, 5, 10, 2, 7][row]} cy={y + 0.78} r=".14" fill="none" stroke="#2c1030" strokeWidth=".06" opacity=".35" />
+            </g>
+          ))}
+          <path fill="#ffc56b" d="M-.02 0h12.04v.55h-12.04z" />
+          <path fill="#fff0c4" d="M-.02.08h12.04v.12h-12.04z" />
+          <path fill="#2c1030" opacity=".45" d="M-.02.55h12.04v.18h-12.04z" />
         </>
       )
     case 'piwnica':
       return (
         <>
           {base}
-          {Array.from({ length: 7 }, (_, row) => {
-            const shift = row % 2 ? 0.5 : 0
-            const wide = (gx + row) % 2 === 0
-            return wide ? (
-              <path key={row} fill={mix(gx, row) % 3 ? '#fff' : '#17120e'} opacity={0.05 + (mix(gx, row) % 5) * 0.025} stroke="none" d={`M${x + 0.05 + shift - 0.5} ${0.22 + row * 0.8}h1.7q.15 0 .15.15v.45q0 .1-.1.1h-1.75z`} />
-            ) : null
-          })}
-          <path fill="#5fae5a" d={`M${x - 0.01} 0h1.02v${0.16 + (mix(gx, 3) % 4) * 0.05}q-.25.14-.5 0t-.52 0z`} />
+          {upTo(6).flatMap((row) =>
+            upTo(6).map((i) => (
+              <rect key={`${row}/${i}`} x={i * 2 + (row % 2 ? 1 : 0) - (row % 2 && i === 5 ? 0 : 0) + 0.08} y={0.62 + row * 1.15} width={row % 2 && i === 5 ? 0.92 : 1.84} height="1" rx=".28" fill={mix(i, row) % 2 ? '#7fd0a8' : '#0b2424'} opacity={0.1 + (mix(i, row) % 4) * 0.045} />
+            )),
+          )}
+          <path fill="#7edb7f" d={`M-.02 0V.5${MOSS}V0z`} />
+          <path fill="none" stroke="#17120e" strokeWidth=".09" d={`M0 .5${MOSS}`} />
+          <path fill="#c8ffb8" d="M-.02.05h12.04v.14h-12.04z" />
         </>
       )
     case 'neon':
       return (
         <>
           {base}
-          <path fill="none" stroke="var(--edge)" strokeWidth=".04" opacity=".45" d={`M${x} 0v${DEEP}`} />
-          {[0.8, 1.7, 2.8, 4.1, 5.6, 7.3].map((y, i) => (
-            <path key={y} fill="none" stroke="#ff3fc0" strokeWidth=".05" opacity={0.7 - i * 0.09} d={`M${x} ${y}h1.01`} />
-          ))}
+          <path fill="url(#kostka-glow)" d="M-.02 0h12.04v3.2h-12.04z" />
+          <path stroke="var(--edge)" strokeWidth=".05" opacity=".28" d={upTo(6).map((i) => `M${i * 2 + 1} 0v${DEEP}`).join('')} />
+          <path stroke="var(--edge)" strokeWidth=".05" opacity=".28" d="M0 1.2h12M0 2.7h12M0 4.6h12M0 7h12" />
+          <path fill="var(--edge)" opacity=".3" d="M-.02-.1h12.04v.5h-12.04z" />
+          <path fill="var(--edge)" d="M-.02 0h12.04v.2h-12.04z" />
+          <path fill="#fff" d="M-.02.05h12.04v.07h-12.04z" />
         </>
       )
-    case 'kafle':
+    case 'chmury':
       return (
         <>
           {base}
-          {Array.from({ length: 6 }, (_, row) => (
-            <path key={row} fill={(gx + row) % 2 ? '#fff' : '#17120e'} opacity={((gx + row) % 2 ? 0.3 : 0.18) / (1 + row * 0.35)} d={`M${x} ${row}h1.01v1.01h-1.01z`} />
+          <path fill="#fff" opacity=".18" d="M1 9 5 .5h1.2l-4 8.5zM7 9l4-8.5h.5l-4 8.5z" />
+          {upTo(9).map((i) => (
+            <circle key={i} cx={0.7 + i * 1.3} cy={1.8 + (mix(i, 5) % 7) * 0.6} r={0.1 + (i % 3) * 0.07} fill="none" stroke="#fff" strokeWidth=".07" opacity=".7" />
           ))}
+          <path fill="#fff" d={`M-.02 0V.5${FOAM}V0z`} />
+          <path fill="none" stroke="#17120e" strokeWidth=".09" d={`M0 .5${FOAM}`} />
+          <path fill="#cfeaff" d="M-.02.3h12.04v.09h-12.04z" />
         </>
       )
-    case 'kurtyna':
+    case 'pieklo':
       return (
         <>
           {base}
-          <path fill="#17120e" opacity=".2" d={`M${x + 0.5} .5 ${x + 1} 1.3 ${x + 0.5} 2.1 ${x} 1.3zM${x + 0.5} 2.1 ${x + 1} 2.9 ${x + 0.5} 3.7 ${x} 2.9zM${x + 0.5} 3.7 ${x + 1} 4.5 ${x + 0.5} 5.3 ${x} 4.5zM${x + 0.5} 5.3 ${x + 1} 6.1 ${x + 0.5} 6.9 ${x} 6.1z`} />
-          <circle cx={x + 0.5} cy="1.3" r=".12" fill="var(--edge)" opacity=".8" />
-          <circle cx={x + 0.5} cy="2.9" r=".12" fill="var(--edge)" opacity=".5" />
-          <path fill="var(--edge)" d={`M${x} 0h1.01v.18l-.17.24-.16-.24-.17.24-.17-.24-.17.24-.17-.24z`} />
+          <path fill="#000" opacity=".22" d="M0 1.5 3 .9 4.5 2.6 2.5 4.4 0 3.6zM6 1l3.5.4L11 3 8.5 4.2 6 3zM3.5 5l3-1 2 1.8L6 7.5z" />
+          <path fill="none" stroke="#ff4a1c" strokeWidth=".3" strokeLinejoin="round" opacity=".35" d="M0 3.6 2.5 4.4 4.5 2.6 6 3 8.5 4.2 11 3 12 3.6M4.5 2.6 3 .5M8.5 4.2 9.5.5M2.5 4.4 3.5 6.5" />
+          <path fill="none" stroke="#ffb347" strokeWidth=".1" strokeLinejoin="round" d="M0 3.6 2.5 4.4 4.5 2.6 6 3 8.5 4.2 11 3 12 3.6M4.5 2.6 3 .5M8.5 4.2 9.5.5M2.5 4.4 3.5 6.5" />
+          <path fill="#ff5a1c" d="M-.02 0h12.04v.34h-12.04z" />
+          <path fill="#ffd06a" d="M-.02.05h12.04v.13h-12.04z" />
         </>
       )
   }
-}
+})
 
 export const Kawalek = memo(function Kawalek({ track, index, handicap }: { track: Track; index: number; handicap: number }) {
   const from = index * CHUNK
   const cell = (x: number, y: number) => (from + x < 0 ? '.' : (track.cells[at(track, from + x)]![y] ?? '.'))
   const hole = (x: number) => cell(x, 0) === '_'
   const flipped = (x: number) => from + x >= 0 && track.flipped[at(track, from + x)]!
-  const columns = Array.from({ length: CHUNK }, (_, x) => x)
-  const rows = Array.from({ length: TALL }, (_, y) => y)
+  const columns = upTo(CHUNK)
+  const rows = upTo(TALL)
   const size = spikeSize(handicap)
   const { style } = track.map.look
+  const roof = columns.filter(flipped)
+
+  // Sąsiednie kratki `#` składają się w prostokąty. Rysuje je ten kawałek, w którym się zaczynają.
+  const height = (x: number, y: number) => {
+    if (cell(x, y) !== '#' || (y > 0 && cell(x, y - 1) === '#')) return 0
+    let top = y
+    while (cell(x, top) === '#') top++
+    return top - y
+  }
+  const blocks = columns.flatMap((x) =>
+    rows.flatMap((y) => {
+      const h = height(x, y)
+      if (!h || height(x - 1, y) === h) return []
+      let w = 1
+      while (height(x + w, y) === h) w++
+      return [{ x, y, w, h }]
+    }),
+  )
+  const pits = columns.flatMap((x) => {
+    if (!hole(x) || (x > 0 && hole(x - 1))) return []
+    let w = 1
+    while (x + w < CHUNK && hole(x + w)) w++
+    return [{ x, w, open: hole(x - 1), more: hole(x + w) }]
+  })
+
   return (
     <svg className={css.chunk} viewBox={`0 ${-ROOF} ${CHUNK} ${ROOF + DEEP}`} aria-hidden="true">
-      {columns.map((x) => (
-        <g key={x}>
-          {!hole(x) && (
-            <>
-              <Podloga style={style} x={x} gx={from + x} />
-              <path className={css.lip} d={`M${x - 0.02} .05h1.04`} />
-              <path className={css.edge} d={`M${x - 0.02} .05h1.04`} />
-              {hole(x - 1) && <path className={css.lip} d={`M${x + 0.05} 0v${DEEP}`} />}
-              {hole(x + 1) && <path className={css.lip} d={`M${x + 0.95} 0v${DEEP}`} />}
-              {hole(x - 1) && <path className={css.edge} d={`M${x + 0.05} 0v${DEEP}`} />}
-              {hole(x + 1) && <path className={css.edge} d={`M${x + 0.95} 0v${DEEP}`} />}
-            </>
-          )}
-          {hole(x) && (
-            <>
-              <path className={css.pit} d={`M${x - 0.01} 1.8q.25-.3.5 0t.52 0V${DEEP}h-1.03z`} />
-              <path fill="#ec8d14" opacity=".6" d={`M${x - 0.01} 3.4h1.03V${DEEP}h-1.03z`} />
-              <circle cx={x + 0.3} cy={2.5 + (mix(from + x, 2) % 5) * 0.2} r=".09" fill="#fff" opacity=".7" />
-              <circle cx={x + 0.7} cy={3.1 + (mix(from + x, 5) % 6) * 0.3} r=".12" fill="#fff" opacity=".45" />
-              <path className={css.wave} d={`M${x} 1.8q.25-.3.5 0t.5 0`} />
-            </>
-          )}
-          {flipped(x) && (
-            <g transform={`translate(0 ${-TALL}) scale(1 -1)`}>
-              <Podloga style={style} x={x} gx={from + x} />
-              <path className={css.lip} d={`M${x - 0.02} .05h1.04`} />
-              <path className={css.edge} d={`M${x - 0.02} .05h1.04`} />
+      <Podloga style={style} />
+      <path className={css.rim} d="M-.02 0h12.04" />
+      {pits.map(({ x, w, open, more }) => (
+        <g key={`dziura-${x}`}>
+          <path fill="url(#kostka-pit)" d={`M${x - (open ? 0.03 : 0)}-.09h${w + (open ? 0.03 : 0) + (more ? 0.03 : 0)}V${DEEP}H${x - (open ? 0.03 : 0)}z`} />
+          <path fill="#000" opacity=".25" d={`${open ? '' : `M${x} 0h.35v${DEEP}h-.35z`}${more ? '' : `M${x + w} 0h-.2v${DEEP}h.2z`}`} />
+          <path fill="var(--liquid)" d={`M${x} 1.7${upTo(w).map(() => 'q.25-.32.5 0t.5 0').join('')}V${DEEP}h${-w}z`} />
+          <path fill="#000" opacity=".16" d={`M${x} 3.3h${w}V${DEEP}h${-w}z`} />
+          {open && <path fill="var(--liquid)" d={`M${x - 0.05} 1.7h.05V${DEEP}h-.05z`} />}
+          {open && <path fill="#000" opacity=".16" d={`M${x - 0.05} 3.3H${x}V${DEEP}h-.05z`} />}
+          <path className={css.wave} d={`M${x} 1.7${upTo(w).map(() => 'q.25-.32.5 0t.5 0').join('')}`} />
+          {upTo(w).map((i) => (
+            <circle key={i} cx={x + i + 0.5} cy={2.3 + (mix(from + x + i, 2) % 6) * 0.25} r={0.07 + (i % 3) * 0.04} fill="#fff" opacity=".75" />
+          ))}
+          <path className={css.rim} d={`${open ? '' : `M${x} 0v${DEEP}`}${more ? '' : `M${x + w} 0v${DEEP}`}`} />
+        </g>
+      ))}
+      {roof.length > 0 && (
+        <>
+          <clipPath id={`kostka-sufit-${index}`}>
+            <path d={`M${roof[0]!}-.2h${roof.length}V${DEEP}h${-roof.length}z`} />
+          </clipPath>
+          <g transform={`translate(0 ${-TALL}) scale(1 -1)`}>
+            <g clipPath={`url(#kostka-sufit-${index})`}>
+              <Podloga style={style} />
+              <path className={css.rim} d="M-.02 0h12.04" />
             </g>
-          )}
+            {!flipped(roof[0]! - 1) && <path className={css.rim} d={`M${roof[0]!} 0v${DEEP}`} />}
+            {!flipped(roof.at(-1)! + 1) && <path className={css.rim} d={`M${roof.at(-1)! + 1} 0v${DEEP}`} />}
+          </g>
+        </>
+      )}
+      {blocks.map(({ x, y, w, h }) => (
+        <g key={`blok-${x}/${y}`} transform={`translate(${x} ${-y - h})`}>
+          <Blok style={style} w={w} h={h} seed={from + x} />
         </g>
       ))}
       {columns.flatMap((x) =>
         rows.map((y) => {
           const kind = cell(x, y)
           const key = `${x}/${y}`
-          if (kind === '#') {
-            const open = (dx: number, dy: number) => cell(x + dx, y + dy) !== '#'
-            return (
-              <g key={key}>
-                <path className={css.box} d={`M${x - 0.01} ${top(y) - 0.01}h1.02v1.02h-1.02z`} />
-                <g transform={`translate(${x} ${top(y)})`}>
-                  <Wypelnienie style={style} seed={mix(from + x, y)} />
-                </g>
-                <path className={css.lip} d={[open(0, 1) ? `M${x - 0.02} ${top(y) + 0.05}h1.04` : '', open(0, -1) && y > 0 ? `M${x - 0.02} ${top(y) + 0.95}h1.04` : '', open(-1, 0) ? `M${x + 0.05} ${top(y)}v1` : '', open(1, 0) ? `M${x + 0.95} ${top(y)}v1` : ''].join('')} />
-                {open(0, 1) && <path className={css.edge} d={`M${x - 0.02} ${top(y) + 0.05}h1.04`} />}
-                {open(0, -1) && y > 0 && <path className={css.edge} d={`M${x - 0.02} ${top(y) + 0.95}h1.04`} />}
-                {open(-1, 0) && <path className={css.edge} d={`M${x + 0.05} ${top(y)}v1`} />}
-                {open(1, 0) && <path className={css.edge} d={`M${x + 0.95} ${top(y)}v1`} />}
-              </g>
-            )
-          }
           if (kind === '^' || kind === 'v') return <Kolec key={key} x={x} y={y} hang={kind === 'v'} {...size} />
           if (kind === 'p') {
             return (
               <g key={key} transform={`translate(${x + 0.5} ${-y})`}>
-                <path fill="none" stroke="var(--ink)" strokeWidth=".22" strokeLinejoin="round" d="M-.42 0Q-.38-.3 0-.3T.42 0z" />
-                <path className={css.pad} d="M-.46 0Q-.4-.34 0-.34T.46 0z" />
-                <path className={css.beam} d="M-.3-.45V-1.1M0-.5V-1.5M.3-.45V-1.1" />
+                <path className={css.beam} d="M-.3-.6V-1.3M0-.7V-1.8M.3-.6V-1.3" />
+                <path className={css.pad} d="M-.5 0Q-.42-.4 0-.4T.5 0z" />
+                <path fill="#fff" opacity=".8" d="M-.3-.14Q-.22-.28 0-.29v.07Q-.16-.2-.3-.14z" />
               </g>
             )
           }
           if (kind === 'o') {
             return (
               <g key={key} transform={`translate(${x + 0.5} ${-y - 0.5})`}>
-                <circle className={css.halo} r=".78" />
-                <circle className={css.orb} r=".42" />
-                <circle r=".14" cx="-.13" cy="-.13" fill="#fff" />
+                <circle r=".95" fill="#ffe45c" opacity=".22" />
+                <circle className={css.halo} r=".72" />
+                <circle className={css.orb} r=".44" />
+                <path fill="none" stroke="#17120e" strokeWidth=".1" strokeLinecap="round" strokeLinejoin="round" d="M-.17.06 0-.13.17.06" />
+                <path fill="none" stroke="#fff" strokeWidth=".08" strokeLinecap="round" d="M-.29-.1q.05-.14.17-.2" />
               </g>
             )
           }
           return null
         }),
       )}
-      {columns.map((x) => {
-        const kind = cell(x, 0)
-        if (kind !== 'u' && kind !== 'd') return null
-        const color = kind === 'u' ? '#ffe45c' : '#5fd4ff'
-        return (
-          <g key={`portal-${x}`} transform={`translate(${x + 0.5} ${-TALL / 2})`}>
-            <ellipse rx=".62" ry="4" fill={color} opacity=".35" />
-            <ellipse rx=".5" ry="3.85" fill="none" stroke="var(--ink)" strokeWidth=".34" />
-            <ellipse rx=".5" ry="3.85" fill="none" stroke={color} strokeWidth=".17" />
-            <path className={css.arrows} stroke={color} transform={`scale(1 ${kind === 'u' ? 1 : -1})`} d="M-.28 1.7 0 1.35.28 1.7M-.28.5 0 .15.28.5M-.28-.7 0-1.05.28-.7" />
-          </g>
-        )
-      })}
     </svg>
   )
 })
 
-const across = (step: number, total = 200) => Array.from({ length: Math.ceil(total / step) }, (_, i) => i * step)
-const BOTTLES = ['#1f9d63', '#d6417f', '#2fb8b0', '#e0ab22', '#b93220', '#7a5be0']
+/** Brama odwracająca grawitację: słup światła i wielkie strzałki płynące tam, dokąd zaraz polecisz. */
+export const Brama = memo(function Brama({ up }: { up: boolean }) {
+  const color = up ? '#ff4fa0' : '#21c8ff'
+  const light = up ? '#ffd0e6' : '#d2f6ff'
+  return (
+    <div className={css.gate}>
+      <svg viewBox="0 0 2.4 8" className={css.gateArt} aria-hidden="true">
+        <path fill={color} opacity=".3" d="M0 0h2.4v8H0z" />
+        <path fill={color} opacity=".35" d="M.35 0h1.7v8H.35z" />
+      </svg>
+      <div className={css.arrows}>
+        <svg viewBox="0 0 2.4 10.4" className={up ? css.goUp : css.goDown} aria-hidden="true">
+          {upTo(4).map((i) => (
+            <g key={i} transform={`translate(1.2 ${1.3 + i * 2.6}) scale(1 ${up ? 1 : -1})`}>
+              <path fill={color} stroke="#17120e" strokeWidth=".32" strokeLinejoin="round" d="M0-1 .85-.05H.38V.8H-.38V-.05H-.85z" />
+              <path fill="#fff" stroke="#fff" strokeWidth=".1" strokeLinejoin="round" d="M0-1 .85-.05H.38V.8H-.38V-.05H-.85z" />
+              <path fill={color} d="M0-.8.6-.12H.27V.68H-.27V-.12H-.6z" />
+              <path fill={light} d="M0-.8.12-.66-.27-.12H-.6z" />
+            </g>
+          ))}
+        </svg>
+      </div>
+      <svg viewBox="0 0 2.4 8" className={css.gateArt} aria-hidden="true">
+        {[0.16, 2.24].map((x) => (
+          <g key={x}>
+            <path stroke="#17120e" strokeWidth=".32" d={`M${x} 0v8`} />
+            <path stroke={color} strokeWidth=".2" d={`M${x} 0v8`} />
+            <path stroke="#fff" strokeWidth=".06" d={`M${x} 0v8`} />
+          </g>
+        ))}
+        {[0, 8].map((y) => (
+          <g key={y} transform={`translate(1.2 ${y}) scale(1 ${y ? -1 : 1})`}>
+            <path fill="#2b2438" stroke="#17120e" strokeWidth=".12" strokeLinejoin="round" d="M-1.2-.05h2.4v.2L.85.5h-1.7l-.35-.35z" />
+            <path fill={color} d="M-.75.16h1.5v.14h-1.5z" />
+          </g>
+        ))}
+      </svg>
+    </div>
+  )
+})
+
+// Krajobrazy z barowych rzeczy. Każdy plan to jeden kształt w jednym przejściu kolorów, bez drobiazgów:
+// przeszkody mają konturem i detalem wygrywać z tłem. Podstawa rzeczy jest w (x, 0).
+const butelka = (x: number, w: number, h: number) =>
+  `M${x - w / 2} 1V${-h * 0.5}q0 ${-h * 0.1} ${w * 0.32} ${-h * 0.2}V${-h}h${w * 0.36}V${-h * 0.7}q${w * 0.32} ${h * 0.1} ${w * 0.32} ${h * 0.2}V1z`
+const kufel = (x: number, w: number, h: number) => {
+  const [l, r] = [x - w * 0.42, x + w * 0.3]
+  const ear = `M${r - 1} ${-h * 0.68}h${w * 0.18}q${w * 0.2} 0 ${w * 0.2} ${h * 0.2}v${h * 0.1}q0 ${h * 0.2} ${-w * 0.2} ${h * 0.2}H${r - 1}z`
+  const hole = `M${r} ${-h * 0.56}V${-h * 0.3}h${w * 0.1}q${w * 0.09} 0 ${w * 0.09} ${-h * 0.1}v${-h * 0.06}q0 ${-h * 0.1} ${-w * 0.09} ${-h * 0.1}z`
+  const foam = [0, 0.33, 0.67, 1].map((part, i) => { const size = w * (i % 3 ? 0.17 : 0.13); return `M${l + (r - l) * part - size} ${-h * 0.84}a${size} ${size} 0 0 1 ${size * 2} 0a${size} ${size} 0 0 1 ${-size * 2} 0z` }).join('')
+  return `M${l} 1V${-h * 0.84}H${r}V1z${ear}${hole}${foam}`
+}
+const kieliszek = (x: number, w: number, h: number) => `M${x - w / 2} ${-h}h${w}L${x + w * 0.05} ${-h * 0.45}V${-h * 0.05}h${w * 0.24}V1h${-w * 0.58}V${-h * 0.05}h${w * 0.24}V${-h * 0.45}z`
+const beczka = (x: number, w: number, h: number) => `M${x - w * 0.42} 1q${-w * 0.16} ${-h / 2} 0 ${-h}h${w * 0.84}q${w * 0.16} ${h / 2} 0 ${h}z`
+const chmura = (x: number, y: number, s: number) =>
+  `M${x - 20 * s} ${y}q${-7 * s} 0 ${-7 * s} ${-6 * s}t${8 * s} ${-6 * s}q${2 * s} ${-9 * s} ${12 * s} ${-8 * s} ${5 * s} ${-7 * s} ${14 * s} ${-3 * s} ${9 * s} 0 ${9 * s} ${8 * s} ${9 * s} ${-1 * s} ${9 * s} ${7 * s} 0 ${8 * s} ${-9 * s} ${8 * s}z`
 
 /** Rysunek ma szerokość 200 i powtarza się bez szwu. Zero to linia podłogi, w górę idą liczby ujemne. */
 const Scena = ({ id, children }: { id: string; children: ReactNode }) => (
   <svg className={css.scenery} viewBox="0 -125 300 125" aria-hidden="true">
     <g id={id}>{children}</g>
     <use href={`#${id}`} x="200" />
+    <use href={`#${id}`} x="-200" />
   </svg>
 )
 
-const Polka = ({ y, shift }: { y: number; shift: number }) => (
-  <g transform={`translate(0 ${y})`}>
-    {across(12.5).map((x, i) => {
-      const kind = (i * 3 + shift) % 5
-      const color = BOTTLES[(i * 5 + shift) % 6]
-      return (
-        <g key={x} transform={`translate(${x + 6} 0)`}>
-          {kind === 1 ? (
-            <path fill="#c9d6ee" opacity=".3" d="M-4-10h8L3 0h-6z" />
-          ) : kind === 3 ? (
-            <path fill="#e9c08a" opacity=".35" d="M-4.5-11h9q1.5 5.5 0 11h-9q-1.5-5.5 0-11z" />
-          ) : (
-            <>
-              <path fill={color} opacity=".42" d={`M-1.5 ${-18 - kind}h3v6q3 1.5 3 5V0h-9v-7q0-3.5 3-5z`} />
-              <path fill="#fff" opacity=".22" d="M-3.5-6h7v3.5h-7z" />
-            </>
-          )}
-        </g>
-      )
-    })}
-    <path fill="var(--wood-dark)" opacity=".55" d="M0 0h200v3H0z" />
-    <path fill="#000" opacity=".25" d="M0 3h200v2H0z" />
-  </g>
-)
+type Depth = 'far' | 'mid' | 'close'
+type Thing = (x: number, w: number, h: number) => string
+const line = (things: [Thing, number, number, number][]) => things.map(([thing, x, w, h]) => thing(x, w, h)).join('')
 
-/** Dalszy plan, inny na każdej mapie. Bez konturów i ciemniejszy od trasy, żeby nie mylił się z przeszkodami. */
-export const Tlo = memo(function Tlo({ style }: { style: Style }) {
-  switch (style) {
-    case 'lada':
-      return (
-        <Scena id="kostka-tlo">
-          {across(20).map((x) => (
-            <path key={x} fill="var(--far)" opacity=".5" d={`M${x}-180h10V0h-10z`} />
-          ))}
-          <Polka y={-26} shift={0} />
-          <Polka y={-56} shift={2} />
-          <Polka y={-86} shift={4} />
-          <Polka y={-116} shift={1} />
-        </Scena>
-      )
-    case 'piwnica':
-      return (
-        <Scena id="kostka-tlo">
-          {across(20).map((x) =>
-            across(10, 180).map((y, row) => (
-              <path key={`${x}/${y}`} fill="#fff" opacity={0.025 + (mix(x, y) % 4) * 0.012} d={`M${x + (row % 2) * 10 + 0.6} ${-y - 9.4}h18.8v8.8h-18.8z`} />
-            )),
-          )}
-          {across(50).map((x, i) => (
-            <g key={x} transform={`translate(${x + 25} 0)`}>
-              <path fill="#000" opacity=".3" d="M-20 0v-46q0-20 20-20t20 20V0z" />
-              <path fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="6 1.2" opacity=".13" d="M-21.5 0v-46q0-21.5 21.5-21.5T21.5-46V0" />
-              {(i % 2 ? [[0, -9]] : [[-9, -9], [9, -9], [0, -25]]).map(([bx, by]) => (
-                <g key={bx} transform={`translate(${bx} ${by})`} opacity=".5">
-                  <circle r="8.6" fill="#6e3d1c" />
-                  <circle r="7" fill="#8a5528" />
-                  <path stroke="#5b3115" strokeWidth=".8" d="M-3-6.3V6.3M0-7V7M3-6.3V6.3" />
-                  <circle r="7" fill="none" stroke="#7d8a86" strokeWidth="1.2" />
-                </g>
-              ))}
+const HILLS: Record<'zachod' | 'piwnica' | 'neon' | 'pieklo', Record<Depth, string>> = {
+  // Miasto z butelek o zachodzie
+  zachod: {
+    far: line([[butelka, 12, 15, 52], [kufel, 34, 18, 34], [butelka, 56, 13, 66], [butelka, 74, 17, 46], [kieliszek, 97, 24, 40], [butelka, 118, 14, 60], [kufel, 140, 20, 38], [butelka, 162, 16, 70], [butelka, 183, 14, 48]]),
+    mid: line([[kufel, 18, 24, 30], [butelka, 48, 18, 50], [butelka, 92, 20, 40], [kieliszek, 122, 26, 34], [butelka, 152, 18, 54], [kufel, 184, 22, 27]]),
+    close: line([[butelka, 28, 22, 34], [kufel, 74, 26, 21], [butelka, 128, 22, 38], [kieliszek, 172, 28, 25]]) + 'M0-7H200V1H0z',
+  },
+  // Góry beczek w jaskini
+  piwnica: {
+    far: line([[beczka, 14, 26, 30], [beczka, 42, 26, 30], [beczka, 28, 26, 58], [beczka, 78, 30, 34], [beczka, 112, 26, 30], [beczka, 140, 26, 30], [beczka, 126, 26, 58], [beczka, 174, 32, 38]]),
+    mid: line([[beczka, 20, 32, 24], [beczka, 66, 28, 42], [beczka, 96, 28, 22], [beczka, 148, 34, 28], [beczka, 180, 26, 46]]),
+    close: line([[beczka, 44, 34, 18], [beczka, 120, 30, 26], [beczka, 150, 30, 14]]) + 'M0-5H200V1H0z',
+  },
+  // Góry z kieliszków
+  neon: {
+    far: 'M0 1V-20L22-52 44-20 60-38 78-14 104-62 130-18 150-44 172-16 186-32 200-20V1z',
+    mid: line([[kieliszek, 20, 34, 40], [kieliszek, 64, 26, 28], [kieliszek, 108, 38, 46], [kieliszek, 156, 30, 34], [butelka, 184, 14, 44]]),
+    close: line([[kieliszek, 42, 30, 22], [kufel, 88, 24, 18], [kieliszek, 136, 34, 26], [butelka, 176, 18, 30]]) + 'M0-5H200V1H0z',
+  },
+  // Kominy i wieże nad żarem
+  pieklo: {
+    far: 'M0 1V-26L10-44 18-30 26-74 34-32 48-50 58-24 74-60 82-28 96-40 108-82 118-30 134-46 146-26 160-68 168-32 184-48 200-26V1z',
+    mid: line([[butelka, 16, 18, 56], [beczka, 48, 26, 30], [butelka, 84, 16, 66], [kufel, 120, 26, 34], [butelka, 154, 20, 48], [beczka, 184, 24, 26]]),
+    close: 'M0 1V-8L12-20 20-9 36-28 46-10 66-16 78-7 98-30 108-10 126-18 140-8 158-26 170-9 186-17 200-8V1z',
+  },
+}
+
+/** Jeden z trzech planów tła. Im dalszy, tym jaśniejszy i wolniejszy. */
+export const Plan = memo(function Plan({ style, depth }: { style: Style; depth: Depth }) {
+  const fill = `url(#kostka-${depth})`
+  if (style === 'chmury') {
+    // Obłoki piany, a między nimi kufle lecące do góry dnem.
+    return (
+      <Scena id={`kostka-${depth}-plan`}>
+        {depth === 'far' && <path fill={fill} opacity=".75" d={[[20, -88, 0.8], [90, -70, 0.7], [150, -98, 0.9], [60, -40, 0.6], [178, -48, 0.7]].map(([x, y, s]) => chmura(x!, y!, s!)).join('')} />}
+        {depth === 'mid' &&
+          [[34, -66, 1], [104, -88, 0.8], [168, -60, 1.1]].map(([x, y, s]) => (
+            <g key={x} transform={`translate(${x} ${y}) scale(${s})`}>
+              <path fill="#6fb2ec" d="M-9-14H9V8H-9z" />
+              <path fill="#ffc64d" d="M-6.5-14h13V4h-13z" />
+              <path fill="none" stroke="#6fb2ec" strokeWidth="3" d="M9-9h4q4 0 4 4v4q0 4-4 4H9" />
+              <path fill="#fff" d="M-11 6q-4 0-4 4t5 4q1 6 7 5 5 4 9 0 7 1 7-5 4-1 3-5t-6-3z" />
             </g>
           ))}
-        </Scena>
-      )
-    case 'neon':
-      return (
-        <Scena id="kostka-tlo">
-          {([[0, 22, 58], [20, 18, 88], [37, 26, 46], [62, 16, 104], [77, 24, 66], [100, 20, 52], [119, 17, 94], [135, 27, 60], [161, 18, 110], [178, 22, 72]] as const).map(([x, wide, high], i) => (
-            <g key={x}>
-              <path fill={i % 2 ? '#1c0630' : '#2a0a42'} d={`M${x} 0v${-high}h${wide}V0z`} />
-              <path stroke="#ff3fc0" strokeWidth=".7" opacity=".5" d={`M${x} ${-high}h${wide}`} />
-              {across(5, high - 8).map((y, row) => (
-                <path key={y} stroke={row % 3 ? '#ffd873' : '#5ff2ff'} strokeWidth="2" opacity=".32" strokeDasharray={['2 6', '2 3 2 9', '2 12'][(row + i) % 3]} d={`M${x + 3} ${-y - 5}h${wide - 6}`} />
-              ))}
-            </g>
-          ))}
-          {across(14).map((x) => (
-            <circle key={x} cx={x + (mix(x, 1) % 9)} cy={-112 - (mix(x, 4) % 60)} r={0.5 + (mix(x, 2) % 3) * 0.3} fill="#fff" opacity=".6" />
-          ))}
-        </Scena>
-      )
-    case 'kafle':
-      // Cały bar wisi do góry nogami.
-      return (
-        <Scena id="kostka-tlo">
-          {across(10).map((x) => (
-            <path key={x} stroke="#fff" strokeWidth=".4" opacity=".09" d={`M${x}-180V0`} />
-          ))}
-          {across(10, 180).map((y) => (
-            <path key={y} stroke="#fff" strokeWidth=".4" opacity=".09" d={`M0 ${-y}h200`} />
-          ))}
-          <g transform="scale(1 -1)">
-            <g transform="translate(0 76)">
-              <Polka y={0} shift={3} />
-            </g>
-            <g transform="translate(0 124)">
-              <Polka y={0} shift={1} />
-            </g>
-            {[30, 130].map((x) => (
-              <g key={x} transform={`translate(${x} 58)`} opacity=".5">
-                <path fill="#0d1c40" d="M-22-26h44v4h-44zM-3-22h6V0h-6zM-13-4h26v4h-26zM30-16h14v3H30zM31-13h2.5V0H31zM40.5-13H43V0h-2.5z" />
-                <path fill="#ffb32e" opacity=".7" d="M-14-37h9v11h-9z" />
-                <path fill="#ff8fb0" opacity=".7" d="M6-37h10l-4 5v4h2v2H8v-2h2v-4z" />
-              </g>
-            ))}
-          </g>
-        </Scena>
-      )
-    case 'kurtyna':
-      return (
-        <Scena id="kostka-tlo">
-          {across(12.5).map((x, i) => (
-            <g key={x}>
-              <path fill="#8d1f2c" opacity=".55" d={`M${x}-180h12.5V0Q${x + 6.25}-4 ${x} 0z`} />
-              <path fill="#000" opacity=".22" d={`M${x + 8}-180h4.5V0l-4.5-2z`} />
-              <path fill="#fff" opacity=".07" d={`M${x + 2}-180h2.5V${i % 2 ? -3 : -4}h-2.5z`} />
-            </g>
-          ))}
-          {/* Zegar dochodzi do zamknięcia. */}
-          {[50, 150].map((x) => (
-            <g key={x} transform={`translate(${x} -46)`} opacity=".72">
-              <circle r="17" fill="#3d1410" />
-              <circle r="15" fill="none" stroke="#d9a93a" strokeWidth="1.8" />
-              <circle r="13" fill="#e8c9a0" />
-              {across(30, 360).map((degrees) => (
-                <path key={degrees} stroke="#3d1410" strokeWidth="1.2" d="M0-12v2.5" transform={`rotate(${degrees})`} />
-              ))}
-              <path stroke="#3d1410" strokeWidth="1.8" strokeLinecap="round" d="M0 0-2.5-6.5M0 0-1-10.5" />
-              <circle r="1.4" fill="#b93220" />
-            </g>
-          ))}
-        </Scena>
-      )
+        {depth === 'close' && <path fill={fill} d={[[18, 3, 1.2], [70, 4, 0.9], [118, 3, 1.3], [170, 4, 1]].map(([x, y, s]) => chmura(x!, y!, s!)).join('')} />}
+      </Scena>
+    )
   }
-})
-
-const Lampa = ({ x, y, color, shade }: { x: number; y: number; color: string; shade: string }) => (
-  <g transform={`translate(${x} ${y})`}>
-    <path fill={color} opacity=".12" d={`M-9 1h18l16 ${-y}h-50z`} />
-    <path stroke="#17120e" strokeWidth=".9" d="M0-120V-9" />
-    <ellipse fill={color} cy=".5" rx="5.5" ry="3" />
-    <path fill={shade} stroke="#17120e" strokeWidth="1.2" strokeLinejoin="round" d="M-10 0Q-9-9.5 0-10 9-9.5 10 0z" />
-    <path fill="none" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" opacity=".5" d="M-6.5-3q.8-3.5 4-4.5" />
-  </g>
-)
-
-/** Neonowy napis: gruba blada kreska świeci, cienka jest żarówką. */
-const Neon = ({ x, y, color, d }: { x: number; y: number; color: string; d: string }) => (
-  <g transform={`translate(${x} ${y})`} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round">
-    <path strokeWidth="5" opacity=".18" d={d} />
-    <path strokeWidth="2.4" opacity=".5" d={d} />
-    <path strokeWidth=".9" stroke="#fff" opacity=".85" d={d} />
-  </g>
-)
-
-/** Bliższy plan nad trasą: lampy, latarnie, neony. Przesuwa się szybciej niż dalszy. */
-export const Blizej = memo(function Blizej({ style }: { style: Style }) {
   return (
-    <Scena id="kostka-blizej">
-      {style === 'lada' && [30, 80, 130, 180].map((x, i) => <Lampa key={x} x={x} y={-78} color="#ffe9a8" shade={i % 2 ? 'var(--red)' : 'var(--good)'} />)}
-      {style === 'piwnica' &&
-        [25, 92, 158].map((x) => (
-          <g key={x} transform={`translate(${x} -76)`}>
-            <circle r="22" fill="#ffb347" opacity=".1" />
-            <circle r="12" fill="#ffb347" opacity=".16" />
-            <path stroke="#17120e" strokeWidth="1.1" strokeDasharray="2.4 1" d="M0-110V-9" />
-            <path fill="#ffd873" d="M-4.5-5h9V6h-9z" />
-            <path fill="#ff8a2a" d="M0-3.5q3.5 4 0 7.5-3.5-3.5 0-7.5z" />
-            <path fill="none" stroke="#17120e" strokeWidth="1.4" strokeLinejoin="round" d="M-5-5H5V6H-5zM-3-5q0-4 3-4t3 4M-6.5 6.7h13" />
-          </g>
-        ))}
-      {style === 'neon' && (
-        <>
-          <Neon x={28} y={-74} color="#ffb32e" d="M-8-8H5V10H-8zM5-4h4q3 0 3 3v4q0 3-3 3H5M-9-8q-2-5 3-5 3-4 7-1 5-1 5 4" />
-          <Neon x={82} y={-82} color="#5ff2ff" d="M-11-9H11L0 3zM0 3v10M-6 13H6M4-9l6-7" />
-          <Neon x={134} y={-72} color="#ff4fc4" d="M-17-7v14h5q4 0 4-3.5T-12 0h-5 4q4 0 4-3.5T-13-7zM-4 7 1-7 6 7M-2 2H4M10 7V-7h5q4 0 4 3.5T15 0h-5 4l5 7" />
-          <Neon x={182} y={-84} color="#8dff6a" d="M0-11 3-3.5l8 .5-6 5 2 8L0 5.5-7 10l2-8-6-5 8-.5z" />
-        </>
-      )}
-      {style === 'kafle' &&
-        [22, 66, 112, 160].map((x, i) => (
-          // Krople kapią do góry.
-          <g key={x} transform={`translate(${x} ${-84 - (i % 2) * 8})`} opacity=".8">
-            <path fill="#cfe4ff" opacity=".5" d="M-7 8 -5.5-8h11L7 8z" />
-            <path fill="#ffb32e" d="M-6.2 0-5.5-8h11L6.2 0z" />
-            <path fill="none" stroke="#17120e" strokeWidth="1.3" strokeLinejoin="round" d="M-7 8-5.5-8h11L7 8z" />
-            <path fill="#ffb32e" d="M0-22q2.5 3 0 5.5-2.5-2.5 0-5.5zM4-32q1.8 2.5 0 4.5-1.8-2 0-4.5z" />
-          </g>
-        ))}
-      {style === 'kurtyna' && (
-        <>
-          <path fill="none" stroke="#17120e" strokeWidth=".9" d="M0-84Q25-70 50-84T100-84 150-84 200-84" />
-          {across(10).map((x, i) => {
-            const y = -84 + (Math.floor(x / 50) % 2 ? -1 : 1) * 7 * (1 - ((x % 50) / 25 - 1) ** 2)
-            return (
-              <g key={x} transform={`translate(${x} ${y + 3})`}>
-                <circle r="5" fill={i % 2 ? '#ffd21f' : '#ff7a3c'} opacity=".25" />
-                <circle r="2.2" fill={i % 2 ? '#ffe98a' : '#ffa36a'} stroke="#17120e" strokeWidth=".7" />
-              </g>
-            )
-          })}
-        </>
+    <Scena id={`kostka-${depth}-plan`}>
+      <path fill={fill} d={HILLS[style][depth]} />
+      {style === 'neon' && depth === 'far' && <path fill="none" stroke="#ffb0e4" strokeWidth=".8" strokeLinejoin="round" d="M0-20 22-52 44-20 60-38 78-14 104-62 130-18 150-44 172-16 186-32 200-20" />}
+      {style === 'piwnica' && depth !== 'mid' && (
+        // Stalaktyty z sufitu
+        <path fill={fill} d={depth === 'far' ? 'M0-125H200V-96L190-84 178-100 160-72 146-98 128-86 112-104 92-68 78-98 60-88 44-104 26-76 12-98 0-96z' : 'M0-125H200V-108L184-94 166-110 140-88 122-112 96-100 74-112 50-84 32-110 14-98 0-108z'} />
       )}
     </Scena>
+  )
+})
+
+/** Niebo stoi w miejscu: jedno duże źródło światła na każdej mapie. */
+export const Niebo = memo(function Niebo({ style }: { style: Style }) {
+  const stars = (color: string, many: number) =>
+    upTo(many).map((i) => <circle key={i} cx={(Math.sin(i * 12.9 + 4) * 437.5 + 900) % 100} cy={-58 - ((Math.sin(i * 7.3 + 1) * 911.3 + 1200) % 64)} r={0.4 + (i % 3) * 0.25} fill={color} opacity={0.5 + (i % 2) * 0.4} />)
+  return (
+    <svg className={css.scenery} viewBox="0 -125 100 125" aria-hidden="true">
+      {style === 'zachod' && (
+        <>
+          <circle cx="66" cy="-36" r="38" fill="#fff0a8" opacity=".18" />
+          <circle cx="66" cy="-36" r="30" fill="#fff0a8" opacity=".28" />
+          <circle cx="66" cy="-36" r="22" fill="#fff6cf" />
+        </>
+      )}
+      {style === 'piwnica' && (
+        <>
+          <path fill="#eaffb0" opacity=".16" d="M52-125h16l34 125H30z" />
+          <path fill="#eaffb0" opacity=".14" d="M20-125h8L38 0H2z" />
+          {stars('#eaffb0', 12)}
+        </>
+      )}
+      {style === 'neon' && (
+        <>
+          {stars('#fff', 26)}
+          <linearGradient id="kostka-slonce" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stopColor="#ffe45c" />
+            <stop offset="1" stopColor="#ff3f9c" />
+          </linearGradient>
+          <circle cx="58" cy="-44" r="34" fill="#ff5ab8" opacity=".25" />
+          <path
+            fill="url(#kostka-slonce)"
+            d="M30-46a28 28 0 0 1 56 0zM30.2-43.5h55.6l-.6 4H30.8zM31.8-36.5h52.4l-1.5 3.5H33.3zM35-29.5h46l-2.5 3H37.5zM40.5-23h35l-4 2.5h-27z"
+          />
+        </>
+      )}
+      {style === 'chmury' && (
+        <>
+          <circle cx="74" cy="-82" r="24" fill="#fff6cf" opacity=".4" />
+          <circle cx="74" cy="-82" r="15" fill="#fffbe6" />
+        </>
+      )}
+      {style === 'pieklo' && (
+        <>
+          <circle cx="60" cy="-46" r="40" fill="#ffb542" opacity=".16" />
+          <circle cx="60" cy="-46" r="31" fill="#ffb542" opacity=".25" />
+          <circle cx="60" cy="-46" r="22" fill="#ffe08a" />
+          {stars('#ff9a3a', 18)}
+        </>
+      )}
+    </svg>
   )
 })

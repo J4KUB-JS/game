@@ -2,7 +2,7 @@
 // więc można je dowolnie łączyć. Ostatni wiersz to poziom podłogi.
 //
 //   #  skrzynia: można na niej stanąć, z boku zabija
-//   ^  kolec, a i b to kolce dopiero od trudności 4 i 7
+//   ^  kolec, a i b to kolce dopiero od trudności 3 i 6
 //   v  kolec z góry, A i B jak wyżej
 //   _  dziura w podłodze
 //   p  sprężyna: wybija sama, wysoko
@@ -66,7 +66,7 @@ const PARTS = {
   kulaMur: [
     '........o......................',
     '.............####..............',
-    '......^^^^^^^####........^.....',
+    '......^^^^^^.####........^.....',
   ],
   // W tych kawałkach pierwszy wiersz to sufit, a ostatni podłoga.
   sufit: [
@@ -79,6 +79,13 @@ const PARTS = {
     '....u....................................d.........',
     '....u..______________________________....d.........',
   ],
+  potrojne: ['......^^^......^^......^^^.......'],
+  slupki: ['......__#___#___#__........'],
+  zwisy: [
+    '..........vv.........vv..........',
+    '.................................',
+    '......^........^^.......^........',
+  ],
   portale: [
     '....u.......v......d..........u..........v.....d.........',
     '....u..............d..........u................d.........',
@@ -88,11 +95,11 @@ const PARTS = {
 
 export type Part = keyof typeof PARTS
 
-export type Style = 'lada' | 'piwnica' | 'neon' | 'kafle' | 'kurtyna'
+export type Style = 'zachod' | 'piwnica' | 'neon' | 'chmury' | 'pieklo'
 export interface GameMap {
   name: string
-  /** Wygląd: motyw rysunków, tło, dalszy plan, podłoga, skrzynie, krawędzie i kolce. */
-  look: { style: Style; glow: string; spike: string; sky: string; far: string; floor: string; box: string; edge: string }
+  /** Wygląd: motyw rysunków, niebo od góry do podłogi, łuna, jasna krawędź i to, co chlupie w dziurach. */
+  look: { style: Style; sky: string[]; glow: string; edge: string; liquid: string }
   /** Melodia: krok w skali dla każdej szesnastki, -1 to cisza. */
   tune: number[]
   root: number
@@ -102,38 +109,38 @@ export interface GameMap {
 export const MAPS: GameMap[] = [
   {
     name: 'Kontuar',
-    look: { style: 'lada', glow: '#ffb32e', spike: '#39b36a', sky: '#43286b', far: '#331c55', floor: '#a9662f', box: '#d08a48', edge: '#ffe9a8' },
+    look: { style: 'zachod', sky: ['#40206e', '#b23c7e', '#ff8b54', '#ffd98a'], glow: '#fff0a8', edge: '#fff0c4', liquid: '#ffab1f' },
     tune: [0, -1, 2, 4, -1, 2, 5, -1, 4, -1, 2, 0, -1, 1, 2, -1],
     root: 220,
-    parts: ['start', 'kolce', 'schodki', 'dziury', 'podwojne', 'murek', 'rytm'],
+    parts: ['start', 'kolce', 'schodki', 'dziury', 'potrojne', 'murek', 'rytm', 'podwojne'],
   },
   {
     name: 'Piwnica',
-    look: { style: 'piwnica', glow: '#ff9d3c', spike: '#d9a35a', sky: '#1f4a4a', far: '#163636', floor: '#4b5a57', box: '#6e8f80', edge: '#c8f5d8' },
+    look: { style: 'piwnica', sky: ['#0b2830', '#17544f', '#4aa585', '#c4efa0'], glow: '#eaffb0', edge: '#c8ffb8', liquid: '#f2a71b' },
     tune: [0, 0, -1, 3, -1, 0, 5, -1, 3, 3, -1, 1, -1, 0, -1, 2],
     root: 174.6,
-    parts: ['start', 'slupy', 'sprezyna', 'wyspy', 'tunel', 'skrzynki', 'sprezyny'],
+    parts: ['start', 'slupy', 'sprezyna', 'wyspy', 'tunel', 'slupki', 'skrzynki', 'sprezyny'],
   },
   {
     name: 'Neony',
-    look: { style: 'neon', glow: '#ff3fc0', spike: '#ff4f9a', sky: '#3a0f52', far: '#260838', floor: '#24104a', box: '#b0268c', edge: '#5ff2ff' },
+    look: { style: 'neon', sky: ['#0b0530', '#3a0f78', '#b52aa8', '#ff8ac4'], glow: '#ff3fc0', edge: '#4ff0ff', liquid: '#ff3fa8' },
     tune: [4, -1, 2, -1, 5, 4, -1, 2, 7, -1, 5, -1, 4, 2, 0, -1],
     root: 246.9,
-    parts: ['start', 'kula', 'podwojne', 'kulaMur', 'tunel', 'kule', 'rytm'],
+    parts: ['start', 'kula', 'potrojne', 'kulaMur', 'zwisy', 'tunel', 'kule', 'rytm'],
   },
   {
     name: 'Do góry nogami',
-    look: { style: 'kafle', glow: '#8fd0ff', spike: '#ffd21f', sky: '#1d3a7a', far: '#142a5c', floor: '#2f4f9e', box: '#4f86e8', edge: '#ffffff' },
+    look: { style: 'chmury', sky: ['#3f9cf5', '#7cc8ff', '#bfe8ff', '#fff4dc'], glow: '#ffffff', edge: '#ffffff', liquid: '#ffb32e' },
     tune: [0, 2, 4, -1, 7, -1, 4, 2, 5, -1, 4, -1, 2, 1, -1, 0],
     root: 196,
-    parts: ['start', 'sufit', 'podwojne', 'sufitDziury', 'rytm', 'portale'],
+    parts: ['start', 'sufit', 'potrojne', 'sufitDziury', 'slupki', 'portale'],
   },
   {
     name: 'Ostatnie zamówienie',
-    look: { style: 'kurtyna', glow: '#ff6a2a', spike: '#d3dae2', sky: '#6b1a24', far: '#4a0f18', floor: '#7a2b18', box: '#e0592a', edge: '#ffd21f' },
+    look: { style: 'pieklo', sky: ['#1c0616', '#651022', '#dc3f1e', '#ffb542'], glow: '#ffd24a', edge: '#ffd06a', liquid: '#ff5a14' },
     tune: [0, 0, 3, -1, 0, 5, -1, 3, 0, 0, 7, -1, 5, 3, 1, -1],
     root: 164.8,
-    parts: ['start', 'wieza', 'kulaMur', 'sufit', 'wyspy', 'rytm', 'sprezyny'],
+    parts: ['start', 'wieza', 'kulaMur', 'sufit', 'wyspy', 'potrojne', 'slupki', 'sprezyny'],
   },
 ]
 
@@ -154,15 +161,18 @@ export function buildTrack(index: number, difficulty: number): Track {
   const cells: string[] = []
   for (const name of map.parts) {
     const rows: string[] = PARTS[name]
-    const width = Math.max(...rows.map((row) => row.length))
+    const full = Math.max(...rows.map((row) => row.length))
+    // Im trudniej, tym mniej pustej drogi na oddech między kawałkami.
+    const used = Math.max(...rows.map((row) => row.replace(/\.+$/, '').length))
+    const width = Math.max(used + 4, full - (difficulty < 3 ? 2 : difficulty < 6 ? 4 : 5))
     const flip = rows.some((row) => row.includes('u'))
     for (let x = 0; x < width; x++) {
       const column = Array.from({ length: TALL }, (_, y) => {
         // Kawałki z sufitem liczy się od góry, a tylko ostatni wiersz to podłoga.
         const row = flip ? (y === 0 ? rows.length - 1 : TALL - 1 - y < rows.length - 1 ? TALL - 1 - y : -1) : rows.length - 1 - y
         let cell = rows[row]?.[x] ?? '.'
-        if ('aA'.includes(cell)) cell = difficulty < 4 ? '.' : cell === 'a' ? '^' : 'v'
-        if ('bB'.includes(cell)) cell = difficulty < 7 ? '.' : cell === 'b' ? '^' : 'v'
+        if ('aA'.includes(cell)) cell = difficulty < 3 ? '.' : cell === 'a' ? '^' : 'v'
+        if ('bB'.includes(cell)) cell = difficulty < 6 ? '.' : cell === 'b' ? '^' : 'v'
         return cell
       })
       const portal = rows.map((row) => row[x]).find((cell) => cell === 'u' || cell === 'd')

@@ -33,7 +33,7 @@ export interface Cube {
 export const newCube = (): Cube => ({ x: 0, y: 0, v: 0, down: 1, ground: true, held: false, fresh: false, dead: false })
 
 /** Cała gra chodzi szybciej na trudnym i na każdym następnym okrążeniu, a skok ma zawsze tę samą długość. */
-export const paceOf = (difficulty: number, lap: number) => (0.86 + difficulty * 0.024) * Math.min(1.5, 1.1 ** lap)
+export const paceOf = (difficulty: number, lap: number) => (0.96 + difficulty * 0.032) * Math.min(1.5, 1.1 ** lap)
 
 /** Jak szeroko i wysoko kłuje kolec. U lidera kolce są większe. */
 export const spikeSize = (handicap: number) => ({ half: 0.16 + handicap * 0.08, tall: 0.58 + handicap * 0.14 })
