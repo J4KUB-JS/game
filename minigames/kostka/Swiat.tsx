@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { memo, type CSSProperties, type ReactNode } from 'react'
 import { TALL, type Style, type Track } from './maps.ts'
 import { spikeSize } from './logic.ts'
 import css from './kostka.module.css'
@@ -26,12 +26,14 @@ export const Kostka = memo(function Kostka({ bg, ink }: { bg: string; ink: strin
       <path fill="#17120e" opacity=".22" d="M41 29q0 12-12 12h-58l5-10h48q7 0 7-7v-48l10-5z" />
       <path fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" opacity=".9" d="M-34-20v-5q0-9 9-9h7M-7-34h2" />
       <path fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".55" d="M31 12 22 21l3 8M-29 30l7-6" />
-      <circle cx="-10" cy="-7" r="13" fill="#fff" stroke="var(--ink)" strokeWidth="5" />
-      <circle cx="21" cy="-7" r="13" fill="#fff" stroke="var(--ink)" strokeWidth="5" />
-      <circle cx="-6" cy="-6" r="6" fill="#17120e" />
-      <circle cx="25" cy="-6" r="6" fill="#17120e" />
-      <circle cx="-4" cy="-9" r="2" fill="#fff" />
-      <circle cx="27" cy="-9" r="2" fill="#fff" />
+      <g className={css.eyes}>
+        <circle cx="-10" cy="-7" r="13" fill="#fff" stroke="var(--ink)" strokeWidth="5" />
+        <circle cx="21" cy="-7" r="13" fill="#fff" stroke="var(--ink)" strokeWidth="5" />
+        <circle cx="-6" cy="-6" r="6" fill="#17120e" />
+        <circle cx="25" cy="-6" r="6" fill="#17120e" />
+        <circle cx="-4" cy="-9" r="2" fill="#fff" />
+        <circle cx="27" cy="-9" r="2" fill="#fff" />
+      </g>
       <path className={css.smile} stroke={ink} d="M-9 19q15 14 29 0" />
       <ellipse className={css.wow} cx="6" cy="22" rx="8" ry="9" />
     </svg>
@@ -295,14 +297,6 @@ export const Kawalek = memo(function Kawalek({ track, index, handicap }: { track
         <g key={`dziura-${x}`}>
           <path fill="url(#kostka-pit)" d={`M${x - (open ? 0.03 : 0)}-.09h${w + (open ? 0.03 : 0) + (more ? 0.03 : 0)}V${DEEP}H${x - (open ? 0.03 : 0)}z`} />
           <path fill="#000" opacity=".25" d={`${open ? '' : `M${x} 0h.35v${DEEP}h-.35z`}${more ? '' : `M${x + w} 0h-.2v${DEEP}h.2z`}`} />
-          <path fill="var(--liquid)" d={`M${x} 1.7${upTo(w).map(() => 'q.25-.32.5 0t.5 0').join('')}V${DEEP}h${-w}z`} />
-          <path fill="#000" opacity=".16" d={`M${x} 3.3h${w}V${DEEP}h${-w}z`} />
-          {open && <path fill="var(--liquid)" d={`M${x - 0.05} 1.7h.05V${DEEP}h-.05z`} />}
-          {open && <path fill="#000" opacity=".16" d={`M${x - 0.05} 3.3H${x}V${DEEP}h-.05z`} />}
-          <path className={css.wave} d={`M${x} 1.7${upTo(w).map(() => 'q.25-.32.5 0t.5 0').join('')}`} />
-          {upTo(w).map((i) => (
-            <circle key={i} cx={x + i + 0.5} cy={2.3 + (mix(from + x + i, 2) % 6) * 0.25} r={0.07 + (i % 3) * 0.04} fill="#fff" opacity=".75" />
-          ))}
           <path className={css.rim} d={`${open ? '' : `M${x} 0v${DEEP}`}${more ? '' : `M${x + w} 0v${DEEP}`}`} />
         </g>
       ))}
@@ -365,6 +359,39 @@ export const Kawalek = memo(function Kawalek({ track, index, handicap }: { track
         }),
       )}
     </svg>
+  )
+})
+
+/** Piwo albo lawa w dziurze. Osobne warstwy, bo sam przesuw nie kosztuje telefonu rysowania od nowa. */
+export const Woda = memo(function Woda({ width }: { width: number }) {
+  const wide = width + 2
+  const top = `M0 .35${upTo(wide).map(() => 'q.25-.32.5 0t.5 0').join('')}`
+  return (
+    <div className={css.water} aria-hidden="true">
+      {[css.waveBack, css.waveFront].map((look, i) => (
+        <svg key={look} className={look} style={{ width: `${(wide / width) * 100}%` }} viewBox={`0 0 ${wide} 8`}>
+          <path fill="var(--liquid)" d={`${top}V8H0z`} />
+          {i === 0 && <path fill="#fff" opacity=".5" d={`${top}V8H0z`} />}
+          {i === 1 && <path fill="#000" opacity=".16" d={`M0 2.1${upTo(wide).map(() => 'q.25.2.5 0t.5 0').join('')}V8H0z`} />}
+          {i === 1 && <path className={css.wave} d={top} />}
+        </svg>
+      ))}
+      {upTo(Math.min(6, width + 1)).map((i) => (
+        <i key={i} className={css.bubble} style={{ left: `${(mix(i, width) / 97) * 84 + 6}%`, '--size': `${1 + (i % 3) * 0.6}cqw`, animationDuration: `${1.5 + (i % 4) * 0.45}s`, animationDelay: `${-i * 0.7}s` } as CSSProperties} />
+      ))}
+    </div>
+  )
+})
+
+const AIR: Record<Style, string> = { zachod: 'bubbles', piwnica: 'flies', neon: 'comets', chmury: 'foam', pieklo: 'embers' }
+/** To, co unosi się w powietrzu: bąbelki, świetliki, spadające gwiazdy, piana albo iskry. */
+export const Powietrze = memo(function Powietrze({ style }: { style: Style }) {
+  return (
+    <div className={`${css.floating} ${css[AIR[style]]}`} aria-hidden="true">
+      {upTo(style === 'neon' ? 4 : 12).map((i) => (
+        <i key={i} style={{ left: `${mix(i, 5)}%`, '--size': `${1 + (mix(i, 9) % 4) * 0.55}cqw`, '--high': `${15 + mix(i, 11) * 0.6}cqw`, animationDuration: `${4 + (mix(i, 4) % 5)}s`, animationDelay: `${-mix(i, 8) / 10}s` } as CSSProperties} />
+      ))}
+    </div>
   )
 })
 

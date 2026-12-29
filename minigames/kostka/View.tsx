@@ -16,7 +16,7 @@ import {
   type Input,
   type State,
 } from './logic.ts'
-import { ABOVE, Brama, CHUNK, Farby, Kawalek, Kostka, Niebo, Plan } from './Swiat.tsx'
+import { ABOVE, Brama, CHUNK, Farby, Kawalek, Kostka, Niebo, Plan, Powietrze, Woda } from './Swiat.tsx'
 import { music, sound, unlock } from './sound.ts'
 import css from './kostka.module.css'
 
@@ -48,6 +48,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const middle = useRef<HTMLDivElement>(null)
   const near = useRef<HTMLDivElement>(null)
   const flash = useRef<HTMLDivElement>(null)
+  const ring = useRef<HTMLElement>(null)
   const glow = useRef<HTMLDivElement>(null)
   const shade = useRef<HTMLDivElement>(null)
   const dots = useRef<(HTMLElement | null)[]>([])
@@ -63,7 +64,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   /** Co już zadziałało: o kuli i sprężynie podpowiada się tylko do pierwszego użycia. */
   const [used, setUsed] = useState({ o: false, p: false })
   const [ahead, setAhead] = useState<'' | 'o' | 'p'>('')
-  const [crash, setCrash] = useState<{ n: number; x: number; y: number } | null>(null)
+  const [crash, setCrash] = useState<{ n: number; x: number; y: number; wet: boolean } | null>(null)
   const [best, setBest] = useState(0)
   /** Moja chorągiewka stoi przez cały przejazd tam, gdzie był rekord przed nim. */
   const [planted, setPlanted] = useState(0)
@@ -113,6 +114,13 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           { duration: 320, easing: 'ease-out' },
         )
       }
+    }
+    /** Pierścień tam, gdzie zadziałała kula, sprężyna albo brama. */
+    const wave = (x: number, y: number, color: string) => {
+      if (slow || !ring.current) return
+      const spot = `translate(${(x + 0.5) * UNIT}cqw, ${(ABOVE - y - 0.5) * UNIT}cqw)`
+      ring.current.style.borderColor = color
+      ring.current.animate?.([{ transform: `${spot} scale(0.3)`, opacity: 1 }, { transform: `${spot} scale(1.5)`, opacity: 0 }], { duration: 380, easing: 'ease-out' })
     }
     const history: { x: number; y: number; turn: number }[] = []
 
@@ -191,11 +199,13 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               const kind = event === 'orb' ? 'o' : 'p'
               setUsed((old) => (old[kind] ? old : { ...old, [kind]: true }))
               puff(body.x, body.y, 8, body.down)
+              wave(body.x, body.y, event === 'orb' ? '#ffe45c' : '#fff')
             }
             if (event === 'jump') setHopped(true)
             if (event && event !== 'land' && event !== 'dead') sound[event]()
             if (event === 'flip') {
               squash = 0.35
+              wave(body.x, body.y, body.down < 0 ? '#ff4fa0' : '#21c8ff')
               flash.current?.style.setProperty('--tint', body.down < 0 ? '#ff4fa0' : '#21c8ff')
               flash.current?.animate?.([{ opacity: 0.35 }, { opacity: 0 }], { duration: 280, easing: 'ease-out' })
             }
@@ -228,10 +238,12 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           if (body.dead) {
             crashedAt = now
             music.stop()
-            sound.crash()
+            const wet = body.y < -1
+            if (wet) sound.splash()
+            else sound.crash()
             navigator.vibrate?.(70)
             setDead(true)
-            setCrash((old) => ({ n: (old?.n ?? 0) + 1, x: body.x, y: body.y }))
+            setCrash((old) => ({ n: (old?.n ?? 0) + 1, x: body.x, y: wet ? -2 : body.y, wet }))
             if (!beaten && record > 20 && record - body.x < 4) say('Tak blisko!', 'bad')
             tell(now, false)
             if (!calm()) table.current?.animate?.([0, 9, -8, 5, 0].map((dx) => ({ transform: `translate(${dx}px, ${-dx / 2}px)` })), 240)
@@ -345,6 +357,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     const kind = x < 0 ? '' : track.cells[x % track.length]![0]
     return kind === 'u' || kind === 'd' ? [{ x, up: kind === 'u' }] : []
   })
+  // Dziura może leżeć na łączeniu kawałków, więc wodę wlewa się do całej naraz.
+  const hole = (x: number) => x >= 0 && track.cells[x % track.length]![0] === '_'
+  const pits = Array.from({ length: CHUNK * 4 }, (_, i) => (chunk - 1) * CHUNK + i).flatMap((x) => {
+    if (!hole(x) || hole(x - 1)) return []
+    let width = 1
+    while (hole(x + width)) width++
+    return [{ x, width }]
+  })
   const hint = !hopped ? 'Stuknij, żeby skoczyć!' : ahead === 'o' && !used.o ? 'Stuknij w locie przy kuli!' : ahead === 'p' && !used.p ? 'Sprężyna sama wybija!' : ''
   const partner = players.find((player) => player.id !== me.id && player.team === me.team)
   const scale = Math.max(track.length, ...runs.map((run) => run.best))
@@ -405,10 +425,16 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             <Plan style={style} depth="close" />
           </div>
           <div className={css.haze} />
+          <Powietrze style={style} />
           <div ref={camera} className={css.camera}>
             {[-1, 0, 1, 2].map((shift) => (
               <div key={chunk + shift} className={css.slot} style={{ left: `${(chunk + shift) * CHUNK * UNIT}cqw` }}>
                 <Kawalek track={track} index={chunk + shift} handicap={handicap} />
+              </div>
+            ))}
+            {pits.map(({ x, width }) => (
+              <div key={`dziura-${x}`} className={css.waterSpot} style={{ left: `${(x + 0.065) * UNIT}cqw`, width: `${(width - 0.13) * UNIT}cqw` }}>
+                <Woda width={width} />
               </div>
             ))}
             {gates.map(({ x, up }) => (
@@ -431,14 +457,15 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                 style={{ background: i % 3 ? '#fff' : me.bg }}
               />
             ))}
+            <i ref={ring} className={css.ring} />
             {crash && (
               <div key={crash.n} className={css.crash} style={{ left: `${(crash.x + 0.5) * UNIT}cqw`, top: `${(ABOVE - crash.y - 0.5) * UNIT}cqw` }}>
-                <i className={css.flash} />
+                {!crash.wet && <i className={css.flash} />}
                 {Array.from({ length: 12 }, (_, i) => {
-                  const way = (i / 12) * 2 * Math.PI + 0.2
-                  const far = 14 + ((i * 7) % 12)
-                  const style = { background: i % 3 ? me.bg : '#fff', '--dx': `${Math.cos(way) * far}cqw`, '--dy': `${Math.sin(way) * far - 6}cqw`, '--size': `${1.6 + (i % 3) * 0.9}cqw` }
-                  return <i key={i} className={css.shard} style={style as CSSProperties} />
+                  const way = crash.wet ? -Math.PI * (0.2 + (i / 11) * 0.6) : (i / 12) * 2 * Math.PI + 0.2
+                  const far = (crash.wet ? 20 : 14) + ((i * 7) % 12)
+                  const style = { background: i % 3 ? (crash.wet ? liquid : me.bg) : '#fff', '--dx': `${Math.cos(way) * far}cqw`, '--dy': `${Math.sin(way) * far - 6}cqw`, '--size': `${1.6 + (i % 3) * 0.9}cqw` }
+                  return <i key={i} className={`${css.shard} ${crash.wet ? css.drop : ''}`} style={style as CSSProperties} />
                 })}
               </div>
             )}

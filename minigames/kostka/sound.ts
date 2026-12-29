@@ -112,6 +112,11 @@ export const sound = {
   orb: () => tone(700, 1500, now(), 0.14, 0.18, 'triangle'),
   pad: () => tone(260, 1200, now(), 0.2, 0.2, 'triangle'),
   flip: () => tone(1100, 240, now(), 0.22, 0.16, 'sine'),
+  splash() {
+    hiss(900, now(), 0.35, 0.5, 'lowpass')
+    tone(420, 90, now(), 0.25, 0.25, 'sine')
+    tone(200, 620, now() + 0.16, 0.12, 0.14, 'sine')
+  },
   crash() {
     hiss(1400, now(), 0.35, 0.5, 'lowpass')
     ;[2300, 3100, 1800].forEach((hertz, i) => tone(hertz, hertz * 0.7, now() + i * 0.04, 0.15, 0.09, 'square'))

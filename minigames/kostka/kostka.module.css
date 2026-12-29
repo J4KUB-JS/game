@@ -297,6 +297,109 @@
   stroke-linecap: round;
 }
 
+.waterSpot {
+  position: absolute;
+  top: calc((9.5 + 1.35) * 8.333cqw);
+  height: 62cqw;
+}
+
+.water {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.waveBack,
+.waveFront {
+  position: absolute;
+  left: 0;
+  top: 1.8cqw;
+  will-change: transform;
+  animation: flow 1.5s linear infinite;
+}
+
+.waveBack {
+  top: 0.2cqw;
+  animation-duration: 2.3s;
+  animation-direction: reverse;
+}
+
+.bubble {
+  position: absolute;
+  top: 34cqw;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  animation: bubble 2s ease-in infinite;
+}
+
+/* Drobiazgi w powietrzu. Ruszają się tylko przesunięciem i przezroczystością. */
+.floating {
+  position: absolute;
+  inset: auto 0 25cqw;
+  height: 90cqw;
+}
+
+.floating i {
+  position: absolute;
+  bottom: 0;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  opacity: 0;
+  animation: rise 6s linear infinite;
+}
+
+.bubbles i {
+  border: 0.4cqw solid #fff3c4;
+}
+
+.embers i {
+  background: #ffc24a;
+  border-radius: 0.3cqw;
+}
+
+.flies i {
+  bottom: var(--high);
+  background: #eaffb0;
+  box-shadow: 0 0 0 0.8cqw rgb(234 255 176 / 0.25);
+  animation-name: wander;
+}
+
+.foam i {
+  bottom: auto;
+  top: 0;
+  background: #fff;
+  animation-name: sink;
+}
+
+.comets i {
+  bottom: calc(var(--high) + 26cqw);
+  width: 16cqw;
+  height: 0.7cqw;
+  background: linear-gradient(90deg, #fff, transparent);
+  animation-name: comet;
+}
+
+.ring {
+  position: absolute;
+  left: -12cqw;
+  top: -12cqw;
+  width: 24cqw;
+  height: 24cqw;
+  border: 1.4cqw solid #fff;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 2.6s linear infinite;
+}
+
 .camera {
   position: absolute;
   inset: 0;
@@ -429,6 +532,11 @@
   animation: shard 520ms ease-out;
 }
 
+.drop {
+  border-radius: 50%;
+  animation-duration: 600ms;
+}
+
 .meter {
   position: absolute;
   z-index: 3;
@@ -500,6 +608,114 @@
   }
 }
 
+/* Fala ma okres jednej kratki, więc po przesunięciu o kratkę wygląda tak samo. */
+@keyframes flow {
+  from {
+    transform: translate(-8.333cqw, 0);
+  }
+
+  50% {
+    transform: translate(-4.167cqw, 0.9cqw);
+  }
+
+  to {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes bubble {
+  20% {
+    opacity: 0.85;
+  }
+
+  85% {
+    opacity: 0.85;
+  }
+
+  to {
+    transform: translate(1cqw, -29cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  15% {
+    opacity: 0.9;
+  }
+
+  50% {
+    transform: translate(4cqw, -40cqw);
+    opacity: 0.8;
+  }
+
+  to {
+    transform: translate(-3cqw, -80cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes sink {
+  15% {
+    opacity: 0.9;
+  }
+
+  50% {
+    transform: translate(-7cqw, 40cqw);
+    opacity: 0.9;
+  }
+
+  to {
+    transform: translate(-3cqw, 84cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes wander {
+  25% {
+    transform: translate(6cqw, -5cqw);
+    opacity: 1;
+  }
+
+  50% {
+    transform: translate(1cqw, -11cqw);
+    opacity: 0.2;
+  }
+
+  75% {
+    transform: translate(-6cqw, -4cqw);
+    opacity: 1;
+  }
+}
+
+@keyframes comet {
+  from,
+  78% {
+    transform: rotate(-24deg) translateX(45cqw);
+    opacity: 0;
+  }
+
+  84% {
+    opacity: 1;
+  }
+
+  to {
+    transform: rotate(-24deg) translateX(-45cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes blink {
+  0%,
+  93%,
+  100% {
+    transform: none;
+  }
+
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
 @keyframes lift {
   from {
     transform: translateY(0.3px);
@@ -539,6 +755,21 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .floating {
+    display: none;
+  }
+
+  .waveBack,
+  .waveFront,
+  .bubble,
+  .eyes,
+  .lift,
+  .halo,
+  .goUp,
+  .goDown {
+    animation: none;
+  }
+
   .points {
     animation: none;
   }
