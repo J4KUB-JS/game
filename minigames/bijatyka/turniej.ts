@@ -6,7 +6,7 @@ import { mysl, nowyBot, type Bot } from './bot.ts'
 import { AKCJE, pakuj, pakujEv, rozpakuj, type SpakowanaWalka } from './paczka.ts'
 import { krok, nowaWalka, type Akcja, type Wejscie } from './walka.ts'
 
-export const DURATION_MS = 40_000
+export const DURATION_MS = 60_000
 /** Wszystko niżej w krokach po 1/60 s. */
 export const WSTEP = 150
 /** Między rundami: najpierw drabinka, potem plansza z parą. */

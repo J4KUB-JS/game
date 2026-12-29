@@ -18,6 +18,14 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M36 29h10l-1 11h-8Z" fill="#2fc6bd" />
     </>
   ),
+  bijatyka: (
+    <>
+      <path d="M22 42h24v14H22Z" fill="var(--light)" />
+      <path d="M16 42q-6-6-6-16Q10 8 30 8h8q17 0 17 17 0 12-7 17Z" fill="var(--red)" />
+      <path d="M12 26q-1-9 8-9 8 0 9 8l1 8q-8 7-14 1Z" fill="var(--red)" />
+      <path d="M22 49h24" />
+    </>
+  ),
   butelki: (
     <>
       <path d="M27 24V12h10v12q8 5 8 13v16q0 5-5 5H24q-5 0-5-5V37q0-8 8-13Z" fill="var(--good)" />

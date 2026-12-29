@@ -9,7 +9,7 @@ Pomysł Konrada: bijatyka na wzór BlazBlue: Central Fiction, 1 na 1, jako mini 
 - Wolne miejsce w drabince dostaje „druga szansa": przegrany, któremu najmniej zabrakło.
 - Remis rozstrzyga los. Milczący telefon zastępuje bot.
 - Kto skończył wcześniej, ogląda walkę, która jeszcze trwa, najchętniej tę o tytuł.
-- Długość walki wynika z `DURATION_MS`. Przy 40 s to 13 s dla 3-4 osób i tylko 7 s dla 5-8. Przy 60 s to co najmniej 13 s dla wszystkich.
+- Długość walki wynika z `DURATION_MS`. Przy 60 s to do 20 s we dwoje, 16 s dla 3-4 osób i ponad 13 s dla 5-8.
 
 ## Sterowanie
 Obraz jest zawsze poziomy. Gdy telefon ma zablokowane obracanie, rysuje się bokiem.

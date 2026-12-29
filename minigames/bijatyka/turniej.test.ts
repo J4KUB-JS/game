@@ -47,9 +47,9 @@ test.each([2, 3, 4, 5, 6, 7, 8])('przy %i osobach wygrany gra dalej, a na końcu
 })
 
 test('walki są tak długie, na ile pozwala limit gry', () => {
-  expect(dlugoscWalki(4) / 60).toBeGreaterThan(13)
-  expect(dlugoscWalki(8, 60_000) / 60).toBeGreaterThan(13)
-  expect(dlugoscWalki(4, 60_000) / 60).toBe(16)
+  expect(dlugoscWalki(8) / 60).toBeGreaterThan(13)
+  expect(dlugoscWalki(4) / 60).toBe(16)
+  expect(dlugoscWalki(4, 40_000) / 60).toBeGreaterThan(13)
 })
 
 test('zepsute ruchy nic nie psują', () => {
