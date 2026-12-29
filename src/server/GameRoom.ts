@@ -29,6 +29,7 @@ import {
 } from '../shared/layouts.ts'
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
+import { Opinions } from '../shared/opinie.ts'
 import { difficultyOf, STAKES, type Phase } from '../shared/round.ts'
 import { canHit, SABOTAGES, winnersOf, type Hit } from '../shared/sabotage.ts'
 import { GameState, HitState, Player } from '../shared/state.ts'
@@ -67,6 +68,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private scores = new Map<string, number>()
   /** Kto choć przez chwilę był połączony w trakcie minigry. Nieobecny przez całą grę nie pije. */
   private present = new Set<string>()
+  private opinions = new Opinions()
 
   // Pola, a nie stałe, żeby testy mogły je skrócić.
   games = minigames
@@ -117,6 +119,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     rematch: (client: Client) => {
       if (this.state.phase === 'podium' && this.canPlay(client)) this.startEvening()
     },
+    opinia: (client: Client, draft: unknown) => {
+      // Odpowiedź potwierdza zapis.
+      if (this.opinions.write(this.state, client.sessionId, draft)) this.sendOpinions(client)
+    },
+    opinie: (client: Client) => this.sendOpinions(client),
   }
 
   async onCreate() {
@@ -195,6 +202,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       nextPlayerId: this.nextPlayerId,
       scores: [...this.scores],
       present: [...this.present],
+      opinions: this.opinions.save(),
       sharedMs: this.sharedGame?.elapsedMs ?? 0,
     }
   }
@@ -204,6 +212,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.nextPlayerId = cached.nextPlayerId
     this.scores = new Map(cached.scores)
     this.present = new Set(cached.present)
+    this.opinions = new Opinions(cached.opinions)
     // Stan pokoju już wrócił, ale odliczanie fazy zginęło ze starym serwerem.
     this.enterPhase(this.state.phase)
     // Wspólna gra idzie dalej od ostatniego stanu, bez drugiego odliczania.
@@ -272,7 +281,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sharedGame.start(() => init(logic), elapsedMs)
   }
 
+  private sendOpinions(client: Client) {
+    client.send('opinie', this.opinions.visibleTo(this.state, client.sessionId))
+  }
+
   private startEvening() {
+    this.opinions.nextMatch()
     for (const player of this.state.players.values()) player.assign({ points: 0, plays: 0, solos: 0 })
     this.state.round = 0
     this.startRound()

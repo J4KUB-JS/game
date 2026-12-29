@@ -4,6 +4,7 @@ import { Avatar, type GameView, type PlayerView, type ScreenProps } from './Game
 import { taskSeconds } from '../shared/tasks.ts'
 import { TaskTimer } from './TaskTimer.tsx'
 import css from './game.module.css'
+import { OpinionCard, OpinionSummary } from './Opinie.tsx'
 import { SabotagePicker } from './SabotagePicker.tsx'
 import { leaveRoom, send } from './session.ts'
 import { listNames } from './Sides.tsx'
@@ -92,6 +93,7 @@ export function Result({ room, state, myId }: ScreenProps) {
           {taskSeconds(state.task) && <TaskTimer seconds={taskSeconds(state.task)!} />}
         </div>
       )}
+      <OpinionCard room={room} state={state} />
       {state.round < ROUNDS && <SabotagePicker room={room} state={state} myId={myId} />}
       <Table state={state} myId={myId} gains />
       <Advance state={state} ready={ready} onClick={() => send(room, 'next', null)}>
@@ -127,6 +129,7 @@ export function Podium({ room, state, myId }: ScreenProps) {
         ))}
       </div>
       <Table state={state} myId={myId} />
+      <OpinionSummary room={room} />
       <Advance state={state} ready onClick={() => send(room, 'rematch', null)}>
         Rewanż
       </Advance>

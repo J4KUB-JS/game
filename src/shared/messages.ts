@@ -1,3 +1,4 @@
+import type { OpinionDraft } from './opinie.ts'
 import type { Hit } from './sabotage.ts'
 
 /** Co telefon podaje przy wejściu do pokoju. */
@@ -26,4 +27,8 @@ export interface ClientMessages {
   next: null
   /** „Rewanż” na podium. */
   rematch: null
+  /** Opinia o skończonej grze, tylko na ekranie wyniku. Pusta kasuje poprzednią. */
+  opinia: OpinionDraft
+  /** Pytanie o opinie. Serwer odpowiada wiadomością `opinie` z listą `Opinion[]`, tak samo po zapisie. */
+  opinie: null
 }
