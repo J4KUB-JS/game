@@ -133,6 +133,13 @@ const ICONS: Record<string, ReactNode> = {
       <g transform="translate(8 -6) scale(.8)">{MUG}</g>
     </>
   ),
+  shaker: (
+    <>
+      <path d="M18 27h28l-4 29q-10 4-20 0Z" fill="var(--red)" />
+      <path d="M19 27q0-12 8-13V6h10v8q8 1 8 13Z" fill="var(--light)" />
+      <path d="M6 20l6 3M4 34h7M58 20l-6 3M60 34h-7" />
+    </>
+  ),
   skrzynki: (
     <>
       <path d="M8 42h23v15H8ZM33 42h23v15H33Z" fill="var(--beer)" />
