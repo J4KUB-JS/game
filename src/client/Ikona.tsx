@@ -99,6 +99,21 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M25 22h14v26l-7-6-7 6Z" fill="var(--red)" />
     </>
   ),
+  maskotka: (
+    <>
+      <path d="M44 25 59 7" stroke="var(--ink)" strokeWidth="10" />
+      <path d="M44 25 59 7" stroke="var(--beer)" strokeWidth="4" />
+      <circle cx="13" cy="19" r="8" fill="#ff7fb5" />
+      <circle cx="43" cy="19" r="8" fill="#ff7fb5" />
+      <path d="M5 38q0-24 23-24t23 24q0 21-23 21T5 38Z" fill="#ff7fb5" />
+      <path d="m17 19 3 5 3-5M25 19l3 5 3-5M33 19l3 5 3-5M9 46l3 5 3-5M41 46l3 5 3-5" fill="none" stroke="#b8336f" strokeWidth="2.5" />
+      <circle cx="18" cy="34" r="7.5" fill="#fff" strokeWidth="3" />
+      <circle cx="38" cy="37" r="7.5" fill="#fff" strokeWidth="3" />
+      <circle cx="20" cy="35" r="3.5" fill="var(--ink)" stroke="none" />
+      <circle cx="36" cy="39" r="3.5" fill="var(--ink)" stroke="none" />
+      <path d="M24 47h8l-4 4Z" fill="var(--ink)" />
+    </>
+  ),
   nalej: (
     <>
       <path d="M12 14h40l-5 44H17Z" fill="#fff" />
