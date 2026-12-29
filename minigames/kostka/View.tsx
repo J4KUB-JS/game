@@ -1,0 +1,386 @@
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
+import { Imie, Postac } from '../wspolne/Postac.tsx'
+import {
+  CRASH_MS,
+  PLAY_MS,
+  SPEED,
+  STEPS,
+  newCube,
+  paceOf,
+  server,
+  step,
+  teamBest,
+  trackOf,
+  type Input,
+  type State,
+} from './logic.ts'
+import { ABOVE, CHUNK, Kawalek, Kostka, Tlo } from './Swiat.tsx'
+import { music, sound, unlock } from './sound.ts'
+import css from './kostka.module.css'
+
+/** Ile kratek mieści się w szerokości ekranu i gdzie stoi kostka. */
+const WIDE = 12
+const MINE_AT = 2.3
+const UNIT = 100 / WIDE
+const SEND_MS = 90
+const TRAIL = 6
+
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export function View({ me, players, difficulty, handicap, seed, state: raw, send }: ViewProps) {
+  const known = raw as State | undefined
+  const [first] = useState(() => server.init(players, difficulty, seed))
+  const state = known ?? first
+  const latest = useRef(state)
+  latest.current = state
+  const track = trackOf(first)
+  const { map } = track
+
+  /** Znak tego telefonu. Gdy serwer słyszy kogoś innego, to tylko oglądam. */
+  const [key] = useState(() => Math.floor(performance.now() * 1000) + 1)
+  const cube = useRef(newCube())
+  const table = useRef<HTMLDivElement>(null)
+  const camera = useRef<HTMLDivElement>(null)
+  const far = useRef<HTMLDivElement>(null)
+  const self = useRef<HTMLDivElement>(null)
+  const trail = useRef<(HTMLDivElement | null)[]>([])
+  const ghosts = useRef(new Map<string, HTMLDivElement>())
+  const fill = useRef<HTMLDivElement>(null)
+  const meter = useRef<HTMLSpanElement>(null)
+  const [chunk, setChunk] = useState(0)
+  const [dead, setDead] = useState(false)
+  const [tries, setTries] = useState(1)
+  const [hopped, setHopped] = useState(false)
+  const [crash, setCrash] = useState<{ n: number; x: number; y: number } | null>(null)
+  const [best, setBest] = useState(0)
+  /** Moja chorągiewka stoi przez cały przejazd tam, gdzie był rekord przed nim. */
+  const [planted, setPlanted] = useState(0)
+  const [note, setNote] = useState<{ n: number; text: string; look: Ton } | null>(null)
+  const say = (text: string, look: Ton) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
+
+  const remote = state.runs.find(({ id }) => id === me.id)
+  const mine = Math.max(best, Math.floor(remote?.best ?? 0))
+  const runs = state.runs.map((run) => (run.id === me.id && !state.over ? { ...run, best: Math.max(run.best, best) } : run))
+
+  useEffect(() => {
+    if (state.over) return
+    let before = performance.now()
+    let rest = 0
+    let turn = 0
+    let attempt = 1
+    let record = Math.floor(latest.current.runs.find(({ id }) => id === me.id)?.best ?? 0)
+    let beaten = false
+    let crashedAt = 0
+    let sentAt = 0
+    let lap = 0
+    let shown = -1
+    let begin = 0
+    /** Położenia innych, wygładzone między wiadomościami. */
+    const smooth = new Map<string, { x: number; y: number; tries: number; heard: number; from: string }>()
+    const history: { x: number; y: number; turn: number }[] = []
+
+    const tell = (now: number, go: boolean) => {
+      sentAt = now
+      const { x, y, down } = cube.current
+      const input: Input = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, down, go, tries: attempt, key }
+      send(input)
+    }
+
+    let frame = requestAnimationFrame(function draw() {
+      frame = requestAnimationFrame(draw)
+      const now = performance.now()
+      const gone = Math.min(100, now - before)
+      before = now
+      const live = latest.current
+      if (live.time <= 0) return
+      begin ||= now
+      const run = live.runs.find(({ id }) => id === me.id)
+      const watching = run !== undefined && run.key !== key && now - begin > 900
+      const body = cube.current
+      const pace = paceOf(difficulty, lap)
+
+      /** Dokąd dojechał ktoś inny w tej chwili: ostatnia wiadomość i trochę zgadywania. */
+      const follow = (id: string) => {
+        const other = live.runs.find((one) => one.id === id)!
+        const from = `${other.x}/${other.tries}/${other.go}`
+        const old = smooth.get(id)
+        const spot = old?.from === from ? old : { x: old?.x ?? other.x, y: old?.y ?? other.y, tries: old?.tries ?? 0, heard: now, from }
+        smooth.set(id, spot)
+        const guess = other.x + (other.go ? (Math.min(300, now - spot.heard) / 1000) * SPEED * paceOf(difficulty, Math.floor(other.x / track.length)) : 0)
+        if (spot.tries !== other.tries || Math.abs(guess - spot.x) > 4) {
+          spot.x = guess
+          spot.y = other.y
+          spot.tries = other.tries
+        } else {
+          spot.x += (guess - spot.x) * 0.3
+          spot.y += (other.y - spot.y) * 0.3
+        }
+        return { ...spot, go: other.go }
+      }
+
+      let x: number
+      let y: number
+      if (watching) {
+        const spot = follow(me.id)
+        x = spot.x
+        y = spot.y
+        if (spot.go) turn += gone * 0.35
+      } else {
+        if (crashedAt) {
+          if (now - crashedAt > CRASH_MS) {
+            crashedAt = 0
+            attempt++
+            lap = 0
+            rest = 0
+            turn = 0
+            beaten = false
+            history.length = 0
+            // Trzymany palec skacze od razu, ale kuli już nie uruchomi.
+            cube.current = { ...newCube(), held: body.held }
+            setDead(false)
+            setTries(attempt)
+            setPlanted(record)
+            tell(now, true)
+            music.start(map.tune, map.root, paceOf(difficulty, 0))
+          }
+        } else {
+          rest += (gone / 1000) * STEPS * pace
+          while (rest >= 1 && !body.dead) {
+            rest--
+            const event = step(track, body, handicap)
+            if (event === 'jump') setHopped(true)
+            if (event && event !== 'land' && event !== 'dead') sound[event]()
+          }
+          if (body.ground) {
+            const flat = Math.round(turn / 90) * 90
+            turn += (flat - turn) * Math.min(1, gone / 45)
+          } else turn += (gone / 1000) * 400 * pace * body.down
+          if (Math.floor(body.x) > record) {
+            if (!beaten && attempt > 1) {
+              beaten = true
+              say('Nowy rekord!', 'good')
+              sound.record()
+            }
+            record = Math.floor(body.x)
+            setBest(record)
+          }
+          if (Math.floor(body.x / track.length) > lap) {
+            lap++
+            say(`Okrążenie ${lap + 1}!`, 'good')
+            music.start(map.tune, map.root, paceOf(difficulty, lap))
+          }
+          if (body.dead) {
+            crashedAt = now
+            music.stop()
+            sound.crash()
+            navigator.vibrate?.(70)
+            setDead(true)
+            setCrash((old) => ({ n: (old?.n ?? 0) + 1, x: body.x, y: body.y }))
+            if (!beaten && record > 20 && record - body.x < 4) say('Tak blisko!', 'bad')
+            tell(now, false)
+            if (!calm()) table.current?.animate?.([0, 9, -8, 5, 0].map((dx) => ({ transform: `translate(${dx}px, ${-dx / 2}px)` })), 240)
+          } else if (now - sentAt > SEND_MS) tell(now, true)
+        }
+        if (!crashedAt && !music.playing()) music.start(map.tune, map.root, pace)
+        music.tick()
+        const part = crashedAt ? 0 : Math.min(1, rest)
+        x = cube.current.x + (part * SPEED) / STEPS
+        y = cube.current.y + (cube.current.ground ? 0 : part * cube.current.v)
+      }
+
+      const place = (element: HTMLElement | null | undefined, ax: number, ay: number, angle: number, size = 1) => {
+        if (element) element.style.transform = `translate(${ax * UNIT}cqw, ${(ABOVE - ay - 1) * UNIT}cqw) rotate(${angle}deg) scale(${size})`
+      }
+      if (camera.current) camera.current.style.transform = `translate3d(${(MINE_AT - x) * UNIT}cqw, 0, 0)`
+      if (far.current) far.current.style.transform = `translate3d(${-((x * 0.22 * UNIT) % 100)}cqw, 0, 0)`
+      place(self.current, MINE_AT, y, turn)
+      if (history.length === 0 || x - history[0]!.x > 0.55) history.unshift({ x, y, turn })
+      history.length = Math.min(history.length, TRAIL)
+      trail.current.forEach((element, i) => {
+        const spot = history[i]
+        if (!element) return
+        element.style.visibility = spot && !crashedAt ? 'visible' : 'hidden'
+        if (spot) place(element, MINE_AT + spot.x - x, spot.y, spot.turn, 0.8 - i * 0.1)
+      })
+      for (const [id, element] of ghosts.current) {
+        const spot = follow(id)
+        const near = Math.abs(spot.x - x) < WIDE
+        element.style.visibility = near && spot.go ? 'visible' : 'hidden'
+        if (near) place(element, MINE_AT + spot.x - x, spot.y, 0)
+      }
+      const scale = Math.max(track.length, ...live.runs.map((one) => one.best))
+      if (fill.current) fill.current.style.transform = `scaleX(${Math.min(1, x / scale)})`
+      if (meter.current) meter.current.textContent = `${Math.max(0, Math.floor(x))} m`
+      const index = Math.floor((x - MINE_AT) / CHUNK)
+      if (index !== shown) {
+        shown = index
+        setChunk(index)
+      }
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      music.stop()
+    }
+  }, [state.over])
+
+  function press(event: PointerEvent) {
+    unlock()
+    if (state.over) return
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    cube.current.held = true
+    cube.current.fresh = true
+  }
+  function release() {
+    unlock()
+    cube.current.held = false
+    cube.current.fresh = false
+  }
+
+  const last = state.time > PLAY_MS - 10_000 && !state.over
+  useEffect(() => {
+    if (last) say('Ostatnie 10 sekund!', 'ok')
+  }, [last])
+
+  const total = teamBest(runs, me.team)
+  const teams = server.scores({ ...state, time: Infinity })!
+  const place = 1 + new Set(Object.values(teams).filter((score) => score > (teams[me.id] ?? 0))).size
+  useEffect(() => {
+    if (!state.over) return
+    if (place === 1) sound.win()
+    else sound.lose()
+  }, [state.over])
+
+  const partner = players.find((player) => player.id !== me.id && player.team === me.team)
+  const scale = Math.max(track.length, ...runs.map((run) => run.best))
+  const { sky, far: distant, floor, box, edge } = map.look
+  const look = { '--sky': sky, '--far': distant, '--ground': floor, '--box': box, '--edge': edge } as CSSProperties
+
+  return (
+    <div className={css.game} style={look} data-testid="kostka" onPointerDown={press} onPointerUp={release} onPointerCancel={release}>
+      <div className={css.head}>
+        <Tabliczka label={partner ? 'Rekord pary' : 'Rekord'}>
+          <span key={Math.floor(total / 10)} className={css.points} data-testid="kostka-best">
+            {total} m
+          </span>
+        </Tabliczka>
+        <span ref={meter} className={css.meter} data-testid="kostka-meter" />
+      </div>
+      <div className={css.bar} aria-label="Rekordy graczy">
+        <div className={css.groove}>
+          <div ref={fill} className={css.fill} />
+        </div>
+        {runs.map((run) => {
+          const player = players.find(({ id }) => id === run.id)
+          if (!player) return null
+          return (
+            <span key={run.id} className={`${css.marker} ${run.id === me.id ? css.mine : ''}`} style={{ left: `${(Math.min(run.best, scale) / scale) * 100}%` }}>
+              <Postac bg={player.bg} ink={player.ink} />
+            </span>
+          )
+        })}
+      </div>
+      <div className={css.frame}>
+        <div className={css.under} />
+        <div ref={table} className={css.table} data-testid="kostka-field">
+          <div ref={far} className={css.parallax}>
+            <Tlo />
+          </div>
+          <div ref={camera} className={css.camera}>
+            {[-1, 0, 1, 2].map((shift) => (
+              <div key={chunk + shift} className={css.slot} style={{ left: `${(chunk + shift) * CHUNK * UNIT}cqw` }}>
+                <Kawalek track={track} index={chunk + shift} handicap={handicap} />
+              </div>
+            ))}
+            <div className={css.sign} style={{ left: `${4.5 * UNIT}cqw` }}>
+              <b>Próba {tries}</b>
+              <span>{map.name}</span>
+            </div>
+            {runs.map((run) => {
+              const player = players.find(({ id }) => id === run.id)
+              const spot = run.id === me.id ? planted : run.best
+              if (!player || spot < 3) return null
+              return (
+                <div key={run.id} className={`${css.flag} ${run.id === me.id ? css.own : ''}`} style={{ left: `${(spot + 0.5) * UNIT}cqw`, '--flag': player.bg } as CSSProperties}>
+                  <Postac bg={player.bg} ink={player.ink} />
+                </div>
+              )
+            })}
+            {crash && (
+              <div key={crash.n} className={css.crash} style={{ left: `${(crash.x + 0.5) * UNIT}cqw`, top: `${(ABOVE - crash.y - 0.5) * UNIT}cqw` }}>
+                <i className={css.flash} />
+                {Array.from({ length: 12 }, (_, i) => {
+                  const way = (i / 12) * 2 * Math.PI + 0.2
+                  const far = 14 + ((i * 7) % 12)
+                  const style = { background: i % 3 ? me.bg : '#fff', '--dx': `${Math.cos(way) * far}cqw`, '--dy': `${Math.sin(way) * far - 6}cqw`, '--size': `${1.6 + (i % 3) * 0.9}cqw` }
+                  return <i key={i} className={css.shard} style={style as CSSProperties} />
+                })}
+              </div>
+            )}
+          </div>
+          {players
+            .filter(({ id }) => id !== me.id)
+            .map((player) => (
+              <div
+                key={player.id}
+                ref={(element) => {
+                  if (element) ghosts.current.set(player.id, element)
+                  else ghosts.current.delete(player.id)
+                }}
+                className={`${css.body} ${css.ghost}`}
+                style={{ visibility: 'hidden' }}
+              >
+                <Kostka bg={player.bg} ink={player.ink} />
+              </div>
+            ))}
+          {Array.from({ length: TRAIL }, (_, i) => (
+            <div
+              key={i}
+              ref={(element) => {
+                trail.current[i] = element
+              }}
+              className={`${css.body} ${css.trail}`}
+              style={{ background: me.bg, opacity: 0.42 - i * 0.06, visibility: 'hidden' }}
+            />
+          ))}
+          <div ref={self} className={css.body} style={{ visibility: dead ? 'hidden' : 'visible' }} data-testid="kostka-me">
+            <Kostka bg={me.bg} ink={me.ink} />
+          </div>
+        </div>
+        {note && !state.over && (
+          <div key={`okrzyk-${note.n}`} className={css.shout} data-testid="kostka-note">
+            <Okrzyk ton={note.look} znika>
+              <span className={note.text.length > 8 ? css.long : ''}>{note.text}</span>
+            </Okrzyk>
+          </div>
+        )}
+        {!hopped && !state.over && <Podpowiedz>Stuknij, żeby skoczyć!</Podpowiedz>}
+        {state.over && (
+          <div className={css.ending}>
+            <Okrzyk ton={place === 1 ? 'good' : 'ok'}>
+              <span className={css.long}>{place === 1 ? 'Wygrywasz!' : `Miejsce ${place}.`}</span>
+            </Okrzyk>
+          </div>
+        )}
+        {state.over && (
+          <ol className={css.podium} data-testid="kostka-podium" data-mine={mine}>
+            {players
+              .map((player) => ({ player, score: teams[player.id] ?? 0 }))
+              .sort((a, b) => b.score - a.score || Number(b.player.id === me.id) - Number(a.player.id === me.id))
+              .slice(0, partner ? 2 : 3)
+              .map(({ player, score }) => (
+                <li key={player.id}>
+                  <Postac bg={player.bg} ink={player.ink} mood="happy" />
+                  <Imie bg={player.bg} ink={player.ink} me={player.id === me.id}>
+                    {player.id === me.id ? 'Ty' : player.name}
+                  </Imie>
+                  <span>{Math.floor(score)} m</span>
+                </li>
+              ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  )
+}

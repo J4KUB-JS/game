@@ -74,6 +74,15 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="45" cy="49" r="7" fill="var(--metal)" />
     </>
   ),
+  kostka: (
+    <>
+      <path d="M4 56h56" />
+      <path d="M36 56l9-19 9 19Z" fill="var(--red)" />
+      <path d="M14 12l24-5 5 24-24 5Z" fill="var(--blue)" />
+      <path d="M23 18v3M32 16v3M23 28q5 3 9-2" stroke="#fff" />
+      <path d="M4 26h6M6 38h8" />
+    </>
+  ),
   kurczak: (
     <>
       <path d="M27 12q-2-8 5-6 5-4 7 3 6 2 1 7Z" fill="var(--red)" />
@@ -131,13 +140,6 @@ const ICONS: Record<string, ReactNode> = {
     <>
       <ellipse cx="32" cy="50" rx="28" ry="8" fill="var(--metal)" />
       <g transform="translate(8 -6) scale(.8)">{MUG}</g>
-    </>
-  ),
-  shaker: (
-    <>
-      <path d="M18 27h28l-4 29q-10 4-20 0Z" fill="var(--red)" />
-      <path d="M19 27q0-12 8-13V6h10v8q8 1 8 13Z" fill="var(--light)" />
-      <path d="M6 20l6 3M4 34h7M58 20l-6 3M60 34h-7" />
     </>
   ),
   skrzynki: (
