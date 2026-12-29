@@ -271,6 +271,20 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             )}
         </div>
         {fog > 0 && <div className={css.fog} style={{ height: `${fog}%` }} />}
+        {splash.map(({ n, x, y, best }) =>
+          Array.from({ length: best ? 7 : 5 }, (_, i) => {
+            // Krople lecą nierówno i głównie w górę, bo to piana, a nie pierścień.
+            const [far, side] = [30 + ((i * 29 + n * 13) % 45), ((i + 0.5) / (best ? 7 : 5) - 0.5) * 3.6]
+            const style = {
+              left: `${x}%`,
+              top: `${y}%`,
+              '--dx': `${Math.sin(side) * far}px`,
+              '--dy': `${-Math.cos(side) * far}px`,
+              '--size': `${10 + ((i * 5 + n) % 4) * 4}px`,
+            }
+            return <i key={`piana-${n}-${i}`} className={css.drop} style={style as CSSProperties} />
+          }),
+        )}
         {splash.map(({ n, x, y, text, best }) => (
           <b key={`plus-${n}`} className={`${css.plus} ${best ? css.best : ''}`} style={{ left: `${x}%`, top: `${y}%` }}>
             {text}
