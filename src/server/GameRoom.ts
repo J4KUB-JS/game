@@ -31,6 +31,7 @@ import {
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
 import { difficultyOf, type Phase } from '../shared/round.ts'
+import { Opinions } from '../shared/opinie.ts'
 import { canHit, SABOTAGES, winnersOf, type Hit } from '../shared/sabotage.ts'
 import { cleanSettings, getsTask, wheelFor } from '../shared/settings.ts'
 import { GameState, HitState, Player } from '../shared/state.ts'
@@ -69,6 +70,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private scores = new Map<string, number>()
   /** Kto choć przez chwilę był połączony w trakcie minigry. Nieobecny przez całą grę nie pije. */
   private present = new Set<string>()
+  private opinions = new Opinions()
 
   /** Gry, które już były w tym pokoju, i ile rund temu był pojedynek. Rewanż gra dalej tymi, których nie było. */
   private played: string[] = []
@@ -155,6 +157,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     rematch: (client: Client) => {
       if (this.state.phase === 'podium' && this.canPlay(client)) this.startEvening()
     },
+    opinia: (client: Client, draft: unknown) => {
+      // Odpowiedź potwierdza zapis.
+      if (this.opinions.write(this.state, client.sessionId, draft)) this.sendOpinions(client)
+    },
+    opinie: (client: Client) => this.sendOpinions(client),
   }
 
   async onCreate() {
@@ -235,6 +242,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       present: [...this.present],
       played: this.played,
       sinceDuel: this.sinceDuel,
+      opinions: this.opinions.save(),
       sharedMs: this.sharedGame?.elapsedMs ?? 0,
     }
   }
@@ -246,6 +254,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.present = new Set(cached.present)
     this.played = cached.played
     this.sinceDuel = cached.sinceDuel
+    this.opinions = new Opinions(cached.opinions)
     // Stan pokoju już wrócił, ale odliczanie fazy zginęło ze starym serwerem.
     this.enterPhase(this.state.phase)
     // Wspólna gra idzie dalej od ostatniego stanu, bez drugiego odliczania.
@@ -314,8 +323,13 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sharedGame.start(() => init(logic), elapsedMs)
   }
 
+  private sendOpinions(client: Client) {
+    client.send('opinie', this.opinions.visibleTo(this.state, client.sessionId))
+  }
+
   private startEvening() {
     for (const player of this.state.players.values()) player.assign({ points: 0, plays: 0, solos: 0, justDrank: false })
+    this.opinions.nextMatch()
     this.state.round = 0
     this.startRound()
   }

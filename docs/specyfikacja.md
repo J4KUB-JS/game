@@ -34,7 +34,11 @@ Wieczór to domyślnie 12 rund. Na końcu jest podium i rewanż jednym przyciski
 | 2 na 2 | 4 | Cała przegrana para |
 | Jeden na resztę | 3 | Samotny pije podwójnie albo każdy z reszty pojedynczo |
 
-Stawki na kole: łyk, dwa łyki, zadanie, zwycięzca rozdaje dwa łyki. Każdy może w pokoju włączyć „bez alkoholu” i wtedy zawsze dostaje zadanie zamiast łyka.
+Stawki na kole: szot, zadanie albo zwycięzca wybiera, kto dostaje karę. W jednej rundzie nikt nie pije więcej niż jednego szota. Każdy może w pokoju włączyć „bez alkoholu” i wtedy zawsze dostaje zadanie zamiast szota.
+
+Gospodarz ustawia w lobby liczbę gier (6, 9, 12, 18), szoty (co kilka rund, każda przegrana, bez szotów), pojedynki i długość przerw. Gra wraca dopiero, gdy przejdą wszystkie. Przy trzech i więcej osobach po pojedynku są co najmniej trzy rundy dla całego stołu, a gra może wymagać większej ekipy polem `minPlayers`.
+
+Po grze przegrany klika „Zrobione”, a zwycięzca „Widziałem” i wybiera sabotaż albo odpuszcza. „Dalej” działa, gdy stół zrobił swoje, a po minucie można pominąć. Każdy może ocenić grę; zestawienie opinii jest na podium.
 
 Kto nie gra w pojedynku albo w 2 na 2, obstawia zwycięzcę. Propozycja: trafienie daje 1 punkt, pudło kosztuje łyk.
 

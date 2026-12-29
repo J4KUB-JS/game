@@ -7,6 +7,7 @@ import { TaskTimer } from './TaskTimer.tsx'
 import css from './game.module.css'
 import { Czekamy, Kary, Prezent, todosIn } from './PoRundzie.tsx'
 import own from './porundzie.module.css'
+import { OpinionCard, OpinionSummary } from './Opinie.tsx'
 import { SabotagePicker } from './SabotagePicker.tsx'
 import { leaveRoom, send } from './session.ts'
 import { listNames } from './Sides.tsx'
@@ -69,6 +70,7 @@ export function Result(props: ScreenProps) {
           Nie czekamy, grajmy dalej
         </button>
       )}
+      <OpinionCard room={room} state={state} />
       <Table state={state} myId={myId} gains />
       <Advance state={state} ready={ready && !waiting} onClick={next}>
         {waiting ? waitingText(slow, state, myId) : isLast ? 'Na podium' : 'Dalej'}
@@ -119,6 +121,7 @@ export function Podium({ room, state, myId }: ScreenProps) {
         ))}
       </div>
       <Table state={state} myId={myId} />
+      <OpinionSummary room={room} />
       <Advance state={state} ready onClick={() => send(room, 'rematch', null)}>
         Rewanż
       </Advance>
