@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { fresh, pack, replay, type Notes } from './podglad.ts'
 import { seededRandom } from '../../src/shared/random.ts'
 import { draw, drawGround, type Effects } from './draw.ts'
 import {
@@ -390,4 +391,52 @@ test('rysunek przechodzi całą grę bez błędu i bez złych liczb', () => {
     expect(effects.built.size).toBe(0)
   }
   expect(calls).toBeGreaterThan(1000)
+})
+
+describe('podgląd dla widza', () => {
+  test('widz odtwarza całe miasto z małych obrazów, także gdy dołączy w środku', () => {
+    const [seed, difficulty, handicap] = [7919, 10, 0.37]
+    const game = create(seed, difficulty, handicap)
+    const notes: Notes = fresh()
+    const early = create(seed, difficulty, 0)
+    let sent = ''
+    while (game.steps < END_STEPS) {
+      const house = openHouses(game)[0]
+      if (house && game.steps % 120 === 119) {
+        const cells = cheapest(game, house.cell, shopOf(game, house.color), 0.5)
+        notes.log(game, cells)
+        build(game, cells)
+      }
+      step(game)
+      if (game.steps % 8) continue
+      const image = pack(game.steps * STEP_MS, handicap, notes)
+      sent = JSON.stringify(image)
+      expect(JSON.parse(sent)).toEqual(image)
+      expect(sent.length).toBeLessThan(1024)
+      replay(early, JSON.parse(sent), game.steps * STEP_MS, { seed, difficulty })
+      expect(early.steps).toBe(game.steps)
+      expect(early.cars).toEqual(game.cars)
+    }
+    const late = create(seed, difficulty, 0)
+    replay(late, JSON.parse(sent), DURATION_MS, { seed, difficulty })
+    expect(game.deliveries).toBeGreaterThan(0)
+    for (const seen of [early, late]) {
+      expect(seen.deliveries).toBe(game.deliveries)
+      expect(seen.roads).toEqual(game.roads)
+      expect(seen.cars.map(carPose)).toEqual(game.cars.map(carPose))
+    }
+  })
+
+  test('najgorszy przypadek też mieści się w 1 KB: każde pole osobno i długi rysunek pod palcem', () => {
+    const notes = fresh()
+    const game = create(1, 1, 0)
+    game.steps = 2300
+    for (let cell = 0; cell < CELLS; cell++) {
+      notes.log(game, [cell])
+      build(game, [cell])
+    }
+    const all = Array.from({ length: CELLS }, (_, cell) => cell)
+    const image = pack(39_999, 0.123456789, { ...notes, touched: true, missed: true, draft: { path: all, ok: true }, failed: { path: all, ms: 39_999 } })
+    expect(JSON.stringify(image).length).toBeLessThan(1024)
+  })
 })

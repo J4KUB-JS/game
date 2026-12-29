@@ -6,16 +6,9 @@ import { Postac, type Mood } from '../wspolne/Postac.tsx'
 import { HEIGHT, MEET, Marks, Room, Scene, WIDTH } from './Scene.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
 import { TOASTS, TRICK_AT, grade, isHit, isOpen, missed, plan, points, streakOf, turned, way, windowMs, type Grade } from './logic.ts'
+import { pack, unpack, type Obraz, type Result } from './podglad.ts'
+import { Tasma } from './tasma.ts'
 import css from './zdrowie.module.css'
-
-interface Result {
-  grade: Grade
-  gain: number
-  /** Pomyłka w ms, ujemna przed zetknięciem. */
-  error: number
-  /** Gdzie był kufel, gdy zapadł wynik. Kółko zostaje w tym miejscu i pokazuje, ile zabrakło. */
-  part: number
-}
 
 const WORDS: Record<Grade, string> = {
   perfect: 'Idealnie!',
@@ -33,14 +26,19 @@ function note({ grade, error }: Result): string {
   return ''
 }
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+export function View({ me, difficulty, handicap, seed, finish, share, frame: image }: ViewProps) {
+  /** Ekran widza: zamiast zegara i palca prowadzą go obrazy od grającego. Bez dźwięku, bo gra telefon grającego. */
+  const watching = image !== undefined
+  const [tape] = useState(() => new Tasma<Obraz>(({ ms }) => ms))
+  const tell = useRef(share)
+  tell.current = share
   const [toasts] = useState(() => plan(seed, difficulty))
   const [now, setNow] = useState(0)
   /** Wyniki po kolei, razem z toastami na niby. */
   const [results, setResults] = useState<Result[]>([])
   const root = useRef<HTMLDivElement>(null)
   const live = useRef({ begin: 0, index: 0, tapped: false, over: false, teased: -1, results: [] as Result[] })
-  const margin = windowMs(difficulty, handicap)
+  const margin = windowMs(difficulty, (image as Obraz | null | undefined)?.h ?? handicap)
 
   function settle(result: Grade, ms: number) {
     const game = live.current
@@ -54,22 +52,28 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     setResults(game.results)
     // Zaległe toasty po odblokowaniu telefonu liczą się po cichu, bez serii trąbek naraz.
     if (ms >= toast.end) return
+    celebrate(result, streak, last)
+  }
 
+  /** Dźwięk, wibracja i konfetti po wyniku. Widz dostaje tylko to, co widać. */
+  function celebrate(result: Grade, streak: number, last: boolean) {
+    const sing: typeof play = (...notes) => watching || play(...notes)
+    const hum: typeof buzz = (pattern) => watching || buzz(pattern)
     if (isHit(result)) {
       // Brzęk szkła, a nad nim nuta tym wyższa, im dłuższa seria.
-      play([2093, 3136, 4186], 12, 'sine')
-      play(last ? [...WIN, 1319, 1568] : result === 'perfect' ? [rising(streak), rising(streak + 2), rising(streak + 4)] : [rising(streak)])
-      buzz(last ? [40, 40, 120] : result === 'perfect' ? 45 : 25)
+      sing([2093, 3136, 4186], 12, 'sine')
+      sing(last ? [...WIN, 1319, 1568] : result === 'perfect' ? [rising(streak), rising(streak + 2), rising(streak + 4)] : [rising(streak)])
+      hum(last ? [40, 40, 120] : result === 'perfect' ? 45 : 25)
       const { clientWidth: w, clientHeight: h } = root.current!
       const scale = Math.max(w / WIDTH, h / HEIGHT)
       const y = 100 - (((HEIGHT - MEET.y + 20) * scale) / h) * 100
       burst(root.current, 50, y, last ? 60 : (result === 'perfect' ? 26 : 12) + streak * 3, ['#fff', '#f29a1f', '#ffc928', me.bg])
       if (result === 'perfect') shake(root.current)
     } else if (result === 'dodged') {
-      play([rising(1), rising(3)])
+      sing([rising(1), rising(3)])
     } else {
-      play(FAIL, 100, 'sawtooth')
-      buzz([80, 40, 80])
+      sing(FAIL, 100, 'sawtooth')
+      hum([80, 40, 80])
       shake(root.current)
     }
   }
@@ -93,8 +97,38 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     return false
   }
 
+  useEffect(() => {
+    if (image) tape.add(image as Obraz, performance.now())
+  }, [image])
+
+  // Zegar widza: wyniki pojawiają się w tej samej chwili gry co u grającego.
+  useEffect(() => {
+    if (!watching) return
+    const game = live.current
+    let begun = false
+    let request = requestAnimationFrame(function draw() {
+      const ms = tape.now(performance.now())
+      if (ms !== null) {
+        const seen = unpack(tape.images.at(-1)!, toasts, ms)
+        const count = seen.results.length
+        const fresh = begun && count === game.results.length + 1 && count === seen.index + 1
+        game.index = seen.index
+        begun = true
+        if (count !== game.results.length || seen.results.at(-1)?.gain !== game.results.at(-1)?.gain) {
+          game.results = seen.results
+          setResults(seen.results)
+        }
+        if (fresh) celebrate(seen.results.at(-1)!.grade, streakOf(seen.results.slice(0, -1).map((r) => r.grade)), seen.index === toasts.length - 1)
+        setNow(ms)
+      }
+      request = requestAnimationFrame(draw)
+    })
+    return () => cancelAnimationFrame(request)
+  }, [])
+
   // Jeden zegar na całą grę, żeby na wszystkich telefonach przy stole kufle szły razem.
   useEffect(() => {
+    if (watching) return
     const game = live.current
     game.begin = performance.now()
     // Tam, gdzie wystarczy wcześniejsze dotknięcie strony, słychać już pierwszy toast.
@@ -120,6 +154,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       }
       // Bez flushSync kółko byłoby na ekranie o klatkę za zegarem, który ocenia stuknięcie.
       flushSync(() => setNow(ms))
+      tell.current?.(pack(ms, handicap, game.results))
       frame = requestAnimationFrame(draw)
     })
     return () => {
@@ -161,7 +196,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const extra = result && [result.gain > 0 ? `+${result.gain}` : result.gain || '', note(result)].filter(Boolean).join(' · ')
 
   return (
-    <div ref={root} className={css.game} onPointerDown={tap} onPointerUp={unlock}>
+    <div ref={root} className={css.game} onPointerDown={watching ? undefined : tap} onPointerUp={watching ? undefined : unlock}>
       <Room />
       <Scene guest={toast.guest} part={part} grade={result?.grade ?? null} open={open} tease={tease} streak={streak} golden={golden} sleeve={me.bg} teach={teach} />
       <div className={css.me}>

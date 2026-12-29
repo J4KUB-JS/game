@@ -4,7 +4,9 @@ import { Okrzyk, Podpowiedz, Tabliczka } from '../wspolne/Klocki.tsx'
 import { Postac } from '../wspolne/Postac.tsx'
 import { BLEED, Sprites, draw, drawGround, drawRoads, type Effects } from './draw.ts'
 import { COLS, END_STEPS, ROWS, STEP_MS, advance, build, buildingNear, connection, create, extend, firstRoute, mateAt, score, trace, type Building } from './logic.ts'
+import { fresh, pack, read, replay, type Obraz } from './podglad.ts'
 import { drawTable } from './stol.ts'
+import { Tasma } from './tasma.ts'
 import css from './korki.module.css'
 
 const END_MS = END_STEPS * STEP_MS
@@ -22,7 +24,13 @@ interface Finger {
   path: number[]
 }
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+export function View({ me, difficulty, handicap, seed, finish, share, frame: image }: ViewProps) {
+  /** Ekran widza: miasto prowadzą obrazy od grającego, a nie palec. */
+  const watching = image !== undefined
+  const [tape] = useState(() => new Tasma<Obraz>(({ ms }) => ms))
+  const [notes] = useState(fresh)
+  const tell = useRef(share)
+  tell.current = share
   const [game] = useState(() => create(seed, difficulty, handicap))
   const [effects] = useState<Effects>(() => ({ pops: [], built: new Map(), draft: null, failed: null, hint: firstRoute(game) }))
   const root = useRef<HTMLDivElement>(null)
@@ -41,6 +49,10 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [missed, setMissed] = useState(false)
   const [started, setStarted] = useState(false)
   const [over, setOver] = useState(false)
+
+  useEffect(() => {
+    if (image) tape.add(image as Obraz, performance.now())
+  }, [image])
 
   useEffect(() => {
     const node = canvas.current!
@@ -75,8 +87,31 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       drawn = ''
     }
 
+    let failedAt = -1
+    /** Widz: miasto z chwili, którą pokazuje taśma. */
+    const follow = (now: number) => {
+      const ms = tape.now(now)
+      if (ms === null) return
+      const { h, b, t, m, d, o, f } = tape.images.at(-1)!
+      const before = game.steps
+      const added = replay(game, { ms, h, b }, ms, { seed, difficulty })
+      // Kto dołączył w środku gry, nie ogląda naraz wszystkich dostaw i budów.
+      if (game.steps < before || game.steps - before > 60) game.events.length = 0
+      else for (const cell of added) effects.built.set(cell, now)
+      const path = read(d ?? '')
+      const from = game.buildings.find(({ cell }) => cell === path[0])
+      effects.draft = from ? { start: from, path, ok: o === 1 } : null
+      if (t) effects.hint = null
+      if (f && f[1] !== failedAt) effects.failed = { path: read(f[0]), at: now }
+      failedAt = f?.[1] ?? -1
+      setMissed(m === 1)
+      setStarted(b.length > 0)
+      setOver(ms >= END_MS)
+    }
+
     const update = (now: number) => {
-      advance(game, now - start.current)
+      if (watching) follow(now)
+      else advance(game, now - start.current)
       for (const { cell } of game.events) {
         effects.pops.push({ cell, at: now })
         joyAt = now
@@ -96,6 +131,11 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         drawRoads(roads.current!.getContext('2d')!, game)
       }
       draw(ctx, game, effects, now, calm.matches, sprites)
+      if (!watching) {
+        // Nieudany rysunek znika sam, wtedy znika też z obrazu.
+        if (!effects.failed) notes.failed = null
+        tell.current?.(pack(now - start.current, handicap, { ...notes, draft: effects.draft }))
+      }
       frame = requestAnimationFrame(paint)
     }
 
@@ -108,7 +148,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     observer.observe(roads.current!)
 
     // Koniec idzie z zegara, a nie z klatek: zasłonięta karta nie rysuje, a wynik i tak musi wyjść.
-    let timer = setTimeout(() => {
+    let timer = watching ? undefined : setTimeout(() => {
       const now = performance.now()
       update(Math.max(now, start.current + END_MS + 1))
       finger.current = null
@@ -141,10 +181,12 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     const { x, y } = place(event)
     const start = buildingNear(game, x, y)
     setMissed(!start)
+    notes.missed = !start
     if (!start) return
     event.currentTarget.setPointerCapture(event.pointerId)
     finger.current = { id: event.pointerId, cell: start.cell, x, y, start, path: [start.cell] }
     effects.hint = null
+    notes.touched = true
   }
 
   function move(event: PointerEvent) {
@@ -162,17 +204,22 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     effects.draft = { start: from.start, path: from.path, ok: connection(game, from.start, from.path) !== null }
   }
 
-  function finishRoad({ start, path }: Finger) {
+  function finishRoad({ start: from, path }: Finger) {
     const now = performance.now()
-    const cells = connection(game, start, path)
+    const cells = connection(game, from, path)
     finger.current = null
     effects.draft = null
     setMissed(!cells)
+    notes.missed = !cells
     if (cells) {
+      notes.log(game, cells)
       build(game, cells)
       for (const cell of cells) effects.built.set(cell, now)
       setStarted(true)
-    } else if (path.length > 1) effects.failed = { path, at: now }
+    } else if (path.length > 1) {
+      effects.failed = { path, at: now }
+      notes.failed = { path, ms: now - start.current }
+    }
   }
 
   function release(event: PointerEvent) {
@@ -187,7 +234,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }
 
   return (
-    <div ref={root} className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={cancel}>
+    <div ref={root} className={css.game} {...(!watching && { onPointerDown: press, onPointerMove: move, onPointerUp: release, onPointerCancel: cancel })}>
       <div className={css.board}>
         <canvas ref={roads} className={css.roads} />
         <div className={css.who}>
