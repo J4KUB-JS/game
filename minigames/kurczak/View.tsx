@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Podpowiedz, Tabliczka } from '../wspolne/Klocki.tsx'
 import css from './kurczak.module.css'
 import { COLS, PLAY_MS, gesture, newGame, press, rowAt, score, shift, step, type Game, type Lane, type Move } from './logic.ts'
 
@@ -11,6 +12,8 @@ const ROW = 0.84
 const CURB = 0.13
 const INK = '#17120e'
 const RED = '#d92b12'
+/** Okrzyk szybko znika, bo zasłania ulicę przed kurczakiem. */
+const SHOUT_MS = 800
 const SHOUTS = ['ŁUP!', 'PLASK!', 'GDAAK!', 'AUĆ!']
 
 interface Finger {
@@ -24,6 +27,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [best, setBest] = useState(0)
   const [started, setStarted] = useState(false)
   const [over, setOver] = useState(false)
+  const [shout, setShout] = useState<Shout | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const start = useRef(0)
   const fingers = useRef(new Map<number, Finger>())
@@ -33,11 +37,13 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   useEffect(() => {
     start.current = performance.now()
     const node = canvas.current!
-    const scene = new Scene(node, game, me.bg, matchMedia('(prefers-reduced-motion: reduce)').matches)
+    const scene = new Scene(node, game, me.bg, matchMedia('(prefers-reduced-motion: reduce)').matches, setShout)
     const resize = () => scene.resize(node.clientWidth, node.clientHeight)
     const observer = new ResizeObserver(resize)
     observer.observe(node)
     resize()
+    // Napisy na autach są w gotowych obrazkach, więc obrazki czekają na czcionkę.
+    void document.fonts.load('40px "Titan One"').then(() => scene.forget())
 
     let frame = requestAnimationFrame(function draw() {
       const now = performance.now() - start.current
@@ -60,6 +66,12 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       observer.disconnect()
     }
   }, [])
+
+  useEffect(() => {
+    if (!shout) return
+    const timer = setTimeout(() => setShout(null), SHOUT_MS)
+    return () => clearTimeout(timer)
+  }, [shout])
 
   function hop(move: Move) {
     press(game, move, performance.now() - start.current)
@@ -101,21 +113,25 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       onPointerCancel={(event) => fingers.current.delete(event.pointerId)}
     >
       <canvas className={css.canvas} ref={canvas} />
-      <p className={css.rows} key={best} data-testid="kurczak-rows">
-        {best}
-      </p>
-      {!started && (
-        <p className={css.hint}>
-          <span>Stuknij: skok</span>
-          <span>Przesuń: w bok</span>
-        </p>
+      <Tabliczka label="Rząd">
+        <span className={css.rows} key={best} data-testid="kurczak-rows">
+          {best}
+        </span>
+      </Tabliczka>
+      {!started && !over && (
+        <Podpowiedz>
+          Stuknij: skok
+          <br />
+          Przesuń: w bok
+        </Podpowiedz>
       )}
-      {over && (
-        <p className={css.end}>
-          Koniec!
-          <small>Rząd {best}</small>
-        </p>
+      {shout && !over && (
+        <div className={css.shout} key={shout.born}>
+          <Okrzyk ton={shout.good ? 'good' : 'bad'}>{shout.text}</Okrzyk>
+        </div>
       )}
+      {over && <Okrzyk ton="good">Koniec!</Okrzyk>}
+      {over && <Podpowiedz>Rząd {best}</Podpowiedz>}
     </div>
   )
 }
@@ -134,8 +150,7 @@ interface Bit {
 
 interface Shout {
   text: string
-  x: number
-  row: number
+  good: boolean
   born: number
 }
 
@@ -144,9 +159,19 @@ const speck = (a: number, b: number) => {
   const value = Math.sin(a * 127.1 + b * 311.7) * 43758.5453
   return value - Math.floor(value)
 }
-const pick = <T,>(list: readonly T[], at: number): T => list[Math.floor(at * list.length)]!
 
-/** Rysuje grę. Sama niczego nie rozstrzyga: czyta stan i czas. */
+
+/** Gotowy obrazek i jego lewy górny róg względem punktu na ziemi, w pikselach ekranu. */
+interface Image {
+  canvas: HTMLCanvasElement
+  left: number
+  top: number
+}
+
+/**
+ * Rysuje grę. Sama niczego nie rozstrzyga: czyta stan i czas. Auta, ozdoby i rzędy ulicy są gotowymi obrazkami,
+ * bo rysowanie ich kształtów w każdej klatce było najdroższą częścią gry. Kształtami rysuje się tylko kurczak.
+ */
 class Scene {
   private readonly c: CanvasRenderingContext2D
   private width = 0
@@ -155,7 +180,9 @@ class Scene {
   private camera = 0
   private last = 0
   private bits: Bit[] = []
-  private shouts: Shout[] = []
+  private density = 1
+  private readonly images = new Map<string, Image>()
+  private readonly rows = new Map<number, HTMLCanvasElement>()
   private hits = 0
   private best = 0
   private lastHop: Game['hop'] = null
@@ -166,18 +193,49 @@ class Scene {
     private readonly game: Game,
     private readonly scarf: string,
     private readonly calm: boolean,
+    private readonly onShout: (shout: Shout) => void,
   ) {
-    this.c = canvas.getContext('2d')!
+    this.c = canvas.getContext('2d', { alpha: false })!
   }
 
   resize(width: number, height: number) {
-    const density = Math.min(2, devicePixelRatio || 1)
+    const density = (this.density = Math.min(2, devicePixelRatio || 1))
     this.width = width
     this.height = height
     this.cell = Math.min(width / VIEW_COLS, height / 9)
     this.canvas.width = Math.round(width * density)
     this.canvas.height = Math.round(height * density)
     this.c.setTransform(density, 0, 0, density, 0, 0)
+    this.forget()
+  }
+
+  /** Obrazki zrobią się od nowa, w nowym rozmiarze albo z wczytaną czcionką. */
+  forget() {
+    this.images.clear()
+    this.rows.clear()
+  }
+
+  private snap(value: number) {
+    return Math.round(value * this.density) / this.density
+  }
+
+  /** Stawia gotowy obrazek na ziemi w punkcie (x, y). `half` i `up` to jego zasięg w polach. */
+  private stamp(key: string, x: number, y: number, half: number, up: number, dir: number, paint: (c: CanvasRenderingContext2D) => void) {
+    const { cell, density } = this
+    let image = this.images.get(key)
+    if (!image) {
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.ceil(half * 2 * cell * density)
+      canvas.height = Math.ceil((up + 0.4) * cell * density)
+      const c = canvas.getContext('2d')!
+      c.translate(canvas.width / 2, up * cell * density)
+      c.scale(cell * density * dir, cell * density)
+      pen(c)
+      paint(c)
+      image = { canvas, left: canvas.width / 2 / density, top: up * cell }
+      this.images.set(key, image)
+    }
+    this.c.drawImage(image.canvas, this.snap(x - image.left), this.snap(y - image.top), image.canvas.width / density, image.canvas.height / density)
   }
 
   private x(col: number) {
@@ -205,6 +263,7 @@ class Scene {
 
     const bottom = Math.floor(this.camera - (this.height * 0.3) / (cell * ROW)) - 2
     const top = Math.ceil(this.camera + (this.height * 0.7) / (cell * ROW)) + 1
+    for (const row of this.rows.keys()) if (row < bottom || row > top) this.rows.delete(row)
     for (let row = top; row >= bottom; row--) this.ground(row)
     for (let row = top; row >= bottom; row--) {
       const here = Math.floor(hen.row + 0.001) === row
@@ -228,12 +287,12 @@ class Scene {
     this.lastHop = game.hop
     if (game.hits > this.hits) {
       this.hits = game.hits
-      this.shouts.push({ text: SHOUTS[this.hits % SHOUTS.length]!, x: game.hitX, row: game.hitRow + 1, born: now })
+      this.onShout({ text: SHOUTS[this.hits % SHOUTS.length]!, good: false, born: now })
       for (let i = 0; i < 14; i++)
         this.bit(game.hitX, game.hitRow, 0.4, (speck(i, this.hits) - 0.5) * 6, 1.5 + speck(this.hits, i) * 3, 900, 0.13, i % 4 ? '#fff6e3' : this.scarf, now)
     }
     if (Math.floor(game.best / 10) > Math.floor(this.best / 10))
-      this.shouts.push({ text: `${Math.floor(game.best / 10) * 10}!`, x: game.col, row: game.row + 1, born: now })
+      this.onShout({ text: `${Math.floor(game.best / 10) * 10}!`, good: true, born: now })
     this.best = game.best
   }
 
@@ -299,9 +358,26 @@ class Scene {
     return hen
   }
 
+  /** Rząd ulicy rysuje się raz, gdy wjeżdża na ekran. Potem tylko się przesuwa. */
   private ground(row: number) {
-    const { c, cell, width } = this
-    const front = this.y(row)
+    const { cell, width, density } = this
+    const above = cell * (ROW + CURB) + 4
+    let canvas = this.rows.get(row)
+    if (!canvas) {
+      canvas = document.createElement('canvas')
+      canvas.width = Math.ceil((width + 40) * density)
+      canvas.height = Math.ceil((above + 4) * density)
+      const c = canvas.getContext('2d')!
+      c.setTransform(density, 0, 0, density, 20 * density, above * density)
+      this.paintRow(c, row)
+      this.rows.set(row, canvas)
+    }
+    this.c.drawImage(canvas, -20, this.snap(this.y(row) - above), canvas.width / density, canvas.height / density)
+  }
+
+  private paintRow(c: CanvasRenderingContext2D, row: number) {
+    const { cell, width } = this
+    const front = 0
     const depth = cell * ROW
     const at = rowAt(this.game.street, row)
     const side = Math.ceil(width / 2 / cell) + 1
@@ -312,11 +388,27 @@ class Scene {
       for (let col = middle - side; col <= middle + side; col++) {
         const inside = col >= 0 && col < COLS
         const even = (row + col) % 2 === 0
-        c.fillStyle = inside ? (even ? '#ffd255' : '#ffc02e') : even ? '#e59a2c' : '#d98c22'
+        c.fillStyle = inside ? (even ? '#8593c6' : '#7886ba') : even ? '#47568f' : '#3f4d84'
         c.fillRect(this.x(col - 0.5), front - depth - lift, cell + 1, depth + 1)
+        // Jaśniejsza krawędź płyty od strony światła
+        c.fillStyle = inside ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.08)'
+        c.fillRect(this.x(col - 0.5) + 2, front - depth - lift + 2, cell - 4, 2)
+        if (inside && speck(col, row + 0.5) < 0.16) {
+          c.strokeStyle = 'rgba(23, 18, 14, 0.28)'
+          c.lineWidth = 2
+          c.beginPath()
+          c.moveTo(this.x(col - 0.3), front - depth * 0.8)
+          c.lineTo(this.x(col - 0.05), front - depth * 0.6)
+          c.lineTo(this.x(col - 0.12), front - depth * 0.4)
+          c.stroke()
+        }
       }
-      c.fillStyle = '#b5651a'
+      c.fillStyle = '#929daa'
       c.fillRect(-20, front - lift, width + 40, lift)
+      c.fillStyle = '#d3dae2'
+      c.fillRect(-20, front - lift, width + 40, lift * 0.45)
+      c.fillStyle = INK
+      for (let col = middle - side; col <= middle + side; col++) c.fillRect(this.x(col), front - lift, 2, lift)
       c.fillStyle = INK
       c.fillRect(-20, front - 2, width + 40, 3)
       if (rowAt(this.game.street, row + 1).kind === 'lane') c.fillRect(-20, front - depth - lift - 1, width + 40, 3)
@@ -358,12 +450,13 @@ class Scene {
     for (let col = middle - side; col <= middle + side; col++) {
       const outside = col < 0 || col >= COLS
       if (!outside && !at.blocked.includes(col) && row !== -1) continue
-      this.unit(this.x(col), this.y(row) - cell * (CURB + 0.2), 1, () => {
-        const kind = speck(row, col)
-        if (outside && kind < 0.4) lamp(this.c)
-        else if (kind < 0.7) planter(this.c, kind)
-        else crates(this.c)
-      })
+      const x = this.x(col)
+      const y = this.y(row) - cell * (CURB + 0.2)
+      const kind = speck(row, col)
+      // Latarnie co trzeci rząd, żeby słupy na siebie nie wchodziły.
+      if (outside && row % 3 === 0) this.stamp('latarnia', x, y, 1, 1.8, 1, lamp)
+      else if (kind < 0.6) this.stamp(`donica ${kind < 0.3}`, x, y, 0.6, 1.1, 1, (c) => planter(c, kind < 0.3))
+      else this.stamp('skrzynki', x, y, 0.6, 1.2, 1, crates)
     }
   }
 
@@ -376,13 +469,26 @@ class Scene {
       for (let x = edge + first; x < to + 2; x += lane.period) {
         if (x + len < from - 2) continue
         const bob = this.calm ? 0 : Math.sin(now / 60 + i * 2 + row) * 0.012
-        this.unit(this.x(x + len / 2), this.y(row) - this.cell * (0.16 + bob), lane.dir, () => {
-          const tint = speck(row, i + 5)
-          if (lane.vehicle === 'taxi') taxi(this.c, tint, lane.dir)
-          else if (lane.vehicle === 'scooter') scooter(this.c, tint)
-          else if (lane.vehicle === 'bus') bus(this.c, now, lane.dir)
-          else keg(this.c, ((time / 1000) * lane.speed) / 0.45 + i, this.calm ? 0 : now)
-        })
+        const left = this.x(x + len / 2)
+        const ground = this.y(row) - this.cell * (0.16 + bob)
+        const tint = Math.floor(speck(row, i + 5) * 3)
+        const { dir } = lane
+        if (lane.vehicle === 'taxi') this.stamp(`taxi ${tint} ${dir}`, left, ground, 2.25, 1.3, dir, (c) => taxi(c, tint, dir))
+        else if (lane.vehicle === 'scooter') this.stamp(`skuter ${tint} ${dir}`, left, ground, 1.85, 1.3, dir, (c) => scooter(c, tint))
+        else if (lane.vehicle === 'bus') {
+          // Cztery klatki podskoków w środku wystarczą.
+          const beat = this.calm ? 0 : Math.floor(now / 150) % 4
+          this.stamp(`bus ${beat} ${dir}`, left, ground, 3.05, 1.35, dir, (c) => bus(c, beat, dir))
+        } else {
+          const puff = this.calm ? 0 : Math.floor(now / 110) % 4
+          this.stamp(`beczka ${puff} ${dir}`, left, ground, 1.15, 1.2, dir, (c) => keg(c, puff))
+          const { c, cell } = this
+          c.save()
+          c.translate(left, ground - cell * 0.45)
+          c.rotate((((time / 1000) * lane.speed) / 0.45 + i) * dir)
+          this.stamp('dno', 0, 0, 0.45, 0.45, 1, lid)
+          c.restore()
+        }
       }
     })
   }
@@ -393,10 +499,7 @@ class Scene {
     c.save()
     c.translate(x, y)
     c.scale(cell * dir, cell)
-    c.lineWidth = 0.065
-    c.lineJoin = 'round'
-    c.lineCap = 'round'
-    c.strokeStyle = INK
+    pen(c)
     paint()
     c.restore()
   }
@@ -426,20 +529,15 @@ class Scene {
       c.stroke()
     }
     c.globalAlpha = 1
-
-    this.shouts = this.shouts.filter((shout) => now - shout.born < 750)
-    for (const { text, x, row, born } of this.shouts) {
-      const part = (now - born) / 750
-      const grow = this.calm ? 1 : Math.min(1, part * 7) * (1 + 0.25 * Math.max(0, 1 - part * 4))
-      c.save()
-      c.translate(Math.min(this.width - cell * 1.6, Math.max(cell * 1.6, this.x(x))), this.y(row) - cell * (0.3 + part * 0.6))
-      c.rotate(-0.12)
-      c.scale(grow, grow)
-      c.globalAlpha = Math.min(1, (1 - part) * 4)
-      write(c, text, cell * 0.85, '#fff', cell * 0.2)
-      c.restore()
-    }
   }
+}
+
+/** Wspólny kontur wszystkich rysunków. */
+function pen(c: CanvasRenderingContext2D) {
+  c.lineWidth = 0.065
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  c.strokeStyle = INK
 }
 
 function write(c: CanvasRenderingContext2D, text: string, size: number, fill: string, outline = 0) {
@@ -480,6 +578,11 @@ const oval = (c: CanvasRenderingContext2D, fill: string, x: number, y: number, r
 function block(c: CanvasRenderingContext2D, left: number, right: number, low: number, high: number, depth: number, front: string, top: string) {
   shape(c, top, () => c.roundRect(left, -high - depth, right - left, depth + 0.12, 0.07))
   shape(c, front, () => c.roundRect(left, -high, right - left, high - low, 0.07))
+  // Własny cień u dołu i blik u góry
+  c.fillStyle = 'rgba(23, 18, 14, 0.2)'
+  c.fillRect(left + 0.035, -low - (high - low) * 0.3, right - left - 0.07, (high - low) * 0.3 - 0.03)
+  c.fillStyle = 'rgba(255, 255, 255, 0.45)'
+  c.fillRect(left + 0.07, -high + 0.045, right - left - 0.14, 0.035)
 }
 
 function shadow(c: CanvasRenderingContext2D, half: number) {
@@ -514,7 +617,7 @@ const PAINTS = [
 ] as const
 
 function taxi(c: CanvasRenderingContext2D, tint: number, dir: number) {
-  const [front, top] = pick(PAINTS, tint)
+  const [front, top] = PAINTS[tint]!
   beam(c, 0.86, 0.34)
   shadow(c, 0.95)
   block(c, -0.88, 0.88, 0.12, 0.5, 0.2, front, top)
@@ -532,7 +635,7 @@ function taxi(c: CanvasRenderingContext2D, tint: number, dir: number) {
 }
 
 function scooter(c: CanvasRenderingContext2D, tint: number) {
-  const box = pick(['#1f3bff', '#d92b12', '#35b36b'], tint)
+  const box = ['#ec8d14', '#b8325e', '#35b36b'][tint]!
   beam(c, 0.45, 0.5)
   shadow(c, 0.6)
   wheel(c, -0.36)
@@ -561,16 +664,16 @@ function scooter(c: CanvasRenderingContext2D, tint: number) {
   oval(c, '#fff6c2', 0.42, -0.52, 0.06)
 }
 
-/** Beczka toczy się bokiem do gracza, więc widać kręcące się dno. */
-function keg(c: CanvasRenderingContext2D, turn: number, now: number) {
+/** Beczka toczy się bokiem do gracza. Kręcące się dno to osobny obrazek. */
+function keg(c: CanvasRenderingContext2D, puff: number) {
   shadow(c, 0.5)
-  for (let i = 0; i < 3; i++) oval(c, '#fff', -0.58 - i * 0.17, -0.12 - Math.abs(Math.sin(now / 140 + i)) * 0.12, 0.13 - i * 0.03)
-  oval(c, '#8d4a17', 0, -0.62, 0.45)
-  oval(c, '#cfc8e8', 0, -0.45, 0.45)
-  c.save()
-  c.translate(0, -0.45)
-  c.rotate(turn)
-  oval(c, '#d9812f', 0, 0, 0.34)
+  for (let i = 0; i < 3; i++) oval(c, '#fffaf0', -0.58 - i * 0.17, -0.12 - Math.abs(Math.sin((puff * Math.PI) / 4 + i)) * 0.12, 0.13 - i * 0.03)
+  oval(c, '#6e3d1c', 0, -0.62, 0.45)
+  oval(c, '#d3dae2', 0, -0.45, 0.45)
+}
+
+function lid(c: CanvasRenderingContext2D) {
+  oval(c, '#d08a48', 0, 0, 0.34)
   c.lineWidth = 0.04
   for (const y of [-0.12, 0.12]) {
     c.beginPath()
@@ -578,22 +681,21 @@ function keg(c: CanvasRenderingContext2D, turn: number, now: number) {
     c.lineTo(0.31, y)
     c.stroke()
   }
-  oval(c, '#ffc928', 0, 0.02, 0.13)
+  oval(c, '#ffb32e', 0, 0.02, 0.13)
   oval(c, INK, 0, -0.23, 0.04)
-  c.restore()
 }
 
-function bus(c: CanvasRenderingContext2D, now: number, dir: number) {
+function bus(c: CanvasRenderingContext2D, beat: number, dir: number) {
   beam(c, 1.68, 0.34)
   shadow(c, 1.75)
-  block(c, -1.68, 1.68, 0.12, 0.98, 0.2, '#1f3bff', '#6f82ff')
+  block(c, -1.68, 1.68, 0.12, 0.98, 0.2, '#2586a6', '#63bcd6')
   c.fillStyle = '#ff5ca8'
   c.fillRect(-1.64, -0.42, 3.28, 0.1)
   for (let i = 0; i < 5; i++) {
     const x = -1.56 + i * 0.5
     shape(c, '#ffe98a', () => c.roundRect(x, -0.88, 0.42, 0.36, 0.05))
     // W środku trwa impreza.
-    const jump = Math.abs(Math.sin(now / 190 + i * 1.3)) * 0.05
+    const jump = Math.abs(Math.sin((beat * Math.PI) / 4 + i * 1.3)) * 0.05
     c.fillStyle = '#5a2a82'
     c.beginPath()
     c.arc(x + 0.21, -0.68 - jump, 0.08, 0, Math.PI * 2)
@@ -608,12 +710,16 @@ function bus(c: CanvasRenderingContext2D, now: number, dir: number) {
   label(c, 'NOCNY', 0, -1.05, 0.2, '#ffc928', dir)
 }
 
-function planter(c: CanvasRenderingContext2D, tint: number) {
+function planter(c: CanvasRenderingContext2D, dark: boolean) {
   shadow(c, 0.42)
   oval(c, '#1f8a55', -0.17, -0.5, 0.2)
   oval(c, '#1f8a55', 0.18, -0.5, 0.2)
   oval(c, '#35b36b', 0, -0.68, 0.24)
-  block(c, -0.36, 0.36, 0, 0.32, 0.1, tint < 0.55 ? RED : '#7b5cff', '#5b3a1e')
+  c.fillStyle = 'rgba(255, 255, 255, 0.4)'
+  c.beginPath()
+  c.ellipse(-0.08, -0.77, 0.08, 0.05, -0.5, 0, Math.PI * 2)
+  c.fill()
+  block(c, -0.36, 0.36, 0, 0.32, 0.1, dark ? '#a9662f' : '#d08a48', '#6e3d1c')
 }
 
 function crates(c: CanvasRenderingContext2D) {
@@ -624,7 +730,7 @@ function crates(c: CanvasRenderingContext2D) {
       c.fillStyle = '#ffc928'
       c.fillRect(-0.24 + i * 0.19, -1.02, 0.09, 0.06)
     }
-    block(c, -0.36, 0.36, low, low + 0.38, low ? 0.02 : 0.1, '#1f3bff', '#6f82ff')
+    block(c, -0.36, 0.36, low, low + 0.38, low ? 0.02 : 0.1, low ? '#d08a48' : '#a9662f', '#d08a48')
     shape(c, '#fff6e3', () => c.roundRect(-0.14, -low - 0.27, 0.28, 0.11, 0.05))
   }
 }
@@ -634,8 +740,8 @@ function lamp(c: CanvasRenderingContext2D) {
   c.beginPath()
   c.ellipse(0, 0, 0.8, 0.34, 0, 0, Math.PI * 2)
   c.fill()
-  block(c, -0.14, 0.14, 0, 0.12, 0.06, '#7b5cff', '#a48fff')
-  shape(c, '#7b5cff', () => c.rect(-0.04, -1.35, 0.08, 1.23))
+  block(c, -0.14, 0.14, 0, 0.12, 0.06, '#929daa', '#d3dae2')
+  shape(c, '#929daa', () => c.rect(-0.04, -1.35, 0.08, 1.23))
   oval(c, '#fff6c2', 0, -1.46, 0.2)
 }
 

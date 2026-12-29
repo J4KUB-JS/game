@@ -20,57 +20,25 @@
   height: 100%;
 }
 
-.rows,
-.hint,
-.end {
-  position: absolute;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-family: var(--display);
-}
-
 .rows {
-  top: 10px;
-  font-size: 4rem;
-  line-height: 1;
-  color: #fff;
-  -webkit-text-stroke: 8px var(--ink);
-  paint-order: stroke fill;
+  display: inline-block;
   animation: pop 0.18s ease-out;
 }
 
-.hint {
-  bottom: calc(28px + env(safe-area-inset-bottom));
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  font-size: 1.125rem;
+/* Okrzyk w grze jest mniejszy i stoi wyżej niż na końcu, żeby nie zasłaniał drogi. */
+.shout {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  transform: translateY(-3%) scale(0.72);
+  transform-origin: 50% 0;
+  animation: gone 0.15s 0.65s ease-in forwards;
 }
 
-.hint span {
-  padding: 10px 14px;
-  border: 3px solid var(--ink);
-  border-radius: 16px;
-  background: #fff;
-}
-
-.end {
-  top: 34%;
-  width: fit-content;
-  margin: 0 auto;
-  padding: 18px 28px;
-  border: 4px solid var(--ink);
-  border-radius: 24px;
-  background: var(--bg);
-  font-size: 2.75rem;
-  line-height: 1.1;
-  animation: pop 0.25s ease-out;
-}
-
-.end small {
-  display: block;
-  font-size: 1.5rem;
+@keyframes gone {
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes pop {
@@ -80,8 +48,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rows,
-  .end {
+  .rows {
     animation: none;
   }
 }

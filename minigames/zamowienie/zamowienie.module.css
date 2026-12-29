@@ -1,4 +1,5 @@
 .game {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -9,6 +10,8 @@
 /* Dotyk trafia tylko w całe przyciski, więc lustro, trzęsawka i kciuk nie mają czego przesunąć. */
 .game svg,
 .game span,
+.game p,
+.shout,
 .scene,
 .pass {
   pointer-events: none;
@@ -32,30 +35,76 @@
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--blue);
+  background: var(--wall);
 }
 
-.scene.happy {
-  background: #12a150;
-}
-
-.scene.angry {
-  background: var(--red);
-}
-
-.count {
+.wall {
   position: absolute;
-  top: 12px;
-  left: 14px;
-  color: #fff;
-  font: 400 1.125rem / 1 var(--display);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  will-change: transform;
 }
 
-.count b {
+.shelf {
+  fill: var(--wood-dark);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.bottleShine {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.55);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.cone {
+  fill: var(--light);
+  opacity: 0.2;
+}
+
+/* Sala na chwilę zmienia światło po zamówieniu. */
+.tint {
+  position: absolute;
+  inset: 0;
+  background: var(--good);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.tint.happy {
+  opacity: 0.55;
+}
+
+.tint.angry {
+  background: var(--red);
+  opacity: 0.6;
+}
+
+.bump {
   display: inline-block;
-  font-size: 2rem;
-  font-weight: 400;
   animation: pop 0.25s ease-out;
+}
+
+.player {
+  position: absolute;
+  left: 43%;
+  bottom: 2px;
+  width: 46px;
+}
+
+.shade,
+.glare {
+  fill: rgb(23 18 14 / 0.14);
+  stroke: none;
+}
+
+.glare {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 5;
 }
 
 .guest {
@@ -88,7 +137,7 @@
   position: absolute;
   right: 6px;
   bottom: -8px;
-  height: min(40%, 150px);
+  height: min(40%, 108px);
   display: flex;
 }
 
@@ -196,6 +245,7 @@
   gap: 4px;
   padding: 0 10px;
   border-block: 5px solid var(--ink);
+  background: linear-gradient(#eab274 5px, var(--wood) 5px 48px, #bd7839 48px);
 }
 
 .slot {
@@ -229,6 +279,29 @@
   box-shadow: 0 0 0 3px var(--bg);
 }
 
+/* Krzyżyk pomyłki: czerwony na podstawce, biały na przycisku */
+.cross {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+.slot .cross,
+.no .cross {
+  opacity: 1;
+  stroke-width: 20;
+}
+
+/* Okrzyk wspólny stoi na jednej czwartej wysokości rodzica: podwójna wysokość daje środek przycisków. */
+.shout {
+  position: absolute;
+  z-index: 4;
+  inset: 62% 0 auto;
+  height: 80%;
+}
+
 /* Przyciski */
 .tray {
   flex: 1.05 1 0;
@@ -236,7 +309,10 @@
   display: grid;
   grid-auto-rows: minmax(64px, 1fr);
   gap: 10px 8px;
-  padding: 12px 10px 18px;
+  padding: 18px 10px;
+  background:
+    linear-gradient(rgb(23 18 14 / 0.3) 9px, transparent 9px),
+    repeating-linear-gradient(90deg, var(--wood-dark) 0 68px, var(--wood-deep) 68px 72px);
 }
 
 .tray button {
@@ -246,7 +322,7 @@
   padding: 8px;
   border: 4px solid var(--ink);
   border-radius: 20px;
-  background: #ffe591;
+  background: #dcc3a0;
   touch-action: none;
 }
 
@@ -260,7 +336,7 @@
 
 .open button {
   background: #fff;
-  box-shadow: 0 6px 0 var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
 }
 
 .open svg {
@@ -285,7 +361,7 @@
 }
 
 .yes {
-  background: #12a150;
+  background: var(--good);
   animation: fade 0.35s ease-in;
 }
 
@@ -355,7 +431,7 @@
   .bubble p,
   .shown,
   .missed,
-  .count b,
+  .bump,
   .slot svg,
   .stars i::after {
     animation: none !important;
