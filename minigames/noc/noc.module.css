@@ -1,0 +1,548 @@
+/* Górne miejsce zajmują tabliczka z wynikiem i numer myśli. */
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 62px;
+  overflow: hidden;
+  background: var(--wall-dark);
+  color: #fff;
+}
+
+.tlo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: calc(100% - 246px);
+  overflow: visible;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ink {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.shine {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+
+.round {
+  position: absolute;
+  z-index: 1;
+  top: 21px;
+  right: 14px;
+  font: 400 1rem / 1.25 var(--display);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+}
+
+.gold {
+  color: var(--bg);
+}
+
+/* Dymek z myślą */
+.take {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  margin: auto 12px 0;
+  padding: 9px 12px 11px;
+  border: 5px solid var(--ink);
+  border-radius: 22px;
+  background: #fff;
+  color: var(--ink);
+  font: 400 clamp(1.1875rem, 5.8vw, 1.5rem) / 1.22 var(--display);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.take::after,
+.take::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.take::after {
+  bottom: -20px;
+  width: 30px;
+  height: 20px;
+  margin-left: -15px;
+  background: var(--ink);
+}
+
+.take::before {
+  z-index: 1;
+  bottom: -11px;
+  width: 19px;
+  height: 13px;
+  margin-left: -9.5px;
+  background: #fff;
+}
+
+.take span {
+  animation: appear 120ms both;
+}
+
+/* Filozof stoi zaraz pod dymkiem, a lada kończy się na górze tablicy. */
+.scene {
+  position: relative;
+  z-index: 3;
+  flex: 1 1 300px;
+  min-height: 0;
+  max-height: 300px;
+  margin-top: 12px;
+  pointer-events: none;
+}
+
+.filozof {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(100% - 8px);
+  overflow: visible;
+}
+
+.kontur {
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.cien {
+  fill: var(--ink);
+  stroke: none;
+  opacity: 0.2;
+}
+
+.blik {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+
+.head {
+  transform-origin: 180px 160px;
+  animation: think 3.4s ease-in-out infinite alternate;
+}
+
+.talks {
+  animation: talk 420ms ease-in-out infinite alternate;
+}
+
+.mouth {
+  transform-box: fill-box;
+  transform-origin: top;
+  animation: mouth 130ms linear infinite alternate;
+}
+
+.blink {
+  animation: blink 3.4s infinite;
+}
+
+.pupil {
+  animation: look 2.8s ease-in-out infinite alternate;
+}
+
+.flame {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: flame 380ms ease-in-out infinite alternate;
+}
+
+.smoke {
+  fill: none;
+  stroke: #cfd6ff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  animation: smoke 4.6s linear infinite;
+}
+
+/* Okrzyk na styku lady i tablicy: widać i minę filozofa, i twarze na linii. */
+.okrzyk {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  height: 0;
+}
+
+.mniejszy {
+  left: 17%;
+  right: 17%;
+}
+
+.napis {
+  display: block;
+  width: 230px;
+  font-size: 1.75rem;
+  font-weight: 400;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+}
+
+/* Tablica z menu oparta o ladę */
+.panel {
+  flex: none;
+  position: relative;
+  z-index: 2;
+  height: 246px;
+  margin: 0 8px 10px;
+  border: 5px solid var(--ink);
+  border-radius: 18px;
+  background: #234a40;
+  box-shadow:
+    inset 0 0 0 6px var(--wood),
+    inset 0 0 0 9px var(--ink),
+    inset 0 40px 0 #2b584c;
+}
+
+.clock {
+  position: absolute;
+  top: 15px;
+  left: 18px;
+  right: 18px;
+  height: 12px;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.clock i {
+  display: block;
+  height: 100%;
+  background: var(--bg);
+  transform-origin: left;
+  transition: transform 60ms linear;
+}
+
+.clock .hurry {
+  background: var(--red);
+}
+
+.ask {
+  position: absolute;
+  top: 31px;
+  left: 12px;
+  right: 12px;
+  font: 400 1.3125rem / 1.1 var(--display);
+  text-align: center;
+}
+
+.sub,
+.lone {
+  overflow: hidden;
+  color: #d9efe4;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  position: absolute;
+  top: 55px;
+  left: 14px;
+  right: 14px;
+}
+
+/* Dotyk łapie całe pole wokół linii, nie tylko cienką kreskę. */
+.touch {
+  position: absolute;
+  top: 62px;
+  left: 6px;
+  right: 6px;
+  bottom: 68px;
+  touch-action: none;
+}
+
+.higher {
+  bottom: 82px;
+}
+
+.touch * {
+  pointer-events: none;
+}
+
+/* Postacie i oko stoją na górnej krawędzi linii. */
+.line {
+  position: absolute;
+  z-index: 1;
+  left: 26px;
+  right: 26px;
+  bottom: 16px;
+  height: 28px;
+}
+
+.bar {
+  position: absolute;
+  inset: 0 -8px;
+  display: flex;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.bar i {
+  flex: 1;
+  background: var(--red);
+  box-shadow:
+    inset 0 4px 0 rgb(255 255 255 / 0.3),
+    inset 0 -5px 0 rgb(23 18 14 / 0.18);
+}
+
+.bar i:nth-child(2) {
+  background: #f0701f;
+}
+
+.bar i:nth-child(3) {
+  background: var(--bg);
+}
+
+.bar i:nth-child(4) {
+  background: #8dbb35;
+}
+
+.bar i:nth-child(5) {
+  background: var(--good);
+}
+
+.bar span {
+  position: absolute;
+  top: 1px;
+  left: 9px;
+  font: 400 0.9375rem / 1.2 var(--display);
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+}
+
+.bar span + span {
+  left: auto;
+  right: 9px;
+}
+
+.pin {
+  position: absolute;
+  bottom: calc(100% - 5px);
+  width: 44px;
+  transform: translateX(-50%);
+}
+
+.small {
+  width: 38px;
+}
+
+.faded {
+  opacity: 0.45;
+}
+
+.pin svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.drop {
+  position: relative;
+  animation: drop 380ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* Imię nad głową, żeby w stosie postaci było widać każde. */
+.name {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(100% - 5px);
+  display: flex;
+  max-width: 66px;
+  transform: translateX(-50%);
+}
+
+.goal {
+  position: absolute;
+  top: -12px;
+  bottom: -5px;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+
+.goal em {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  padding: 1px 9px 2px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: 400 0.875rem / 1.1 var(--display);
+  white-space: nowrap;
+}
+
+.gap {
+  position: absolute;
+  top: 9px;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, #fff 0 7px, var(--ink) 7px 12px);
+}
+
+/* Po odkryciu góra tablicy należy do postaci, a słowa stoją pod linią. */
+.under {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  height: 60px;
+  text-align: center;
+}
+
+.verdict {
+  font: 400 1.1875rem / 1.15 var(--display);
+}
+
+.best {
+  overflow: hidden;
+  color: var(--bg);
+  font: 400 1rem / 1.2 var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ok {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 20px;
+  min-height: 0;
+  height: 46px;
+  padding: 0;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  background: var(--blue);
+  box-shadow: 0 5px 0 var(--ink);
+  color: #fff;
+  font: 400 1.25rem / 1 var(--display);
+}
+
+.ok:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.ok:disabled {
+  background: #47695f;
+  color: #d9efe4;
+  opacity: 1;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes think {
+  from {
+    transform: rotate(-1deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes talk {
+  from {
+    transform: rotate(-2.5deg);
+  }
+  to {
+    transform: rotate(2.5deg);
+  }
+}
+
+@keyframes mouth {
+  from {
+    transform: scaleY(0.25);
+  }
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes look {
+  from {
+    transform: translateX(-3px);
+  }
+  to {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes smoke {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.5;
+  }
+  to {
+    transform: translateY(-46px) translateX(6px);
+    opacity: 0;
+  }
+}
+
+@keyframes flame {
+  from {
+    transform: scale(1.12, 0.88) skewX(-5deg);
+  }
+  to {
+    transform: scale(0.94, 1.1) skewX(6deg);
+  }
+}
+
+@keyframes drop {
+  from {
+    transform: translateY(-110px) scale(1.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game * {
+    animation: none;
+  }
+
+  .smoke {
+    opacity: 0.4;
+  }
+}
