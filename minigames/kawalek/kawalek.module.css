@@ -1,0 +1,374 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: repeating-linear-gradient(90deg, var(--wall) 0 32px, var(--wall-dark) 32px 64px);
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 12px;
+}
+
+/* Seria: pasek do następnego mnożnika i sam mnożnik. */
+.combo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bar {
+  width: clamp(56px, 24vw, 130px);
+  height: 18px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  transform-origin: left;
+  transition: transform 90ms linear;
+}
+
+.combo b {
+  min-width: 48px;
+  color: #fff;
+  font: 400 1.75rem / 1 var(--display);
+  text-align: center;
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+}
+
+.combo .hot {
+  color: var(--bg);
+  animation: pop 300ms ease-out;
+}
+
+.race {
+  flex: none;
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  width: min(100%, 480px);
+  margin: 0;
+  padding: 0 12px;
+}
+
+.race li {
+  flex: 1;
+  min-width: 0;
+  max-width: 82px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 3px;
+  padding: 2px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #cfd6ee;
+}
+
+.race .mine {
+  background: #fff;
+}
+
+.race .mate {
+  background: var(--light);
+}
+
+.race .first {
+  outline: 3px solid var(--bg);
+}
+
+.race svg {
+  width: 24px;
+}
+
+.race span {
+  font: 400 0.9375rem / 1.1 var(--display);
+}
+
+/* Przy pełnym stole cztery cyfry muszą się zmieścić w wąskiej ramce. */
+.crowd {
+  gap: 3px;
+  padding: 0 8px;
+}
+
+.crowd span {
+  font-size: 0.6875rem;
+}
+
+.board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: min(calc(100% - 16px), 440px);
+  margin: 2px 0 12px;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  touch-action: none;
+  --lane: var(--floor);
+  background: repeating-linear-gradient(90deg, var(--lane) 0 25%, var(--floor-dark) 25% 50%);
+}
+
+/* Dotyk łapie całe pole, więc `offsetX` liczy się zawsze od niego. */
+.board * {
+  pointer-events: none;
+}
+
+.m3 {
+  --lane: #3b4a86;
+}
+
+.m4 {
+  --lane: #5a3f94;
+}
+
+.m5 {
+  --lane: #7a3a8f;
+}
+
+.tape {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 12px;
+  margin-top: -6px;
+  border-block: 3px solid var(--ink);
+  background: var(--light);
+}
+
+.mug {
+  position: absolute;
+  width: 25%;
+  padding: 4px 13px 4px 5px;
+}
+
+/* Bryła kufla. */
+.mug i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 4px solid var(--ink);
+  border-radius: 9px 9px 14px 14px;
+  background: linear-gradient(90deg, #ffd27a 0 16%, var(--beer) 16% 78%, var(--beer-dark) 78%);
+  color: var(--ink);
+  font: 400 0.875rem / 1 var(--display);
+}
+
+/* Piana. */
+.mug i::before {
+  content: '';
+  position: absolute;
+  inset: -5px -5px auto;
+  height: 24px;
+  border: 4px solid var(--ink);
+  border-radius: 12px 12px 9px 9px;
+  background: var(--foam);
+}
+
+/* Ucho. */
+.mug i::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 100%;
+  top: 34%;
+  width: 11px;
+  height: min(44%, 46px);
+  border: 4px solid var(--ink);
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+}
+
+.mug span {
+  writing-mode: vertical-rl;
+  font-size: 1.125rem;
+}
+
+.gold i {
+  background: linear-gradient(90deg, #ff7a5c 0 16%, var(--red) 16% 78%, #a81f0b 78%);
+}
+
+.gold b {
+  margin-top: 16px;
+  color: var(--bg);
+  font-size: 2.25rem;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+}
+
+/* Pusty kufel: samo szkło, bez piwa i bez piany. */
+.empty i {
+  border-color: var(--metal-dark);
+  background: rgb(211 218 226 / 0.16);
+}
+
+.empty i::before {
+  display: none;
+}
+
+.empty i::after {
+  border-color: var(--metal-dark);
+}
+
+.holding i {
+  background: var(--good);
+  color: #fff;
+}
+
+.hit {
+  animation: drunk 220ms ease-out forwards;
+}
+
+.full2 i {
+  background: var(--good);
+}
+
+/* Pomyłka: ekran szarzeje, dopóki jest zacięty. */
+.stunned::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgb(23 18 14 / 0.55);
+}
+
+.fog {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  border-bottom: 4px solid var(--ink);
+  border-radius: 0 0 22px 22px;
+  background: var(--foam);
+}
+
+.plus {
+  position: absolute;
+  z-index: 3;
+  color: #fff;
+  font: 400 1.5rem / 1 var(--display);
+  white-space: nowrap;
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  animation: fly 600ms ease-out forwards;
+}
+
+.best {
+  color: var(--bg);
+  font-size: 2rem;
+}
+
+.shout {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+/* W trakcie gry okrzyk siedzi pod kreską, żeby nie zasłaniał kufli. */
+.low {
+  top: 84%;
+  bottom: -4%;
+  scale: 0.62;
+}
+
+.long {
+  font-size: 1.5rem;
+}
+
+.podium {
+  list-style: none;
+  position: absolute;
+  z-index: 4;
+  left: 4%;
+  right: 4%;
+  top: 42%;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 0;
+  padding: 14px 8px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.podium li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 800;
+}
+
+.podium svg {
+  width: 52px;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.8);
+  }
+}
+
+@keyframes drunk {
+  40% {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes fly {
+  from {
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -190%);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combo .hot {
+    animation: none;
+  }
+
+  .hit {
+    animation-duration: 1ms;
+  }
+}
