@@ -53,13 +53,16 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const dots = useRef<(HTMLElement | null)[]>([])
   const self = useRef<HTMLDivElement>(null)
   const trail = useRef<(HTMLDivElement | null)[]>([])
-  const ghosts = useRef(new Map<string, HTMLDivElement>())
+  const markers = useRef(new Map<string, HTMLSpanElement>())
   const fill = useRef<HTMLDivElement>(null)
   const meter = useRef<HTMLSpanElement>(null)
   const [chunk, setChunk] = useState(0)
   const [dead, setDead] = useState(false)
   const [tries, setTries] = useState(1)
   const [hopped, setHopped] = useState(false)
+  /** Co już zadziałało: o kuli i sprężynie podpowiada się tylko do pierwszego użycia. */
+  const [used, setUsed] = useState({ o: false, p: false })
+  const [ahead, setAhead] = useState<'' | 'o' | 'p'>('')
   const [crash, setCrash] = useState<{ n: number; x: number; y: number } | null>(null)
   const [best, setBest] = useState(0)
   /** Moja chorągiewka stoi przez cały przejazd tam, gdzie był rekord przed nim. */
@@ -90,6 +93,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     /** Ściśnięcie po lądowaniu (ujemne) i wyciągnięcie w skoku. */
     let squash = 0
     let airborne = false
+    /** O ile kostka jest jeszcze narysowana niżej po wjechaniu na skrzynię, żeby wjazd był płynny. */
+    let climb = 0
+    let soon = ''
     let skid = 0
     const slow = calm()
     /** Okruchy lodu spod kostki. */
@@ -178,7 +184,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           rest += (gone / 1000) * STEPS * pace
           while (rest >= 1 && !body.dead) {
             rest--
+            const [flat, height] = [body.ground, body.y]
             const event = step(track, body, handicap)
+            if (flat && body.ground) climb += height - body.y
+            if (event === 'orb' || event === 'pad') {
+              const kind = event === 'orb' ? 'o' : 'p'
+              setUsed((old) => (old[kind] ? old : { ...old, [kind]: true }))
+              puff(body.x, body.y, 8, body.down)
+            }
             if (event === 'jump') setHopped(true)
             if (event && event !== 'land' && event !== 'dead') sound[event]()
             if (event === 'flip') {
@@ -228,7 +241,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         music.tick()
         const part = crashedAt ? 0 : Math.min(1, rest)
         x = cube.current.x + (part * SPEED) / STEPS
-        y = cube.current.y + (cube.current.ground ? 0 : part * cube.current.v)
+        y = cube.current.y + (cube.current.ground ? 0 : part * cube.current.v) + climb
+        climb *= 0.7 ** (gone / 16)
+        if (cube.current.dead) climb = 0
       }
 
       const place = (element: HTMLElement | null | undefined, ax: number, ay: number, angle: number, size = 1) => {
@@ -268,13 +283,23 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         element.style.visibility = spot && !crashedAt ? 'visible' : 'hidden'
         if (spot) place(element, MINE_AT + spot.x - x, spot.y, spot.turn, 0.8 - i * 0.1)
       })
-      for (const [id, element] of ghosts.current) {
-        const spot = follow(id)
-        const near = Math.abs(spot.x - x) < WIDE
-        element.style.visibility = near && spot.go ? 'visible' : 'hidden'
-        if (near) place(element, MINE_AT + spot.x - x, spot.y, 0)
+      const scale = Math.max(track.length, x, ...live.runs.map((one) => one.best))
+      for (const [id, element] of markers.current) {
+        const spot = id === me.id ? { x, go: !crashedAt } : follow(id)
+        element.style.transform = `translateX(${Math.min(1, spot.x / scale) * 100}%)`
+        element.classList.toggle(css.down!, !spot.go)
       }
-      const scale = Math.max(track.length, ...live.runs.map((one) => one.best))
+      // Podpowiedź pojawia się, zanim kula albo sprężyna dojedzie do kostki.
+      let next: typeof ahead = ''
+      for (let i = 9; i >= 0; i--) {
+        const cells = track.cells[(Math.floor(x) + i) % track.length]!
+        if (cells.includes('o')) next = 'o'
+        else if (cells.includes('p')) next = 'p'
+      }
+      if (next !== soon) {
+        soon = next
+        setAhead(next)
+      }
       if (fill.current) fill.current.style.transform = `scaleX(${Math.min(1, x / scale)})`
       if (meter.current) meter.current.textContent = `${Math.max(0, Math.floor(x))} m`
       const index = Math.floor((x - MINE_AT) / CHUNK)
@@ -320,8 +345,10 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     const kind = x < 0 ? '' : track.cells[x % track.length]![0]
     return kind === 'u' || kind === 'd' ? [{ x, up: kind === 'u' }] : []
   })
+  const hint = !hopped ? 'Stuknij, żeby skoczyć!' : ahead === 'o' && !used.o ? 'Stuknij w locie przy kuli!' : ahead === 'p' && !used.p ? 'Sprężyna sama wybija!' : ''
   const partner = players.find((player) => player.id !== me.id && player.team === me.team)
   const scale = Math.max(track.length, ...runs.map((run) => run.best))
+  const leader = runs.reduce((a, b) => (b.best > a.best ? b : a))
   const { style, sky, glow: light, edge, liquid } = map.look
   const look = { '--top': sky[0], '--sky': `linear-gradient(${sky[0]}, ${sky[1]} 38%, ${sky[2]} 76%, ${sky[3]})`, '--glow': light, '--edge': edge, '--liquid': liquid } as CSSProperties
 
@@ -341,13 +368,25 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         </div>
         {runs.map((run) => {
           const player = players.find(({ id }) => id === run.id)
-          if (!player) return null
+          if (!player || run.best < 1) return null
           return (
-            <span key={run.id} className={`${css.marker} ${run.id === me.id ? css.mine : ''}`} style={{ left: `${(Math.min(run.best, scale) / scale) * 100}%` }}>
-              <Postac bg={player.bg} ink={player.ink} />
-            </span>
+            <i key={`rekord-${run.id}`} className={`${css.pin} ${run.id === me.id ? css.pinMine : ''}`} style={{ left: `${(Math.min(run.best, scale) / scale) * 100}%`, background: player.bg }}>
+              {run === leader && <b>{Math.floor(run.best)} m</b>}
+            </i>
           )
         })}
+        {players.map((player) => (
+          <span
+            key={player.id}
+            ref={(element) => {
+              if (element) markers.current.set(player.id, element)
+              else markers.current.delete(player.id)
+            }}
+            className={`${css.marker} ${player.id === me.id ? css.mine : ''}`}
+          >
+            <Postac bg={player.bg} ink={player.ink} />
+          </span>
+        ))}
       </div>
       <div className={css.frame}>
         <div ref={table} className={css.table} data-testid="kostka-field">
@@ -373,7 +412,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               </div>
             ))}
             {gates.map(({ x, up }) => (
-              <div key={`brama-${x}`} className={css.gateSpot} style={{ left: `${(x - 0.7) * UNIT}cqw` }}>
+              <div key={`brama-${x}`} className={css.gateSpot} style={{ left: `${(x - 0.1) * UNIT}cqw` }}>
                 <Brama up={up} />
               </div>
             ))}
@@ -381,16 +420,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               <b>Próba {tries}</b>
               <span>{map.name}</span>
             </div>
-            {runs.map((run) => {
-              const player = players.find(({ id }) => id === run.id)
-              const spot = run.id === me.id ? planted : run.best
-              if (!player || spot < 3) return null
-              return (
-                <div key={run.id} className={`${css.flag} ${run.id === me.id ? css.own : ''}`} style={{ left: `${(spot + 0.5) * UNIT}cqw`, '--flag': player.bg } as CSSProperties}>
-                  <Postac bg={player.bg} ink={player.ink} />
-                </div>
-              )
-            })}
+            {planted >= 3 && <div className={css.own} style={{ left: `${(planted + 0.5) * UNIT}cqw` }} />}
             {Array.from({ length: DUST }, (_, i) => (
               <i
                 key={`okruch-${i}`}
@@ -413,21 +443,6 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               </div>
             )}
           </div>
-          {players
-            .filter(({ id }) => id !== me.id)
-            .map((player) => (
-              <div
-                key={player.id}
-                ref={(element) => {
-                  if (element) ghosts.current.set(player.id, element)
-                  else ghosts.current.delete(player.id)
-                }}
-                className={`${css.body} ${css.ghost}`}
-                style={{ visibility: 'hidden' }}
-              >
-                <Kostka bg={player.bg} ink={player.ink} />
-              </div>
-            ))}
           <div ref={shade} className={css.shadow} />
           {Array.from({ length: TRAIL }, (_, i) => (
             <div
@@ -451,7 +466,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             </Okrzyk>
           </div>
         )}
-        {!hopped && !state.over && <Podpowiedz>Stuknij, żeby skoczyć!</Podpowiedz>}
+        {hint && !state.over && <Podpowiedz key={hint}>{hint}</Podpowiedz>}
         {state.over && (
           <div className={css.ending}>
             <Okrzyk ton={place === 1 ? 'good' : 'ok'}>

@@ -76,6 +76,10 @@ export function step(track: Track, cube: Cube, handicap = 0): '' | 'jump' | 'pad
       if (cells[row] !== '#') continue
       if (cube.down === 1 && falling && old >= row + 0.7) stand(row + 1)
       else if (cube.down === -1 && falling && old + 1 <= row + 0.3) stand(row - 1)
+      // Na jedną skrzynię kostka wjeżdża sama. O dwie, jedna na drugiej, już się rozbija.
+      else if (cube.down === 1 ? old >= row - 0.05 && cells[row + 1] !== '#' : old <= row + 0.05 && cells[row - 1] !== '#') {
+        if (falling) stand(row + cube.down)
+      }
       else if (x + 0.7 > column && x + 0.3 < column + 1 && cube.y + 0.7 > row && cube.y + 0.3 < row + 1) cube.dead = true
     }
   }

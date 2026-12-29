@@ -29,13 +29,13 @@
   animation: pop 180ms ease-out;
 }
 
-/* Rekordy wszystkich na jednej kresce. Wypełnienie to mój obecny przejazd. */
+/* Postacie stoją nad miejscem, w którym kto teraz jest, a szpilki pod kreską to rekordy w kolorach graczy. */
 .bar {
   position: relative;
   z-index: 2;
   flex: none;
   width: calc(100% - 64px);
-  height: 40px;
+  height: 64px;
   margin-top: 10px;
 }
 
@@ -56,10 +56,45 @@
   transform: scaleX(0);
 }
 
+/* Szeroki jak cała kreska, więc przesunięcie w procentach to miejsce na trasie. */
 .marker {
   position: absolute;
   top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.down {
+  opacity: 0.35;
+}
+
+.pin {
+  position: absolute;
+  top: 34px;
+  width: 11px;
+  height: 14px;
+  margin-left: -5.5px;
+  border: 2.5px solid var(--ink);
+  border-radius: 3px 3px 6px 6px;
   transition: left 200ms;
+}
+
+.pinMine {
+  z-index: 1;
+  height: 17px;
+}
+
+.pin b {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  translate: -50%;
+  color: #fff;
+  font: 400 0.8rem / 1 var(--display);
+  white-space: nowrap;
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
 }
 
 .marker svg {
@@ -196,7 +231,7 @@
 .gateSpot {
   position: absolute;
   top: 12.5cqw;
-  width: 20cqw;
+  width: 10cqw;
   height: 66.667cqw;
 }
 
@@ -220,7 +255,7 @@
   left: 0;
   top: 0;
   width: 100%;
-  animation: goUp 520ms linear infinite;
+  animation: goUp 700ms linear infinite;
 }
 
 .goDown {
@@ -281,17 +316,18 @@
 }
 
 .pad {
-  fill: #ffd21f;
+  fill: #ff4f5e;
   stroke: var(--ink);
   stroke-width: 0.09;
 }
 
-.beam {
+.lift {
   fill: none;
-  stroke: #ffe45c;
-  stroke-width: 0.09;
+  stroke: #fff;
+  stroke-width: 0.15;
   stroke-linecap: round;
-  opacity: 0.75;
+  stroke-linejoin: round;
+  animation: lift 600ms ease-out infinite;
 }
 
 .orb {
@@ -302,9 +338,15 @@
 
 .halo {
   fill: none;
-  stroke: #ffe45c;
-  stroke-width: 0.09;
-  stroke-dasharray: 0.35 0.2;
+  stroke: #fff;
+  stroke-width: 0.1;
+  animation: close 700ms ease-in infinite;
+}
+
+.word {
+  fill: var(--ink);
+  font: 400 0.42px var(--display);
+  text-anchor: middle;
 }
 
 .body {
@@ -321,11 +363,6 @@
   display: block;
   width: 100%;
   overflow: visible;
-}
-
-.ghost {
-  z-index: 1;
-  opacity: 0.45;
 }
 
 .trail {
@@ -353,27 +390,14 @@
   font-size: 1.1rem;
 }
 
-/* Chorągiewka stoi tam, dokąd ktoś dojechał najdalej. */
-.flag {
-  position: absolute;
-  top: 45cqw;
-  width: 0;
-  height: 34cqw;
-  border-left: 3px dashed var(--flag);
-  opacity: 0.8;
-}
-
-.flag svg {
-  position: absolute;
-  left: -4cqw;
-  top: -8cqw;
-  width: 8cqw;
-}
-
+/* Kreska stoi tam, dokąd dojechałem najdalej. */
 .own {
+  position: absolute;
   top: 30cqw;
+  width: 0;
   height: 49cqw;
-  border-left: 4px solid #fff;
+  border-left: 4px dashed #fff;
+  opacity: 0.8;
 }
 
 .crash {
@@ -472,7 +496,21 @@
 
 @keyframes goUp {
   to {
-    transform: translateY(-25%);
+    transform: translateY(-16.667%);
+  }
+}
+
+@keyframes lift {
+  from {
+    transform: translateY(0.3px);
+    opacity: 0;
+  }
+}
+
+@keyframes close {
+  to {
+    transform: scale(0.45);
+    opacity: 0.2;
   }
 }
 

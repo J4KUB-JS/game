@@ -332,22 +332,32 @@ export const Kawalek = memo(function Kawalek({ track, index, handicap }: { track
           const key = `${x}/${y}`
           if (kind === '^' || kind === 'v') return <Kolec key={key} x={x} y={y} hang={kind === 'v'} {...size} />
           if (kind === 'p') {
+            // Sprężyna: wybija sama, więc strzałki nad nią tylko pokazują dokąd.
             return (
-              <g key={key} transform={`translate(${x + 0.5} ${-y})`}>
-                <path className={css.beam} d="M-.3-.6V-1.3M0-.7V-1.8M.3-.6V-1.3" />
-                <path className={css.pad} d="M-.5 0Q-.42-.4 0-.4T.5 0z" />
-                <path fill="#fff" opacity=".8" d="M-.3-.14Q-.22-.28 0-.29v.07Q-.16-.2-.3-.14z" />
+              <g key={key} transform={`translate(${x + 0.5} ${-y}) scale(1.2)`}>
+                <path className={css.lift} d="M-.3-1.05 0-1.35.3-1.05M-.3-1.55 0-1.85.3-1.55" />
+                <path fill="none" stroke="#17120e" strokeWidth=".24" strokeLinejoin="round" d="M-.26-.1.26-.2-.26-.32.26-.44" />
+                <path fill="none" stroke="#fff" strokeWidth=".1" strokeLinejoin="round" d="M-.26-.1.26-.2-.26-.32.26-.44" />
+                <rect className={css.pad} x="-.56" y="-.7" width="1.12" height=".28" rx=".12" />
+                <path stroke="#fff" strokeWidth=".06" strokeLinecap="round" d="M-.4-.61H.2" />
+                <rect x="-.46" y="-.12" width=".92" height=".14" rx=".05" fill="#2b2438" stroke="#17120e" strokeWidth=".06" />
               </g>
             )
           }
           if (kind === 'o') {
+            // Kula: działa dopiero po stuknięciu, stąd napis i pierścień, który się na niej zaciska.
             return (
               <g key={key} transform={`translate(${x + 0.5} ${-y - 0.5})`}>
-                <circle r=".95" fill="#ffe45c" opacity=".22" />
-                <circle className={css.halo} r=".72" />
-                <circle className={css.orb} r=".44" />
-                <path fill="none" stroke="#17120e" strokeWidth=".1" strokeLinecap="round" strokeLinejoin="round" d="M-.17.06 0-.13.17.06" />
-                <path fill="none" stroke="#fff" strokeWidth=".08" strokeLinecap="round" d="M-.29-.1q.05-.14.17-.2" />
+                <circle className={css.halo} r="1.05" />
+                <circle className={css.orb} r=".46" />
+                <path fill="none" stroke="#fff" strokeWidth=".08" strokeLinecap="round" d="M-.3-.1q.05-.14.17-.2" />
+                <circle r=".15" fill="#17120e" />
+                <g transform="translate(0 -1.55)">
+                  <path fill="#fff" stroke="#17120e" strokeWidth=".1" strokeLinejoin="round" d="M-1.05-.4h2.1v.76H.2L0 .6-.2.36h-.85z" />
+                  <text className={css.word} y=".2">
+                    Stuknij!
+                  </text>
+                </g>
               </g>
             )
           }
@@ -358,40 +368,31 @@ export const Kawalek = memo(function Kawalek({ track, index, handicap }: { track
   )
 })
 
-/** Brama odwracająca grawitację: słup światła i wielkie strzałki płynące tam, dokąd zaraz polecisz. */
+/** Brama odwracająca grawitację: wąski słup światła, a w nim małe strzałki płyną tam, dokąd zaraz polecisz. */
 export const Brama = memo(function Brama({ up }: { up: boolean }) {
   const color = up ? '#ff4fa0' : '#21c8ff'
-  const light = up ? '#ffd0e6' : '#d2f6ff'
   return (
     <div className={css.gate}>
-      <svg viewBox="0 0 2.4 8" className={css.gateArt} aria-hidden="true">
-        <path fill={color} opacity=".3" d="M0 0h2.4v8H0z" />
-        <path fill={color} opacity=".35" d="M.35 0h1.7v8H.35z" />
+      <svg viewBox="0 0 1.2 8" className={css.gateArt} aria-hidden="true">
+        <path fill={color} opacity=".45" d="M.1 0h1v8h-1z" />
       </svg>
       <div className={css.arrows}>
-        <svg viewBox="0 0 2.4 10.4" className={up ? css.goUp : css.goDown} aria-hidden="true">
-          {upTo(4).map((i) => (
-            <g key={i} transform={`translate(1.2 ${1.3 + i * 2.6}) scale(1 ${up ? 1 : -1})`}>
-              <path fill={color} stroke="#17120e" strokeWidth=".32" strokeLinejoin="round" d="M0-1 .85-.05H.38V.8H-.38V-.05H-.85z" />
-              <path fill="#fff" stroke="#fff" strokeWidth=".1" strokeLinejoin="round" d="M0-1 .85-.05H.38V.8H-.38V-.05H-.85z" />
-              <path fill={color} d="M0-.8.6-.12H.27V.68H-.27V-.12H-.6z" />
-              <path fill={light} d="M0-.8.12-.66-.27-.12H-.6z" />
-            </g>
-          ))}
+        <svg viewBox="0 0 1.2 9.6" className={up ? css.goUp : css.goDown} aria-hidden="true">
+          <path
+            fill="none"
+            stroke="#fff"
+            strokeWidth=".13"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d={upTo(6).map((i) => `M.38 ${i * 1.6 + (up ? 0.9 : 0.68)}l.22 ${up ? -0.22 : 0.22}.22 ${up ? 0.22 : -0.22}`).join('')}
+          />
         </svg>
       </div>
-      <svg viewBox="0 0 2.4 8" className={css.gateArt} aria-hidden="true">
-        {[0.16, 2.24].map((x) => (
+      <svg viewBox="0 0 1.2 8" className={css.gateArt} aria-hidden="true">
+        {[0.1, 1.1].map((x) => (
           <g key={x}>
-            <path stroke="#17120e" strokeWidth=".32" d={`M${x} 0v8`} />
-            <path stroke={color} strokeWidth=".2" d={`M${x} 0v8`} />
-            <path stroke="#fff" strokeWidth=".06" d={`M${x} 0v8`} />
-          </g>
-        ))}
-        {[0, 8].map((y) => (
-          <g key={y} transform={`translate(1.2 ${y}) scale(1 ${y ? -1 : 1})`}>
-            <path fill="#2b2438" stroke="#17120e" strokeWidth=".12" strokeLinejoin="round" d="M-1.2-.05h2.4v.2L.85.5h-1.7l-.35-.35z" />
-            <path fill={color} d="M-.75.16h1.5v.14h-1.5z" />
+            <path stroke="#17120e" strokeWidth=".2" d={`M${x} 0v8`} />
+            <path stroke={color} strokeWidth=".1" d={`M${x} 0v8`} />
           </g>
         ))}
       </svg>

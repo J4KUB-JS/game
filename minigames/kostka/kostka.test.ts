@@ -61,12 +61,20 @@ test('skok ma stałą długość i wysokość, a trzymany palec skacze dalej', (
   expect(ride(flat, 11, [[5, 20]]).ground).toBe(false)
 })
 
-test('na skrzyni się staje, z boku się o nią ginie, a w dziurę wpada', () => {
-  const road = track('........####........')
-  expect(ride(road, 15)).toMatchObject({ dead: true })
-  expect(ride(road, 9, [[5.5, 5.7]])).toMatchObject({ dead: false })
-  expect(ride(road, 11, [[5.5, 5.7]])).toMatchObject({ dead: false, y: 1, ground: true })
+test('na jedną skrzynię wjeżdża się bez skoku, o dwie się ginie, a w dziurę wpada', () => {
+  const low = track('........####........')
+  expect(ride(low, 10)).toMatchObject({ dead: false, y: 1, ground: true })
+  expect(ride(low, 15)).toMatchObject({ dead: false, y: 0, ground: true })
+  expect(ride(track('.........###........', '........####........'), 15)).toMatchObject({ dead: false, y: 0 })
+  const high = track('........####........', '........####........')
+  expect(ride(high, 15)).toMatchObject({ dead: true })
+  expect(ride(high, 11, [[5.9, 6.1]])).toMatchObject({ dead: false, y: 2, ground: true })
   expect(ride(track('......____..........'), 15).dead).toBe(true)
+  // Tak samo na suficie, gdy grawitacja jest odwrócona.
+  const roof = track('....................')
+  roof.cells[3] = 'u'.repeat(TALL)
+  for (const x of [12, 13]) roof.cells[x] = `${'.'.repeat(TALL - 1)}#`
+  expect(ride(roof, 12.5)).toMatchObject({ dead: false, y: TALL - 2, ground: true })
 })
 
 test('sprężyna wybija wyżej, kula daje drugi skok tylko za nowe stuknięcie, portal odwraca', () => {
