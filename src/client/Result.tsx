@@ -44,7 +44,8 @@ export function Result(props: ScreenProps) {
   const players = Object.values(state.players)
   const me = state.players[myId]
   const winners = winnersText(state)
-  const waiting = todosIn(state).length > 0
+  const slow = [...new Set(todosIn(state).map(({ id }) => id))]
+  const waiting = slow.length > 0
   const isLast = state.round >= state.rounds
   const next = () => send(room, 'next', null)
 
@@ -70,10 +71,17 @@ export function Result(props: ScreenProps) {
       )}
       <Table state={state} myId={myId} gains />
       <Advance state={state} ready={ready && !waiting} onClick={next}>
-        {waiting ? 'Najpierw dokończcie rundę' : isLast ? 'Na podium' : 'Dalej'}
+        {waiting ? waitingText(slow, state, myId) : isLast ? 'Na podium' : 'Dalej'}
       </Advance>
     </main>
   )
+}
+
+/** Napis na zablokowanym przycisku: najpierw „Ty”, bo to jedyna osoba, którą ten telefon może pogonić. */
+function waitingText(ids: string[], state: GameView, myId: string) {
+  if (ids.includes(myId)) return 'Teraz ty'
+  const more = ids.length > 1 ? ` +${ids.length - 1}` : ''
+  return `Czekamy: ${state.players[ids[0]!]!.name}${more}`
 }
 
 function useAfter(ms: number) {
