@@ -20,6 +20,7 @@ import {
   next,
   ringOf,
   server,
+  stepTowards,
   type State,
 } from './logic.ts'
 
@@ -113,6 +114,18 @@ test('butelka odpala butelkę, skrzynka daje punkt i nagrodę, a limit butelek d
   expect(state.crates).toEqual([])
   expect(state.powers).toEqual([{ cell: crate, kind: 'buty' }])
   expect(state.runners[1]!.points).toBe(1)
+})
+
+test('droga do stukniętego pola omija przeszkody, a do skrzynki prowadzi najbliżej, jak się da', () => {
+  const walk = (field: Pick<State, 'crates' | 'bottles' | 'rings'>, from: number, goal: number) => {
+    const cells = [from]
+    for (let step = stepTowards(field, from, goal); step >= 0 && cells.length < 50; step = stepTowards(field, step, goal)) cells.push(step)
+    return cells
+  }
+  const field = { crates: [cellOf(1, 0)], bottles: [], rings: 0 }
+  expect(walk(field, cellOf(0, 0), cellOf(2, 0))).toEqual([[0, 0], [0, 1], [0, 2], [1, 2], [2, 2], [2, 1], [2, 0]].map(([x, y]) => cellOf(x!, y!)))
+  expect(walk({ ...field, crates: [cellOf(4, 0)] }, cellOf(0, 0), cellOf(4, 0)).at(-1)).toBe(cellOf(3, 0))
+  expect(stepTowards(field, 5, 5)).toBe(-1)
 })
 
 test('można zawrócić w pół kroku, ale nie da się przeskoczyć na dalsze pole', () => {

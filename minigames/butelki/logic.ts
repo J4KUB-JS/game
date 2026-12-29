@@ -155,6 +155,28 @@ function nearStart(cell: number, start: number, crowded: boolean): boolean {
   return far(cell, start) <= 2 || aside
 }
 
+/** Pierwszy krok najkrótszej drogi do pola `goal`, a gdy tam nie da się dojść, do najbliższego mu pola. -1, gdy lepiej stać. */
+export function stepTowards(field: Field, from: number, goal: number): number {
+  const seen = new Set([from])
+  let best = { gap: far(from, goal), first: -1 }
+  let edge = [{ cell: from, first: -1 }]
+  while (edge.length && best.gap > 0) {
+    const wider: typeof edge = []
+    for (const spot of edge) {
+      for (const direction of DIRECTIONS) {
+        const cell = next(spot.cell, direction)
+        if (seen.has(cell) || !canEnter(field, cell)) continue
+        seen.add(cell)
+        const first = spot.first < 0 ? cell : spot.first
+        wider.push({ cell, first })
+        if (far(cell, goal) < best.gap) best = { gap: far(cell, goal), first }
+      }
+    }
+    edge = wider
+  }
+  return best.first
+}
+
 /** Skrzynki i ich zawartość. Lewa i prawa połowa są takie same, żeby nikt nie miał lepszego miejsca. */
 function stack(starts: number[], random: () => number): Pick<State, 'crates' | 'loot'> {
   const crowded = starts.length > 4

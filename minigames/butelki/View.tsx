@@ -24,6 +24,7 @@ import {
   ringOf,
   server,
   stepMs,
+  stepTowards,
   teamPoints,
   warning,
   xOf,
@@ -34,16 +35,13 @@ import {
 } from './logic.ts'
 import { Bottle, Crate, Floor, PowerIcon, Prize, SIZE, Splash } from './Rzeczy.tsx'
 import { sound, unlock } from './sound.ts'
+import { settings } from './sterowanie.ts'
 import css from './butelki.module.css'
 
-/** Co tyle pikseli ruchu palca kierunek liczy się od nowa, więc skręt nie zależy od tego, skąd palec wyruszył. */
-const TURN_PX = 11
-/** Zmiana kierunku wymaga wyraźnego ruchu w bok, żeby drżenie palca nie skręcało. */
-const CLEAR = 1.25
-/** Krótszy dotyk to stuknięcie. Dłuższy bez ruchu zatrzymuje. */
-const TAP_MS = 220
-/** Kto puszcza palec w ruchu, biegnie dalej. Kto go najpierw zatrzymał, staje. */
-const FLICK_MS = 90
+/** Tak blisko środka krzyżaka kciuk nic nie wskazuje. */
+const DEAD_PX = 9
+/** Nowy kierunek musi wyraźnie wygrać z obecnym, żeby na skosie krzyżak nie skakał. */
+const CLEAR = 1.2
 /** Do tej części kroku skręt cofa na pole, z którego się wybiegło. Dalej tylko wtedy, gdy na następnym nie da się skręcić. */
 const LATE_TURN = 0.45
 
@@ -59,7 +57,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const over = state.overAt !== null
   const [note, setNote] = useState<{ n: number; text: string; look: string } | null>(null)
   const [pending, setPending] = useState<{ cell: number; n: number } | null>(null)
-  const [learned, setLearned] = useState({ run: false, drop: false })
+  const [learned, setLearned] = useState({ run: false })
+  const [control] = useState(settings.control)
+  /** Kierunek wciśnięty na krzyżaku albo stuknięte pole, do pokazania na ekranie. */
+  const [held, setHeld] = useState<Direction | null>(null)
+  const [target, setTarget] = useState(-1)
   const latest = useRef(state)
   latest.current = state
   const dolls = useRef(new Map<string, HTMLDivElement>())
@@ -88,8 +90,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
 
   /** Dokąd chcę biec, albo null, gdy stoję. */
   const want = useRef<Direction | null>(null)
-  const stick = useRef<{ id: number; x: number; y: number; at: number; movedAt: number | null } | null>(null)
-  const knob = useRef<HTMLDivElement>(null)
+  /** Pole, do którego biegnę po stuknięciu, albo -1. */
+  const goal = useRef(-1)
+  const finger = useRef(-1)
   const ghost = useRef(-1)
   ghost.current = pending && !state.bottles.some((bottle) => bottle.cell === pending.cell) ? pending.cell : -1
 
@@ -116,15 +119,20 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       }
 
       if (self && !stunned) {
-        // Palec przytrzymany w miejscu zatrzymuje bieg po machnięciu.
-        const held = stick.current
-        if (held && held.movedAt === null && performance.now() - held.at > TAP_MS) want.current = null
         const move = body.current
         const done = along(move, now)
         const ms = stepMs(self.boots, handicap)
         const go = (from: number, to: number, at: number, skip: number) => {
           body.current = { at, ms, from, to, skip }
           send({ to, ms, at, skip })
+        }
+        if (goal.current >= 0) {
+          const step = stepTowards(state, move.to, goal.current)
+          want.current = DIRECTIONS.find((way) => next(move.to, way) === step) ?? null
+          if (step < 0 && done >= 1) {
+            goal.current = -1
+            setTarget(-1)
+          }
         }
         if (done >= 1) {
           const way = steer(state, move.to)
@@ -139,7 +147,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           const way = want.current
           const back: Direction = [-own.face[0], -own.face[1]] as unknown as Direction
           const late =
-            !same(way, own.face) && free(state, move.from, way) && (done < LATE_TURN || !free(state, move.to, way))
+            goal.current < 0 && !same(way, own.face) && free(state, move.from, way) && (done < LATE_TURN || !free(state, move.to, way))
           if ((same(way, back) || late) && free(state, move.from)) {
             own.face = back
             go(move.to, move.from, now, 1 - done)
@@ -154,6 +162,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           own.stunUntil = now + STUN_MS
           own.safeUntil = own.stunUntil + SAFE_MS
           body.current = { at: now, ms: 0, from: cell, to: cell, skip: 0 }
+          goal.current = -1
+          setTarget(-1)
           sound.splashed()
           navigator.vibrate?.([80, 40, 80])
         }
@@ -218,7 +228,6 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     const used = state.bottles.filter(({ owner }) => owner === me.id).length + (ghost.current >= 0 ? 1 : 0)
     if (used >= self.bottles || cell === ghost.current || !canEnter(state, cell)) return
     setPending((old) => ({ cell, n: (old?.n ?? 0) + 1 }))
-    if (!learned.drop) setLearned((old) => ({ ...old, drop: true }))
     send({ drop: true, at: now })
     sound.drop()
     navigator.vibrate?.(15)
@@ -230,53 +239,56 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     return () => clearTimeout(timer)
   }, [pending?.n])
 
-  function press(event: PointerEvent<HTMLDivElement>) {
-    unlock()
-    if (over) return
-    // Drugi palec stawia butelkę, gdy pierwszy biegnie.
-    if (stick.current) return putBottle()
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    stick.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), movedAt: null }
-    showKnob(event, null)
-  }
-  function drag(event: PointerEvent) {
-    const held = stick.current
-    if (held?.id !== event.pointerId) return
-    const dx = event.clientX - held.x
-    const dy = event.clientY - held.y
-    if (Math.hypot(dx, dy) < TURN_PX) return
-    // Liczy się ostatni kawałek drogi palca, nie całe przeciągnięcie.
-    held.x = event.clientX
-    held.y = event.clientY
-    held.movedAt = performance.now()
-    if (!learned.run) setLearned((old) => ({ ...old, run: true }))
-    const wide = Math.abs(dx) > Math.abs(dy)
-    const clear = Math.max(Math.abs(dx), Math.abs(dy)) > Math.min(Math.abs(dx), Math.abs(dy)) * CLEAR
-    if (clear || !want.current) {
-      want.current = wide ? (dx > 0 ? DIRECTIONS[1] : DIRECTIONS[3]) : dy > 0 ? DIRECTIONS[2] : DIRECTIONS[0]
+  /** Kciuk na krzyżaku: liczy się miejsce względem środka, więc można ślizgać się między strzałkami. */
+  function steerPad(event: PointerEvent<HTMLDivElement>) {
+    if (event.type === 'pointerdown') {
+      unlock()
+      if (finger.current >= 0 || over) return
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+      finger.current = event.pointerId
     }
-    showKnob(event, want.current)
+    if (finger.current !== event.pointerId) return
+    const box = event.currentTarget.getBoundingClientRect()
+    const dx = event.clientX - box.left - box.width / 2
+    const dy = event.clientY - box.top - box.height / 2
+    if (Math.hypot(dx, dy) < DEAD_PX) return
+    const [wide, tall] = [Math.abs(dx), Math.abs(dy)]
+    const now = want.current
+    // Na skosie zostaje oś, na której już jestem.
+    const across = now ? (now[0] ? wide * CLEAR > tall : wide > tall * CLEAR) : wide > tall
+    const way = across ? (dx > 0 ? DIRECTIONS[1] : DIRECTIONS[3]) : dy > 0 ? DIRECTIONS[2] : DIRECTIONS[0]
+    if (same(way, now)) return
+    want.current = way
+    setHeld(way)
+    navigator.vibrate?.(6)
   }
-  function release(event: PointerEvent) {
+  function leavePad(event: PointerEvent) {
     unlock()
-    const held = stick.current
-    if (held?.id !== event.pointerId) return
-    stick.current = null
-    if (knob.current) knob.current.style.opacity = '0'
-    const now = performance.now()
-    if (event.type === 'pointercancel') want.current = null
-    else if (held.movedAt === null) {
-      if (now - held.at < TAP_MS) putBottle()
-    } else if (now - held.movedAt > FLICK_MS) want.current = null
+    if (finger.current !== event.pointerId) return
+    finger.current = -1
+    want.current = null
+    setHeld(null)
   }
-  /** Strzałka pod palcem pokazuje, jaki kierunek gra odczytała. */
-  function showKnob({ clientX, clientY }: PointerEvent, way: Direction | null) {
-    const element = knob.current
-    const area = element?.parentElement?.getBoundingClientRect()
-    if (!element || !area) return
-    element.style.opacity = '1'
-    element.style.transform = `translate(${clientX - area.left}px, ${clientY - area.top}px) rotate(${way ? (Math.atan2(way[1], way[0]) * 180) / Math.PI : 0}deg)`
-    element.classList.toggle(css.pointing!, !!way)
+  /** Stuknięte pole. Palec można też przesuwać, a cel idzie za nim. */
+  function pick(event: PointerEvent<HTMLDivElement>) {
+    if (event.type === 'pointerdown') {
+      unlock()
+      if (finger.current >= 0 || over) return
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+      finger.current = event.pointerId
+    }
+    if (finger.current !== event.pointerId) return
+    const box = event.currentTarget.getBoundingClientRect()
+    const inside = (share: number, count: number) => Math.max(0, Math.min(count - 1, Math.floor(share * count)))
+    const cell = inside((event.clientY - box.top) / box.height, ROWS) * COLS + inside((event.clientX - box.left) / box.width, COLS)
+    if (cell === goal.current) return
+    goal.current = cell
+    setTarget(cell)
+    if (!learned.run) setLearned({ run: true })
+  }
+  function leavePick(event: PointerEvent) {
+    unlock()
+    if (finger.current === event.pointerId) finger.current = -1
   }
 
   // Oblania i powódź z serwera: punkty i komunikaty.
@@ -340,10 +352,6 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   return (
     <div
       className={`${css.game} ${hurry ? css.hurry : ''}`}
-      onPointerDown={press}
-      onPointerMove={drag}
-      onPointerUp={release}
-      onPointerCancel={release}
       data-testid="butelki"
     >
       <div className={css.head}>
@@ -364,11 +372,17 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         ))}
       </ul>
       <div className={css.frame}>
-        <div ref={table} className={css.table} data-testid="butelki-table">
+        <div
+          ref={table}
+          className={css.table}
+          data-testid="butelki-table"
+          {...(control === 'tap' && { onPointerDown: pick, onPointerMove: pick, onPointerUp: leavePick, onPointerCancel: leavePick })}
+        >
           <svg className={css.layer} viewBox={`0 0 ${COLS * SIZE} ${ROWS * SIZE}`} aria-hidden="true">
             <Floor />
             {[...red].map((cell) => box(cell, css.red!))}
             {flooding && cells.filter((cell) => ringOf(cell) === state.rings).map((cell) => box(cell, css.soon!))}
+            {target >= 0 && !over && <circle cx={xOf(target) * SIZE + SIZE / 2} cy={yOf(target) * SIZE + SIZE / 2} r="4.2" className={css.goal} />}
             {state.powers.map(({ cell, kind }) => (
               <Prize key={cell} cell={cell} kind={kind} />
             ))}
@@ -453,13 +467,24 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           )}
         </div>
       </div>
-      <div ref={knob} className={css.knob} aria-hidden="true" />
       <div className={css.foot}>
+        {control === 'pad' && (
+          <div
+            className={css.pad}
+            onPointerDown={steerPad}
+            onPointerMove={steerPad}
+            onPointerUp={leavePad}
+            onPointerCancel={leavePad}
+            data-testid="butelki-pad"
+          >
+            {DIRECTIONS.map((way, i) => (
+              <i key={i} className={same(held, way) ? css.pressed : ''} style={{ rotate: `${i * 90}deg` }} />
+            ))}
+          </div>
+        )}
         <div className={css.info}>
-          {!learned.run ? (
-            <p>Trzymaj palec i ciągnij, żeby biec</p>
-          ) : !learned.drop ? (
-            <p>Stuknij, żeby postawić butelkę</p>
+          {control === 'tap' && !learned.run ? (
+            <p>Stuknij pole, żeby tam pobiec</p>
           ) : (
             stats.map(([kind, count]) => (
               <span key={kind} className={css.stat}>
@@ -474,9 +499,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         <button
           type="button"
           className={`${css.fire} ${spare ? '' : css.none}`}
-          onPointerDown={(event) => {
-            // Przycisk stawia butelkę i nie steruje biegiem.
-            event.stopPropagation()
+          onPointerDown={() => {
             unlock()
             putBottle()
           }}
