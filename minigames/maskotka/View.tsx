@@ -31,16 +31,14 @@ export function View({ me, players, difficulty, handicap, seed, state, send }: V
     g.dopasuj()
 
     let palec: number | null = null
-    const gdzie = (e: PointerEvent) => {
-      const r = node.getBoundingClientRect()
-      return [((e.clientX - r.left) / r.width) * node.clientWidth, ((e.clientY - r.top) / r.height) * node.clientHeight] as const
-    }
+    // offsetX liczy się w samym polu, więc zgadza się też w lustrze. Płótno trzyma palec, także gdy wyjedzie poza nie
+    const gdzie = (e: PointerEvent) => [e.offsetX, e.offsetY] as const
     const wcisnij = (e: PointerEvent) => {
       e.preventDefault()
       dzwiek.start()
-      // Przycisk łapiemy tam, gdzie go widać, także w lustrze
-      if (g.zerknij(e.offsetX, e.offsetY) || palec !== null) return
+      if (g.zerknij(...gdzie(e)) || palec !== null) return
       palec = e.pointerId
+      node.setPointerCapture(e.pointerId)
       g.wcisnij(...gdzie(e))
     }
     const przesun = (e: PointerEvent) => {
@@ -52,9 +50,9 @@ export function View({ me, players, difficulty, handicap, seed, state, send }: V
       g.pusc()
     }
     node.addEventListener('pointerdown', wcisnij)
-    addEventListener('pointermove', przesun)
-    addEventListener('pointerup', pusc)
-    addEventListener('pointercancel', pusc)
+    node.addEventListener('pointermove', przesun)
+    node.addEventListener('pointerup', pusc)
+    node.addEventListener('pointercancel', pusc)
     const rozmiar = new ResizeObserver(g.dopasuj)
     rozmiar.observe(node)
     let ostatnio = performance.now()
@@ -69,9 +67,9 @@ export function View({ me, players, difficulty, handicap, seed, state, send }: V
       dzwiek.stop()
       gra.current = null
       node.removeEventListener('pointerdown', wcisnij)
-      removeEventListener('pointermove', przesun)
-      removeEventListener('pointerup', pusc)
-      removeEventListener('pointercancel', pusc)
+      node.removeEventListener('pointermove', przesun)
+      node.removeEventListener('pointerup', pusc)
+      node.removeEventListener('pointercancel', pusc)
     }
   }, [jest])
 
