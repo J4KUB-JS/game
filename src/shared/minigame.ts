@@ -24,7 +24,7 @@ export interface Minigame {
   layouts: Layout[]
   /** Od ilu osób przy stole ta gra ma sens. Bez tego pola wystarczy tyle, ile wymaga układ. */
   minPlayers?: number
-  /** Po tym czasie szkielet kończy grę. Najwyżej 40 000. */
+  /** Po tym czasie szkielet kończy grę. Najwyżej 60 000, zwykle do 40 000. */
   durationMs: number
   /** local: każdy gra u siebie. shared: wspólne pole, stan liczy serwer. */
   mode: 'local' | 'shared'

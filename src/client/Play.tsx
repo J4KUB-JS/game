@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { minigames } from '../../minigames/index.ts'
+import { AUTHORS } from '../shared/autorzy.ts'
 import { hasBets, roundPlayers } from '../shared/layouts.ts'
 import { getsTask } from '../shared/settings.ts'
 import { Avatar, type ScreenProps } from './Game.tsx'
@@ -78,6 +79,7 @@ export function Play(props: ScreenProps) {
           <p className={css.gameName}>
             <Ikona id={game.id} />
             Minigra: {game.name}
+            {AUTHORS[game.id] && `, by ${AUTHORS[game.id]}`}
           </p>
         )}
         {podglad.button}
