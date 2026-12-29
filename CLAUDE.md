@@ -51,6 +51,8 @@ Podział gier to propozycja: gdy ktoś woli inną grę, zgódź się i przypomni
 ## Gdzie co leży
 
 - `src/server/`: serwer Colyseus. `app.ts` opisuje serwer, `GameRoom.ts` pokój, `sharedGame.ts` prowadzi minigrę `shared` (20 kroków na sekundę), `main.ts` start na produkcji.
+- `src/server/baza.ts`: opinie i przebieg rund w Postgresie (`DATABASE_URL`). Zapis idzie w tle, a bez bazy gra działa tak samo. `eksport.ts` i `POST /dev/eksport` oddają je po podaniu kodu `DEV_CODE`. Rundy trybu dev mają w bazie `dev` i eksport domyślnie je pomija. Przy wydaniu podnieś `VERSION` w `src/shared/config.ts`.
+- Tryb dev: pięć szybkich stuknięć w kod pokoju w lobby, potem kod `DEV_CODE`. Panel w `src/client/dev/`, wiadomości w `src/shared/dev.ts`, obsługa w `GameRoom.ts` (`handleDev`). Wybiera następną grę, układ, trudność i sabotaże, przeskakuje fazy i dosadza udawanych graczy. Lokalnie: `DEV_CODE=co-najmniej-12-znakow npm run dev`.
 - `src/client/`: strona w React. `session.ts` pilnuje połączenia i powrotu do gry, `Game.tsx` wybiera ekran fazy (`Wheel`, `Play`, `Result`), `MinigameStage.tsx` prowadzi minigrę, `test/` to strona testowa.
 - `src/shared/minigame.ts`: kontrakt minigry.
 - `minigames/`: minigry, każda w swoim folderze.

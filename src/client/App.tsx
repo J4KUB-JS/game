@@ -1,7 +1,11 @@
+import { lazy, Suspense } from 'react'
+import { useDevCode } from './dev/wejscie.ts'
 import { Game } from './Game.tsx'
 import { Home } from './Home.tsx'
 import { Sala } from './Sala.tsx'
 import { useSession } from './session.ts'
+
+const Dev = lazy(() => import('./dev/Dev.tsx'))
 
 export function App() {
   return (
@@ -14,6 +18,7 @@ export function App() {
 
 function Screen() {
   const session = useSession()
+  const devCode = useDevCode()
 
   if (session.status === 'joining') {
     return (
@@ -31,6 +36,11 @@ function Screen() {
         </p>
       )}
       <Game room={session.room} />
+      {devCode !== null && (
+        <Suspense>
+          <Dev room={session.room} code={devCode} />
+        </Suspense>
+      )}
     </>
   )
 }

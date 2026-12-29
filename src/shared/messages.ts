@@ -1,3 +1,4 @@
+import type { DevAction } from './dev.ts'
 import type { OpinionDraft } from './opinie.ts'
 import type { Hit } from './sabotage.ts'
 import type { Settings } from './settings.ts'
@@ -44,6 +45,8 @@ export interface ClientMessages {
   opinia: OpinionDraft
   /** Pytanie o opinie. Serwer odpowiada wiadomością `opinie` z listą `Opinion[]`, tak samo po zapisie. */
   opinie: null
+  /** Tryb dev, patrz dev.ts. Serwer odpowiada wiadomością `dev` z `DevMessage`. */
+  dev: DevAction
 }
 
 /** Wiadomość `frame` od serwera: obraz oglądanego gracza. Dostają ją tylko jego widzowie. */
