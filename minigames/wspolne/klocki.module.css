@@ -1,0 +1,152 @@
+.tabliczka {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  max-width: calc(100% - 20px);
+  padding: 4px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 0 var(--ink);
+  color: var(--ink);
+  font: 400 1.375rem / 1 var(--display);
+}
+
+.label {
+  font: 800 0.8125rem / 1 'Figtree Variable', system-ui, sans-serif;
+}
+
+.podpowiedz {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 18px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 9px 20px 11px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+  color: var(--ink);
+  font: 400 1.375rem / 1.1 var(--display);
+  text-align: center;
+  transform: translateX(-50%);
+  animation: wejscie 260ms cubic-bezier(0.2, 1.6, 0.5, 1);
+}
+
+.okrzyk {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 25%;
+  width: min(74%, 290px);
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%) rotate(-5deg);
+  animation: bum 340ms cubic-bezier(0.2, 1.7, 0.5, 1);
+}
+
+.okrzyk > * {
+  grid-area: 1 / 1;
+}
+
+.okrzyk svg {
+  width: 100%;
+  overflow: visible;
+}
+
+.okrzyk span {
+  color: #fff;
+  font: 400 2.25rem / 1 var(--display);
+  white-space: nowrap;
+  -webkit-text-stroke: 8px var(--ink);
+  paint-order: stroke fill;
+}
+
+.obwodka {
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 15;
+  stroke-linejoin: round;
+}
+
+.plama {
+  fill: var(--ton);
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+
+.good {
+  --ton: var(--good);
+}
+
+.ok {
+  --ton: var(--bg);
+}
+
+.bad {
+  --ton: var(--red);
+}
+
+.znika {
+  animation:
+    bum 340ms cubic-bezier(0.2, 1.7, 0.5, 1),
+    znika 200ms 1100ms ease-in forwards;
+}
+
+.wstrzas {
+  animation: wstrzas 320ms linear;
+}
+
+@keyframes wejscie {
+  from {
+    transform: translate(-50%, 60px);
+  }
+}
+
+@keyframes bum {
+  from {
+    transform: translate(-50%, -50%) rotate(12deg) scale(0.3);
+  }
+}
+
+@keyframes znika {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes wstrzas {
+  20% {
+    transform: translate(-7px, 3px);
+  }
+  40% {
+    transform: translate(6px, -3px);
+  }
+  60% {
+    transform: translate(-4px, 2px);
+  }
+  80% {
+    transform: translate(3px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .podpowiedz,
+  .okrzyk,
+  .wstrzas {
+    animation: none;
+  }
+
+  .znika {
+    animation: znika 1ms 1300ms forwards;
+  }
+}

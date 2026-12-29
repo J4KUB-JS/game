@@ -1,5 +1,6 @@
 import { useRoomState } from '@colyseus/react'
 import { COLORS, MAX_PLAYERS, MIN_PLAYERS } from '../shared/config.ts'
+import { Avatar } from './Game.tsx'
 import { QrCode } from './QrCode.tsx'
 import { leaveRoom, roomUrl, send, type GameConnection } from './session.ts'
 import { storage } from './storage.ts'
@@ -24,18 +25,19 @@ export function Lobby({ room }: { room: GameConnection }) {
         Przy stole {players.length} z {MAX_PLAYERS}
       </h2>
       <ul className="players">
-        {players.map(([id, player]) => {
-          const color = COLORS[player.color]!
-          return (
-            <li key={id} className={player.sessionId ? '' : 'away'}>
-              <span className="avatar" style={{ background: color.bg, color: color.ink }}>
-                {Array.from(player.name)[0]}
-              </span>
-              <span className="name">{player.name}</span>
-              <small>{!player.sessionId ? 'rozłączony' : player.noAlcohol ? 'bez alkoholu' : ''}</small>
-            </li>
-          )
-        })}
+        {players.map(([id, player]) => (
+          <li key={id} className={player.sessionId ? '' : 'away'}>
+            <Avatar player={player} mood={player.sessionId ? 'ok' : 'scared'} />
+            <span className="name">{player.name}</span>
+            <small>{!player.sessionId ? 'rozłączony' : player.noAlcohol ? 'bez alkoholu' : ''}</small>
+          </li>
+        ))}
+        {Array.from({ length: Math.max(0, Math.min(4, MAX_PLAYERS) - players.length) }, (_, i) => (
+          <li key={i} className="free" aria-hidden="true">
+            <span className="stool" />
+            <span className="name">wolne</span>
+          </li>
+        ))}
       </ul>
 
       <button
@@ -48,7 +50,7 @@ export function Lobby({ room }: { room: GameConnection }) {
       </button>
 
       {me && (
-        <section className="mine">
+        <section className="mine card">
           <h2>Twój kolor</h2>
           <div className="colors">
             {COLORS.map((color, i) => {
@@ -60,9 +62,10 @@ export function Lobby({ room }: { room: GameConnection }) {
                   aria-label={taken ? `${color.name}, zajęty` : color.name}
                   aria-pressed={i === me.color}
                   disabled={taken}
-                  style={{ background: color.bg }}
                   onClick={() => send(room, 'color', i)}
-                />
+                >
+                  <Avatar player={{ color: i }} />
+                </button>
               )
             })}
           </div>

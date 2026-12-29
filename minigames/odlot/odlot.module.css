@@ -1,0 +1,515 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--wall-dark);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Stuka się w całe pole, nic w środku nie łapie palca. */
+.game > * {
+  pointer-events: none;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+
+/* Stałe proporcje 62 na 100: na każdym telefonie widać tyle samo trasy. Wolne miejsce idzie na sufit i ladę. */
+.world {
+  --h: min(100cqh, 161.29cqw);
+  position: absolute;
+  left: calc(50% - var(--h) * 0.31);
+  top: min(56px, 100cqh - var(--h));
+  width: calc(var(--h) * 0.62);
+  height: var(--h);
+  container-type: size;
+}
+
+/* Na szerokim ekranie sala kończy się tam, gdzie trasa. */
+@container (min-aspect-ratio: 63 / 100) {
+  .world:not(.flyers) {
+    overflow: hidden;
+    outline: 5px solid var(--ink);
+  }
+}
+
+.flyers {
+  z-index: 4;
+}
+
+.obraz {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Sala jest rysunkiem bez animacji, przesuwa się tylko cała warstwa. */
+.hall {
+  position: absolute;
+  left: 0;
+  top: -12cqh;
+  width: 186cqh;
+  height: 113cqh;
+  will-change: transform;
+}
+
+.counter {
+  position: absolute;
+  left: 0;
+  top: 96.9cqh;
+  width: 93cqh;
+  height: 61.8cqh;
+  will-change: transform;
+}
+
+.glow {
+  position: absolute;
+  inset: -20cqh 0 0;
+  opacity: 0;
+  transition: opacity 300ms;
+}
+
+.sunset {
+  background: #ff8a2b;
+}
+
+.wild {
+  background: #ff3d8b;
+}
+
+.sunset.on {
+  opacity: 0.22;
+}
+
+.wild.on {
+  opacity: 0.42;
+}
+
+/* Ostatnie sekundy stoją na ścianie za trasą, więc niczego nie zasłaniają. */
+.seconds {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 24cqh;
+  text-align: center;
+  color: var(--light);
+  opacity: 0.6;
+  font: 400 34cqh / 1 var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.camera,
+.gate,
+.spot,
+.doll {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+.camera,
+.gate,
+.doll {
+  will-change: transform;
+}
+
+.obstacle {
+  position: absolute;
+  left: -2cqh;
+  top: -110cqh;
+  width: 16cqh;
+  height: 220cqh;
+  overflow: visible;
+}
+
+.ink {
+  stroke: var(--ink);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
+
+.shine {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.broken .tap {
+  animation: up 420ms ease-in forwards;
+}
+
+.broken .glass {
+  animation: down 420ms ease-in forwards;
+}
+
+.bubble {
+  position: absolute;
+  left: -5cqh;
+  top: -5cqh;
+  width: 10cqh;
+  height: 10cqh;
+  animation: float 500ms ease-in-out infinite alternate;
+}
+
+.doll {
+  z-index: 1;
+  opacity: 0.55;
+}
+
+.friend {
+  opacity: 0.8;
+}
+
+.self {
+  z-index: 2;
+  opacity: 1;
+}
+
+.body {
+  position: absolute;
+  left: -5.4cqh;
+  top: -5.4cqh;
+  width: 10.8cqh;
+}
+
+/* Postać przed promieniami szału. */
+.body > svg:last-child {
+  position: relative;
+}
+
+/* W locie nie ma na czym leżeć cieniowi. */
+.body > svg:last-child > ellipse,
+.track svg > ellipse {
+  display: none;
+}
+
+.doll:not(.self) .body {
+  scale: 0.85;
+}
+
+.frenzy .body {
+  scale: 1.3;
+}
+
+.rays {
+  position: absolute;
+  left: -55%;
+  top: -48%;
+  width: 210%;
+  fill: var(--bg);
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.frenzy .rays {
+  opacity: 1;
+  animation: spin 1.6s linear infinite;
+}
+
+.safe .body {
+  animation: blink 130ms linear infinite alternate;
+}
+
+.puffs i {
+  position: absolute;
+  left: 0;
+  top: 2cqh;
+  width: 4.5cqh;
+  height: 4.5cqh;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--foam);
+  opacity: 0;
+}
+
+/* Kto prowadzi: jedna linia, na niej wszyscy. */
+.track {
+  list-style: none;
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  width: min(132px, 100% - 226px);
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: linear-gradient(var(--ink), var(--ink)) 50% 27px / calc(100% - 20px) 3px no-repeat #fff;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.track li {
+  position: absolute;
+  bottom: 5px;
+  left: 0;
+  width: 20px;
+  margin-left: -10px;
+  opacity: 0.7;
+}
+
+.track .mate {
+  opacity: 1;
+}
+
+.track .mine {
+  z-index: 1;
+  width: 25px;
+  margin-left: -12.5px;
+  opacity: 1;
+}
+
+.frenzyBox {
+  position: absolute;
+  z-index: 3;
+  left: 10px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(46%, 190px);
+  height: 34px;
+  padding: 0 10px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  transition: opacity 160ms;
+}
+
+.away {
+  opacity: 0;
+}
+
+.meter {
+  flex: 1;
+  height: 14px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #e7dccb;
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  transform-origin: left;
+  transition: transform 140ms ease-out;
+}
+
+/* Rozbicie i szał nic nie zasłaniają, bo wtedy nie trzeba omijać bram. Reszta mieści się na dole, obok szału. */
+.bigNote,
+.ending {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+}
+
+.smallNote {
+  position: absolute;
+  z-index: 3;
+  right: 6px;
+  bottom: 0;
+  width: 46%;
+  max-width: 200px;
+  height: 60px;
+}
+
+.smallNote > div {
+  top: 50%;
+  width: 78%;
+}
+
+.smallNote div > span {
+  font-size: 1.125rem;
+  -webkit-text-stroke-width: 5px;
+}
+
+/* Długi napis: większa plama, mniejsze litery. */
+.long > div {
+  width: 94%;
+}
+
+.long div > span {
+  font-size: 0.9375rem;
+}
+
+.ending > div {
+  top: 23%;
+}
+
+.ending div > span {
+  font-size: 1.875rem;
+}
+
+.podium {
+  list-style: none;
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 36%;
+  width: min(100% - 28px, 340px);
+  margin: 0;
+  padding: 14px 12px 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 6px;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+  transform: translateX(-50%);
+  animation: podium 300ms cubic-bezier(0.2, 1.6, 0.5, 1);
+}
+
+.podium li {
+  flex: 1;
+  min-width: 0;
+  max-width: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.winner {
+  width: 58px;
+}
+
+.podium li:first-child .winner {
+  width: 76px;
+}
+
+/* Stopień z desek. */
+.step {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 58px;
+  margin-top: 6px;
+  padding-top: 4px;
+  border: 4px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(#eab274 4px, var(--wood) 4px 14px, var(--wood-dark) 14px);
+  color: #fff;
+  font: 400 1rem / 1.15 var(--display);
+  white-space: nowrap;
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+}
+
+.step b {
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.step[data-rank='1'] {
+  height: 84px;
+  padding-top: 14px;
+}
+
+.step[data-rank='2'] {
+  height: 68px;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
+
+.confetti i {
+  position: absolute;
+  top: -20%;
+  width: 12px;
+  height: 18px;
+  background: var(--bg);
+  animation: confetti 1200ms ease-in both;
+}
+
+.confetti i:nth-child(3n) {
+  background: var(--red);
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.3);
+  }
+}
+
+@keyframes podium {
+  from {
+    transform: translate(-50%, 80px);
+  }
+}
+
+@keyframes confetti {
+  to {
+    transform: translateY(150cqh) rotate(540deg);
+  }
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes up {
+  to {
+    transform: translateY(-120px) rotate(-14deg);
+  }
+}
+
+@keyframes down {
+  to {
+    transform: translateY(120px) rotate(12deg);
+  }
+}
+
+@keyframes float {
+  to {
+    transform: translateY(-1.4cqh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble,
+  .seconds,
+  .podium,
+  .frenzy .rays {
+    animation: none;
+  }
+
+  .confetti {
+    display: none;
+  }
+}

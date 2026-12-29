@@ -1,0 +1,7 @@
+/* Tylko litery Ł i ł, resztę daje Titan One. Robi je scripts/litera-l.py, licencja OFL obok. */
+@font-face {
+  font-family: 'Gra L';
+  src: url('./gra-l.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0141-0142;
+}

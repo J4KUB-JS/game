@@ -1,5 +1,7 @@
 import { schema, t, type SchemaType } from '@colyseus/schema'
+import type { Layout } from './minigame.ts'
 import type { Phase, Stake } from './round.ts'
+import type { SabotageId } from './sabotage.ts'
 
 export const Player = schema({
   name: t.string(),
@@ -11,6 +13,13 @@ export const Player = schema({
   sessionId: t.string(),
   /** Gra w tej rundzie. Kto dołączył w trakcie, czeka na następną. */
   playing: t.boolean().default(false),
+  /** Drużyna w tej rundzie, jak w kontrakcie minigry. Bez znaczenia, gdy `playing` jest fałszem. */
+  team: t.number().default(0),
+  /** Ile rund wieczoru zagrał i ile razy był sam na resztę. Koło wybiera tych, którzy mają mniej. */
+  plays: t.number().default(0),
+  solos: t.number().default(0),
+  /** Obstawiona drużyna. -1: nie obstawia. */
+  bet: t.number().default(-1),
   /** Oddał już wynik w tej rundzie. */
   done: t.boolean().default(false),
   /** Punkty wieczoru i ile z nich dała ostatnia runda. */
@@ -20,10 +29,19 @@ export const Player = schema({
   sips: t.number().default(0),
   hasTask: t.boolean().default(false),
   gives: t.boolean().default(false),
-  /** Utrudnienie lidera od 0 do 1. Na razie zawsze 0, liczy je krok 5. */
+  /** Wygrał ostatnią rundę, więc wybiera sabotaż na następną. */
+  won: t.boolean().default(false),
+  /** Utrudnienie lidera od 0 do 1 w tej rundzie, patrz `handicapOf`. */
   handicap: t.number().default(0),
 }, 'Player')
 export type Player = SchemaType<typeof Player>
+
+/** Pola opisuje `Hit` w sabotage.ts. */
+export const HitState = schema({
+  target: t.string(),
+  sabotage: t.string<SabotageId>(),
+  by: t.string(),
+}, 'Hit')
 
 /**
  * Stan pokoju. Colyseus sam rozsyła zmiany do wszystkich telefonów.
@@ -35,11 +53,18 @@ export const GameState = schema({
   phase: t.string<Phase>().default('lobby'),
   /** Numer rundy od 1, w lobby 0. */
   round: t.number().default(0),
-  /** Wylosowana minigra, stawka i treść zadania tej rundy. */
+  /** Wylosowana minigra, układ, stawka i treść zadania tej rundy. */
   gameId: t.string().default(''),
+  layout: t.string<Layout>().default('ffa'),
+  /** Kto nie gra, może teraz obstawiać. */
+  betsOpen: t.boolean().default(false),
   stake: t.string<Stake>().default('sip'),
   task: t.string().default(''),
   difficulty: t.number().default(1),
   seed: t.number().default(0),
+  /** Id wybierającego → sabotaż. Na ekranie wyniku to wybór na następną rundę, od koła do końca minigry działa. */
+  hits: t.map(HitState),
+  /** Stan wspólnej minigry jako JSON. Pusty poza grą `shared` i w trakcie odliczania. */
+  shared: t.string().default(''),
 }, 'GameState')
 export type GameState = SchemaType<typeof GameState>
