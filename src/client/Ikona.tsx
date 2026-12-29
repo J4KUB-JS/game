@@ -58,6 +58,14 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="32" cy="34" r="14" fill="var(--light)" />
     </>
   ),
+  kawalek: (
+    <>
+      <path d="M22 46V14l32-7v32" fill="none" />
+      <path d="M22 14 54 7v10l-32 7Z" fill="var(--beer)" />
+      <ellipse cx="15" cy="47" rx="9" ry="7" fill="var(--beer)" />
+      <ellipse cx="47" cy="40" rx="9" ry="7" fill="var(--beer)" />
+    </>
+  ),
   klient: (
     <>
       <path d="M12 12h40v44H12Z" fill="var(--wood)" />
