@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { CloseCode, Room, ServerError, type Client } from '@colyseus/core'
 import { minigames } from '../../minigames/index.ts'
 import {
@@ -13,6 +13,7 @@ import {
   Reason,
   RESULT_MIN_MS,
   SKIP_MS,
+  VERSION,
   WHEEL_MS,
 } from '../shared/config.ts'
 import { hasPenalty, hostOf, todosOf, witnessesOf } from '../shared/actions.ts'
@@ -36,6 +37,7 @@ import { canHit, SABOTAGES, winnersOf, type Hit } from '../shared/sabotage.ts'
 import { cleanSettings, getsTask, wheelFor } from '../shared/settings.ts'
 import { GameState, HitState, Player } from '../shared/state.ts'
 import { TASKS } from '../shared/tasks.ts'
+import { dziennik } from './baza.ts'
 import { Podglad } from './podglad.ts'
 import { SharedGame } from './sharedGame.ts'
 
@@ -73,6 +75,9 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Kto choć przez chwilę był połączony w trakcie minigry. Nieobecny przez całą grę nie pije. */
   private present = new Set<string>()
   private opinions = new Opinions()
+  /** Klucz tego pokoju w bazie, bo kody pokoi się powtarzają. */
+  private evening: string = randomUUID()
+  dziennik = dziennik
 
   /** Gry, które już były w tym pokoju, i ile rund temu był pojedynek. Rewanż gra dalej tymi, których nie było. */
   private played: string[] = []
@@ -164,7 +169,13 @@ export class GameRoom extends Room<{ state: GameState }> {
     },
     opinia: (client: Client, draft: unknown) => {
       // Odpowiedź potwierdza zapis.
-      if (this.opinions.write(this.state, client.sessionId, draft)) this.sendOpinions(client)
+      const written = this.opinions.write(this.state, client.sessionId, draft)
+      if (!written) return
+      this.sendOpinions(client)
+      const { key, opinion } = written
+      const id = `${this.evening}/${key}`
+      if (opinion) this.dziennik.opinion({ id, evening: this.evening, version: VERSION, at: new Date(), ...opinion })
+      else this.dziennik.removeOpinion(id)
     },
     opinie: (client: Client) => this.sendOpinions(client),
   }
@@ -250,6 +261,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       played: this.played,
       sinceDuel: this.sinceDuel,
       opinions: this.opinions.save(),
+      evening: this.evening,
       sharedMs: this.sharedGame?.elapsedMs ?? 0,
     }
   }
@@ -262,6 +274,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.played = cached.played
     this.sinceDuel = cached.sinceDuel
     this.opinions = new Opinions(cached.opinions)
+    this.evening = cached.evening
     // Stan pokoju już wrócił, ale odliczanie fazy zginęło ze starym serwerem.
     this.enterPhase(this.state.phase)
     // Wspólna gra idzie dalej od ostatniego stanu, bez drugiego odliczania.
@@ -414,6 +427,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     const entries = [...players]
       .filter(([, player]) => player.playing)
       .map(([id, player]) => ({ id, noAlcohol: this.mustDoTask(player), team: player.team, score: this.scores.get(id) ?? null }))
+    this.saveRound(entries.map(({ id }) => id))
     const verdicts = settleLayout(layout, entries, stake)
     const winner = entries.find(({ id }) => verdicts.get(id)!.gained > 0)?.team
     for (const [id, player] of players) {
@@ -426,6 +440,31 @@ export class GameRoom extends Room<{ state: GameState }> {
     // Sabotaże tej rundy już zadziałały, teraz zwycięzcy wybierają nowe.
     this.state.hits.clear()
     this.enterPhase('result')
+  }
+
+  /** Do statystyk gier, bez imion. */
+  private saveRound(ids: string[]) {
+    const { round, gameId: game, layout, difficulty, players } = this.state
+    const match = this.opinions.matchNumber
+    this.dziennik.round({
+      id: `${this.evening}/${match}/${round}`,
+      evening: this.evening,
+      match,
+      round,
+      game,
+      version: VERSION,
+      at: new Date(),
+      layout,
+      difficulty,
+      players: ids.length,
+      atTable: this.connected().length,
+      durationMs: Math.max(0, Date.now() - this.phaseSince - this.countdownMs),
+      scores: ids.map((id) => ({
+        team: players.get(id)!.team,
+        handicap: players.get(id)!.handicap,
+        score: this.scores.get(id) ?? null,
+      })),
+    })
   }
 
   private mustDoTask({ noAlcohol, justDrank }: Player) {

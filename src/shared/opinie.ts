@@ -62,16 +62,23 @@ export class Opinions {
     this.match++
   }
 
-  /** Zapisuje albo zmienia opinię o właśnie skończonej grze. false: nic z tego nie wyszło. */
-  write(state: RoomState, sessionId: string, value: unknown): boolean {
+  get matchNumber() {
+    return this.match
+  }
+
+  /** Zapisuje albo zmienia opinię o właśnie skończonej grze. null: nic z tego nie wyszło, `opinion: null`: skasowana. */
+  write(state: RoomState, sessionId: string, value: unknown): { key: string; opinion: Opinion | null } | null {
     const [id, player] = [...state.players].find(([, p]) => p.sessionId === sessionId) ?? []
     const draft = parseDraft(value)
-    if (state.phase !== 'result' || !id || !player || !draft) return false
+    if (state.phase !== 'result' || !id || !player || !draft) return null
     const key = this.keyOf(state, id)
-    if (draft.rating || draft.note) {
-      this.list.set(key, { game: state.gameId, match: this.match, round: state.round, name: player.name, ...draft })
-    } else this.list.delete(key)
-    return true
+    if (!draft.rating && !draft.note) {
+      this.list.delete(key)
+      return { key, opinion: null }
+    }
+    const opinion = { game: state.gameId, match: this.match, round: state.round, name: player.name, ...draft }
+    this.list.set(key, opinion)
+    return { key, opinion }
   }
 
   /** Na podium wszystkie opinie, na ekranie wyniku tylko własna o tej grze. */
