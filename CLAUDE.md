@@ -20,7 +20,7 @@ Podział gier to propozycja: gdy ktoś woli inną grę, zgódź się i przypomni
 
 ## Jak zrobić minigrę
 
-- Skopiuj układ z `minigames/nalej/`: `index.ts` (opis), `View.tsx` (ekran), `logic.ts` (czyste funkcje), `<id>.module.css`, `<id>.test.ts`. Folder dołącza się do gry sam, niczego nie trzeba dopisywać poza nim.
+- Skopiuj układ z `minigames/nalej/`: `index.ts` (opis), `View.tsx` (ekran), `logic.ts` (czyste funkcje), `<id>.module.css`, `<id>.test.ts`. Folder dołącza się do gry sam. Poza nim dopisz tylko autora w `src/shared/autorzy.ts`, pokaże się pod nazwą gry.
 - Strona testowa: `npm run dev` i adres `/?test=<id>`. Wybierasz trudność, układ i liczbę graczy. Gry `shared` też tu działają, a serwer udaje przeglądarka.
 - Zasada, odliczanie, pasek czasu i ekran wyniku należą do szkieletu. Minigra rysuje tylko rozgrywkę i oddaje wynik przez `finish(score)`.
 - `finish` wywołaj od razu, gdy gracz skończył. Bezczynnego gracza zamknie `durationMs`: bez wyniku jest ostatni.

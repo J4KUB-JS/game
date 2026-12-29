@@ -133,6 +133,17 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M13 34h34v7H13ZM17 8h26v7H17Z" fill="#fff" />
     </>
   ),
+  wozkowisko: (
+    <>
+      <path d="M22 26V13h9v13" fill="var(--good)" />
+      <path d="M36 26q0-12 8-12t8 12" fill="var(--red)" />
+      <path d="M16 24h42l-6 20H21Z" fill="#fff" />
+      <path d="M19 34h36M30 25l2 18M44 25l-2 18" />
+      <path d="M4 14h8l10 38h30" fill="none" />
+      <circle cx="25" cy="56" r="5" fill="var(--blue)" />
+      <circle cx="47" cy="56" r="5" fill="var(--blue)" />
+    </>
+  ),
   zamowienie: (
     <>
       <path d="M13 6h38v52l-6-5-7 5-6-5-6 5-7-5-6 5Z" fill="#fff" />

@@ -11,6 +11,7 @@ import {
   type OpinionDraft,
   type Rating,
 } from '../shared/opinie.ts'
+import { AUTHORS } from '../shared/autorzy.ts'
 import type { ScreenProps } from './Game.tsx'
 import { Ikona } from './Ikona.tsx'
 import css from './opinie.module.css'
@@ -81,7 +82,10 @@ export function OpinionCard({ room, state }: Pick<ScreenProps, 'room' | 'state'>
         <Ikona id={state.gameId} />
         <div>
           <h2>Jak było?</h2>
-          <p>{nameOf(state.gameId)}</p>
+          <p>
+            {nameOf(state.gameId)}
+            {AUTHORS[state.gameId] && `, by ${AUTHORS[state.gameId]}`}
+          </p>
         </div>
         <span className={css.saved} role="status">
           {!dirty && (saved.rating || saved.note) ? 'Zapisane' : ''}
