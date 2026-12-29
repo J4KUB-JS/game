@@ -25,3 +25,24 @@ export function activeSabotages(ids: readonly SabotageId[] = []): SabotageId[] {
 export function toggleSabotage(ids: readonly SabotageId[], id: SabotageId): SabotageId[] {
   return ids.includes(id) ? ids.filter((other) => other !== id) : activeSabotages([...ids, id])
 }
+
+/** Wybór zwycięzcy na następną rundę. */
+export interface Hit {
+  /** Id ofiary. */
+  target: string
+  sabotage: SabotageId
+  /** Imię wybierającego. Zostaje, nawet gdy ten wyjdzie z pokoju. */
+  by: string
+}
+
+/** Zwycięzcy rundy: wszyscy z najwyższym dorobkiem, także cała drużyna. Gdy nikt nikogo nie pokonał, pusto. */
+export function winnersOf(verdicts: ReadonlyMap<string, { gained: number }>): string[] {
+  const best = Math.max(0, ...[...verdicts.values()].map(({ gained }) => gained))
+  return best === 0 ? [] : [...verdicts].filter(([, { gained }]) => gained === best).map(([id]) => id)
+}
+
+/** Czy gracz `from` może wybrać taki sabotaż. Jego poprzedni wybór się nie liczy, bo nowy go zastąpi. */
+export function canHit(hits: Iterable<[string, Hit]>, from: string, target: string, sabotage: SabotageId): boolean {
+  const taken = [...hits].filter(([id, hit]) => id !== from && hit.target === target).map(([, hit]) => hit.sabotage)
+  return target !== from && activeSabotages([...taken, sabotage]).length > taken.length
+}

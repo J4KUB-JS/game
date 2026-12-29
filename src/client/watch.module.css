@@ -1,0 +1,54 @@
+.watch {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  touch-action: none;
+}
+
+.bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 4px solid var(--ink);
+  background: var(--bg);
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.names {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow-x: auto;
+  touch-action: pan-x;
+}
+
+.names button {
+  min-height: 48px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  opacity: 0.55;
+}
+
+.names button[aria-pressed='true'] {
+  opacity: 1;
+  transform: scale(1.12);
+}
+
+.close {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  font-weight: 800;
+}

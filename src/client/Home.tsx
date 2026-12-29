@@ -1,8 +1,16 @@
 import { useState, type FormEvent } from 'react'
-import { CODE_LENGTH, MAX_NAME_LENGTH } from '../shared/config.ts'
+import { Postac } from '../../minigames/wspolne/Postac.tsx'
+import { COLORS, CODE_LENGTH, MAX_NAME_LENGTH } from '../shared/config.ts'
 import { cleanName } from '../shared/names.ts'
 import { cleanCode, codeFromUrl, createRoom, joinRoom } from './session.ts'
 import { storage } from './storage.ts'
+
+/** Kto wita na starcie: numer koloru i mina. */
+const CREW = [
+  [1, 'ok'],
+  [0, 'happy'],
+  [4, 'ok'],
+] as const
 
 export function Home({ error }: { error?: string }) {
   const [name, setName] = useState(storage.name)
@@ -24,8 +32,15 @@ export function Home({ error }: { error?: string }) {
   }
 
   return (
-    <main>
+    <main className="home">
       <h1 className="title">Kto dziś pije?</h1>
+      <div className="crew" aria-hidden="true">
+        {CREW.map(([color, mood]) => (
+          <span key={color}>
+            <Postac bg={COLORS[color]!.bg} ink={COLORS[color]!.ink} mood={mood} />
+          </span>
+        ))}
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -36,7 +51,7 @@ export function Home({ error }: { error?: string }) {
           Wróć do pokoju {lastRoom}
         </button>
       )}
-      <form onSubmit={join}>
+      <form className="card" onSubmit={join}>
         <label>
           Twoje imię
           <input

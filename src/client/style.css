@@ -3,7 +3,22 @@
   --ink: #17120e;
   --blue: #1f3bff;
   --red: #d92b12;
-  --display: 'Titan One', 'Figtree Variable', sans-serif;
+  --display: 'Gra L', 'Titan One', 'Figtree Variable', sans-serif;
+  /* Materiały baru: jasny i ciemny ton każdego. Kolory graczy tylko na graczach i ich rzeczach. */
+  --wall: #43286b;
+  --wall-dark: #331c55;
+  --floor: #2b3a67;
+  --floor-dark: #223056;
+  --wood: #d08a48;
+  --wood-dark: #a9662f;
+  --wood-deep: #6e3d1c;
+  --metal: #d3dae2;
+  --metal-dark: #929daa;
+  --beer: #ffb32e;
+  --beer-dark: #ec8d14;
+  --foam: #fffaf0;
+  --light: #ffe9a8;
+  --good: #12a150;
   font-family: 'Figtree Variable', system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.35;
@@ -41,7 +56,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: calc(24px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+  padding: calc(56px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
 }
 
 main.center {
@@ -49,8 +64,33 @@ main.center {
   text-align: center;
 }
 
+/* Szyld z najważniejszą wiadomością ekranu. Kolor zmienia --tone. */
 .title {
-  font: 400 clamp(2.75rem, 12.5vw, 3.25rem) / 1 var(--display);
+  align-self: center;
+  max-width: 100%;
+  padding: 12px 22px 14px;
+  border: 5px solid var(--ink);
+  border-radius: 22px;
+  background: var(--tone, var(--red));
+  color: #fff;
+  font: 400 clamp(2.25rem, 11vw, 3rem) / 1.05 var(--display);
+  text-align: center;
+  box-shadow: 0 7px 0 var(--ink);
+  transform: rotate(-2deg);
+  animation: slam 380ms cubic-bezier(0.2, 1.6, 0.5, 1);
+}
+
+@keyframes slam {
+  from {
+    transform: scale(0.7) rotate(6deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title {
+    animation: none;
+  }
 }
 
 form {
@@ -124,36 +164,86 @@ input:focus-visible {
 }
 
 .primary {
-  background: var(--ink);
+  background: var(--blue);
   color: #fff;
+  padding: 10px 14px;
+  font: 400 1.5rem / 1.1 var(--display);
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.primary:active:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 var(--ink);
 }
 
 .secondary {
-  background: transparent;
+  background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
 }
 
 .primary:disabled,
 .secondary:disabled {
-  opacity: 0.35;
+  background: #ffdf80;
+  color: #5c4a2a;
+  box-shadow: none;
   cursor: default;
 }
 
 .quiet {
+  align-self: center;
   margin-top: auto;
   min-height: 48px;
-  border: 0;
-  background: none;
+  padding: 0 20px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+}
+
+/* Start mieści się na 360×640 razem z zakładaniem pokoju. */
+.home {
+  gap: 12px;
+}
+
+.home .title {
+  font-size: clamp(1.875rem, 9vw, 3rem);
+  white-space: nowrap;
+}
+
+.home .crew {
+  margin-bottom: -18px;
+}
+
+.home .crew span {
+  width: 58px;
+}
+
+.home .crew span:nth-child(2) {
+  width: 74px;
+}
+
+.home form {
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+
+.home input.code {
+  min-height: 56px;
+  font-size: 2rem;
+}
+
+.home .primary,
+.home .secondary {
+  min-height: 56px;
 }
 
 .error {
   padding: 14px 16px;
+  border: 4px solid var(--red);
   border-radius: 16px;
-  background: var(--red);
-  color: #fff;
-  font-weight: 700;
+  background: #fff;
+  color: var(--red);
+  font-weight: 800;
 }
 
 .offline {
@@ -173,8 +263,10 @@ input:focus-visible {
   align-items: center;
   gap: 14px;
   padding: 14px;
+  border: 4px solid var(--ink);
   border-radius: 28px;
   background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
   font-weight: 700;
 }
 
@@ -216,16 +308,51 @@ input:focus-visible {
 }
 
 .players .away .avatar {
-  opacity: 0.35;
+  filter: grayscale(1);
+  opacity: 0.5;
 }
 
 .avatar {
+  display: block;
+  flex: none;
   width: 60px;
-  height: 60px;
+}
+
+.players .stool {
+  width: 52px;
+  height: 52px;
+  margin: 8px 0 4px;
+  border: 4px dashed #17120e66;
   border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font: 400 1.75rem var(--display);
+}
+
+.players .free {
+  color: #5c4a2a;
+}
+
+/* Biała karta: formularz, kolory, zadanie */
+.card {
+  padding: 16px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.crew {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 -26px;
+}
+
+.crew span {
+  width: 72px;
+}
+
+.crew span:nth-child(2) {
+  width: 92px;
 }
 
 .mine {
@@ -236,25 +363,42 @@ input:focus-visible {
 
 .colors {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
 }
 
 .colors button {
+  position: relative;
   min-width: 0;
-  height: 48px;
-  border: 0;
-  border-radius: 12px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: #fff0c2;
+}
+
+.colors .avatar {
+  width: 44px;
 }
 
 .colors button[aria-pressed='true'] {
-  outline: 4px solid var(--ink);
-  outline-offset: 2px;
+  border-color: var(--ink);
+  background: var(--bg);
 }
 
 .colors button:disabled {
-  opacity: 0.2;
+  opacity: 0.4;
   cursor: default;
+}
+
+/* Zajęty kolor jest przekreślony */
+.colors button:disabled::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top right, transparent 46%, var(--ink) 46% 54%, transparent 54%);
 }
 
 input[type='range'] {
@@ -265,9 +409,6 @@ input[type='range'] {
 }
 
 .result {
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: #fff;
   font-size: 1.25rem;
   font-weight: 800;
 }
@@ -286,34 +427,15 @@ input[type='range'] {
   -webkit-touch-callout: none;
 }
 
-.stage.intro {
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  padding-inline: 24px;
-  text-align: center;
-}
-
 .rule {
-  font-size: 1.375rem;
-  font-weight: 700;
-}
-
-.countdown {
-  font: 400 7rem / 1 var(--display);
-  color: var(--blue);
-}
-
-.timebar {
-  height: 8px;
-  flex: none;
-  background: var(--ink);
-  transform-origin: left;
-  animation: timebar linear forwards;
-}
-
-@keyframes timebar {
-  to {
-    transform: scaleX(0);
-  }
+  align-self: center;
+  max-width: 100%;
+  padding: 8px 18px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  font-size: 1.125rem;
+  font-weight: 800;
+  text-align: center;
+  overflow-wrap: anywhere;
 }

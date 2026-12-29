@@ -1,0 +1,684 @@
+.game {
+  --pas: 118px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: var(--pas);
+  background: var(--wall);
+}
+
+/* Barman patrzy na salę. Nikt tam nie stoi za ladą, więc pas jest niższy, a lada dłuższa. */
+.serving {
+  --pas: 98px;
+}
+
+/* Bar w głębi, nad ladą */
+.glab {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--pas);
+  overflow: visible;
+  will-change: transform;
+}
+
+.kontur,
+.cienki {
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+.cienki {
+  stroke-width: 3;
+}
+
+.blik {
+  stroke: rgb(255 255 255 / 0.6);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.sloj {
+  fill: none;
+  stroke: var(--wood-dark);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+/* Wspólne serca */
+.hearts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  animation: pop 260ms ease-out;
+}
+
+.hearts i {
+  width: 30px;
+  height: 27px;
+  margin: -2px -3px;
+  scale: 0.8;
+  background: var(--red);
+  clip-path: path('M15 27 C-6 11 1 -3 10 1 C13 2 15 5 15 7 C15 5 17 2 20 1 C29 -3 36 11 15 27 Z');
+}
+
+.life {
+  width: 44px;
+  height: 14px;
+  border: 3px solid var(--ink);
+  border-radius: 7px;
+  background: #d9d2c4;
+  overflow: hidden;
+}
+
+.life i {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  transform-origin: left;
+  transition: transform 250ms ease-out;
+}
+
+/* Tablica kredowa na ścianie: co teraz robić i co jedzie. */
+.board {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  width: 146px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 4px solid var(--wood);
+  border-radius: 8px;
+  outline: 3px solid var(--ink);
+  background: #22382f;
+  color: #fff;
+  font: 400 0.9375rem / 1.1 var(--display);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.board p {
+  animation: pop 260ms ease-out;
+}
+
+.rush .board {
+  color: #ffe45c;
+}
+
+/* Lada */
+.field {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 480px);
+}
+
+/* Rozmiar pola w jednostkach cqw i cqh: rzeczy jeżdżą samym przesunięciem, bez liczenia układu strony. */
+.table {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  container-type: size;
+  isolation: isolate;
+  box-shadow: 0 0 0 5px var(--ink);
+}
+
+/* Światło lampy nad ladą lekko faluje. */
+.glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 45% at 50% 42%, rgb(255 233 168 / 0.4), transparent);
+  pointer-events: none;
+  animation: lamp 2.8s ease-in-out infinite alternate;
+}
+
+.blat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Dalsza krawędź lady */
+.table::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 11px;
+  border-bottom: 3px solid var(--wood-dark);
+  background: #eab274;
+}
+
+.lane {
+  position: relative;
+}
+
+.lane.aimed {
+  background: rgb(255 228 92 / 0.65);
+}
+
+/* Mata na końcu toru, na której stoją unikający. */
+.cell {
+  position: absolute;
+  inset: 72% 5px 5px;
+  border: 3px dashed rgb(255 233 168 / 0.6);
+  border-radius: 14px;
+  background: rgb(23 18 14 / 0.17);
+}
+
+.serving .cell {
+  inset: 17px 5px 72%;
+}
+
+/* Tu wyląduje pizza. */
+.cell.yum {
+  border: 4px solid var(--ink);
+  background: repeating-linear-gradient(-45deg, #ffe45c 0 14px, #fff 14px 28px);
+}
+
+.cell.hot {
+  border: 4px solid var(--ink);
+  background: repeating-linear-gradient(-45deg, var(--red) 0 14px, #f0553c 14px 28px);
+}
+
+/* Rzeczy na ladzie */
+.item {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.towar {
+  position: relative;
+  width: 100%;
+}
+
+.towar svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+/* Cień leży na ladzie, dlatego nie kręci się razem z rzeczą. */
+.towar > i {
+  position: absolute;
+  left: 7%;
+  right: 1%;
+  bottom: -8px;
+  height: 45%;
+  border-radius: 50%;
+  background: rgb(23 18 14 / 0.3);
+}
+
+.beczka > i,
+.taca > i {
+  border-radius: 24px;
+}
+
+.korek {
+  width: 74%;
+  margin: 0 auto;
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+/* Smuga za szybkim rzutem. */
+.fast::before {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  z-index: -1;
+  bottom: 70%;
+  height: 80px;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(transparent, rgb(255 255 255 / 0.8));
+}
+
+.serving .fast::before {
+  bottom: auto;
+  top: 70%;
+  rotate: 180deg;
+}
+
+/* Postacie */
+.player,
+.keeper {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 84px;
+  margin: -46px 0 0 -42px;
+  transition: left 110ms ease-out;
+}
+
+.player > svg {
+  flex: none;
+  width: 66px;
+}
+
+.player.self > svg {
+  width: 72px;
+}
+
+.player.crowd > svg {
+  width: 56px;
+}
+
+.player > span {
+  margin-top: -6px;
+}
+
+/* Barman stoi za ladą: krawędź lady zasłania mu nogi. */
+.keeper {
+  z-index: 3;
+  top: 0;
+  margin-top: -68px;
+  transition: left 180ms ease-out;
+}
+
+.keeper > div {
+  flex: none;
+  width: 76px;
+}
+
+.game:not(.serving) .keeper > div {
+  height: 68px;
+  margin-bottom: 3px;
+  clip-path: inset(-40px -40px 0);
+}
+
+/* Jako barman widzę siebie przy bliższej krawędzi. */
+.serving .keeper {
+  top: 100%;
+  margin-top: -107px;
+}
+
+.serving .keeper > span {
+  margin-top: -8px;
+}
+
+.toss {
+  animation: toss 260ms ease-out;
+}
+
+/* Strzałka nad moją postacią. */
+.pointer {
+  position: absolute;
+  bottom: 100%;
+  width: 26px;
+  height: 17px;
+  margin-bottom: -4px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: point 500ms ease-in-out infinite alternate;
+}
+
+.dizzy > svg {
+  animation: dizzy 330ms linear infinite;
+}
+
+.splash {
+  position: absolute;
+  z-index: 3;
+}
+
+.splash i {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  animation: splash 520ms ease-out forwards;
+}
+
+.splash b {
+  position: absolute;
+  font: 400 2rem / 1 var(--display);
+  color: #fff;
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  animation: lost 800ms ease-out forwards;
+}
+
+/* Kolor zawsze znaczy to samo: złoty świetnie, biały dobrze, czerwony źle. */
+.great {
+  --look: #ffe45c;
+}
+
+.good {
+  --look: #fff;
+}
+
+.bad {
+  --look: var(--red);
+}
+
+.skip {
+  --look: transparent;
+}
+
+.shout {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  transform: translateY(calc(var(--pas) - 25%)) scale(0.68);
+  transform-origin: 50% 25%;
+  pointer-events: none;
+}
+
+.serving .shout {
+  transform: translateY(26%) scale(0.85);
+}
+
+.serving .finish {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  transform: translateY(24%);
+  pointer-events: none;
+}
+
+.who {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.55em;
+  text-align: center;
+  -webkit-text-stroke-width: 6px;
+}
+
+/* Przód lady: tu leżą rzeczy barmana i strzałki skoku. */
+.controls {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  height: 92px;
+  padding: 8px max(12px, 50% - 228px) 4px;
+  border-top: 5px solid var(--ink);
+  background:
+    linear-gradient(#eab274, #eab274) 0 0 / 100% 5px no-repeat,
+    linear-gradient(rgb(23 18 14 / 0.3), rgb(23 18 14 / 0.3)) 0 5px / 100% 9px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 70px, var(--wood-deep) 70px 74px),
+    var(--wood-dark);
+  color: #fff;
+}
+
+.controls b {
+  font: 400 1.375rem / 1.2 var(--display);
+}
+
+.arrow,
+.ammo,
+.queue > div {
+  display: grid;
+  place-items: center;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.arrow {
+  flex: 1;
+  height: 60px;
+}
+
+.arrow::before {
+  content: '';
+  width: 34px;
+  height: 38px;
+  background: var(--ink);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+
+.right::before {
+  clip-path: polygon(100% 50%, 0 0, 0 100%);
+}
+
+.off {
+  opacity: 0.3;
+}
+
+/* Dwie rzeczy na tacce barmana. Wybrana napełnia się, aż można rzucić. */
+.hand {
+  --wait: 0;
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+.ammo {
+  flex: none;
+  width: min(84px, 23vw);
+  height: 66px;
+  padding: 0;
+  color: var(--ink);
+  opacity: 0.6;
+  transform: scale(0.88);
+  background: linear-gradient(to top, #fff calc((1 - var(--wait)) * 100%), #b9a48c 0);
+}
+
+.ammo.chosen {
+  opacity: 1;
+  transform: none;
+}
+
+.loaded .chosen {
+  background: #ffe45c;
+}
+
+.shell {
+  width: 50px;
+  animation: pop 200ms ease-out;
+}
+
+.shell .beczka,
+.shell .taca {
+  width: 72px;
+  margin-left: -11px;
+}
+
+.about {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.shell .towar > i {
+  display: none;
+}
+
+/* Po grze: kto oberwał najczęściej. */
+.victim {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  padding: 12px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  color: var(--ink);
+  text-align: center;
+  font-weight: 800;
+  white-space: nowrap;
+  animation: pop 260ms ease-out;
+}
+
+.victim > div {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.victim svg {
+  display: block;
+  width: 64px;
+  margin: 0 auto;
+}
+
+.victim b {
+  font: 400 1.75rem / 1.2 var(--display);
+}
+
+/* Ślad dokładnie tam, gdzie dotknął palec. */
+.touch {
+  position: absolute;
+  z-index: 5;
+  width: 88px;
+  height: 88px;
+  margin: -44px 0 0 -44px;
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--look);
+  pointer-events: none;
+  animation: touch 340ms ease-out forwards;
+}
+
+.touch.skip {
+  border-style: dashed;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  container-type: size;
+}
+
+.confetti i {
+  position: absolute;
+  top: -40%;
+  width: 12px;
+  height: 18px;
+  background: var(--blue);
+  animation: confetti 1100ms ease-in both;
+}
+
+.confetti i:nth-child(3n) {
+  background: var(--red);
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+
+@keyframes lamp {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes toss {
+  40% {
+    transform: scale(1.18, 0.85) translateY(8px);
+  }
+}
+
+@keyframes point {
+  to {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes dizzy {
+  25% {
+    transform: rotate(-16deg);
+  }
+  75% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes splash {
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes lost {
+  from {
+    transform: translate(-50%, -20px) scale(1.5);
+  }
+  to {
+    transform: translate(-50%, -80px);
+    opacity: 0;
+  }
+}
+
+@keyframes touch {
+  from {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti {
+  to {
+    transform: translateY(170cqh) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti,
+  .touch,
+  .splash i {
+    display: none;
+  }
+
+  .hearts,
+  .board p,
+  .glow,
+  .pointer,
+  .spin,
+  .toss,
+  .dizzy > svg {
+    animation: none;
+  }
+
+  .dizzy > svg {
+    opacity: 0.5;
+  }
+}

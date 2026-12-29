@@ -6,14 +6,22 @@
 
 /* Koło */
 .wheelScreen {
+  padding-block: calc(48px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom));
   align-items: center;
   justify-content: center;
   text-align: center;
   overflow: hidden;
 }
 
-.round,
 .note {
+  font-weight: 800;
+}
+
+.round {
+  padding: 5px 16px 6px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: #fff;
   font-weight: 800;
 }
 
@@ -21,7 +29,13 @@
   width: 100%;
   height: 1.3em;
   overflow: hidden;
-  font: 400 clamp(1.75rem, 9vw, 2.25rem) / 1.3 var(--display);
+  font: 400 clamp(1.5rem, 7.6vw, 2.125rem) / 1.3 var(--display);
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+  box-sizing: content-box;
+  max-width: calc(100% - 8px);
 }
 
 .strip {
@@ -34,22 +48,37 @@
 .strip span {
   flex: none;
   height: 1.3em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
   white-space: nowrap;
+}
+
+.strip svg {
+  flex: none;
+  width: 1.15em;
 }
 
 .wheelBox {
   position: relative;
-  width: min(76vw, 300px);
+  width: min(76vw, 300px, 40dvh);
   aspect-ratio: 1;
+  border-radius: 50%;
+  /* Cień jest tutaj, bo na samym kole kręciłby się razem z nim. */
+  box-shadow: 0 8px 0 var(--ink);
   margin-top: 12px;
 }
 
 .wheel {
   width: 100%;
   height: 100%;
-  border: 6px solid var(--ink);
+  border: 8px solid var(--ink);
   border-radius: 50%;
-  background: conic-gradient(var(--blue) 0 25%, var(--red) 0 50%, #fff 0 75%, var(--ink) 0);
+  box-shadow: inset 0 0 0 8px var(--wood), inset 0 0 0 11px var(--ink);
+  background:
+    repeating-conic-gradient(var(--ink) 0 1.2deg, transparent 0 88.8deg, var(--ink) 0 90deg),
+    conic-gradient(var(--blue) 0 25%, var(--red) 0 50%, #fff 0 75%, var(--good) 0);
   transform: rotate(var(--turn));
   animation: spin 3s cubic-bezier(0.12, 0.7, 0.15, 1);
 }
@@ -57,9 +86,13 @@
 .field {
   position: absolute;
   inset: 0;
-  padding-top: 15%;
+  padding-top: 11%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   color: #fff;
-  font: 400 1.375rem / 1 var(--display);
+  font: 400 min(1.375rem, 3.2dvh) / 1 var(--display);
 }
 
 .field:nth-child(3) {
@@ -69,15 +102,77 @@
 .pointer {
   position: absolute;
   z-index: 1;
-  top: -14px;
+  top: -22px;
   left: 50%;
-  border: 16px solid transparent;
-  border-top: 28px solid var(--ink);
-  border-bottom: 0;
-  transform: translateX(-50%);
+  width: 46px;
+  height: 52px;
+  margin-left: -23px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.pointer::after {
+  content: '';
+  position: absolute;
+  inset: 5px 9px 14px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.hub {
+  position: absolute;
+  z-index: 1;
+  inset: 40%;
+  border: 6px solid var(--ink);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+/* Dwie strony muszą się zmieścić pod kołem na ekranie 360×640. */
+.wheelScreen:not([data-layout='ffa']) {
+  gap: 10px;
+}
+
+.wheelScreen:not([data-layout='ffa']) .wheelBox {
+  width: min(50vw, 240px, 30dvh);
+}
+
+/* Na małym kole wystarczą rysunki, stawkę i tak opisuje karta pod nim. */
+.wheelScreen:not([data-layout='ffa']) .fieldName {
+  display: none;
+}
+
+.wheelScreen:not([data-layout='ffa']) .field {
+  padding-top: 14%;
+}
+
+.layout {
+  align-self: center;
+  padding: 4px 16px 5px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 1rem;
+}
+
+.wheelScreen:not([data-layout='ffa']) .field {
+  font-size: 1.125rem;
+}
+
+.lineup {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: reveal 0.3s 3s backwards;
 }
 
 .stake {
+  margin-top: 14px;
+  padding: 12px 20px 14px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
   font: 400 1.5rem / 1.15 var(--display);
   animation: reveal 0.3s 3s backwards;
 }
@@ -96,6 +191,8 @@
 
 @keyframes reveal {
   from {
+    /* Niewidocznego nie da się też nacisnąć. */
+    visibility: hidden;
     opacity: 0;
     transform: scale(0.7);
   }
@@ -104,9 +201,51 @@
 @media (prefers-reduced-motion: reduce) {
   .strip,
   .wheel,
-  .stake {
+  .stake,
+  .lineup {
     animation: none;
   }
+}
+
+/* Dwie strony w pojedynku, 2 na 2 i jednym na resztę */
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.side {
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 800;
+  text-align: center;
+}
+
+.side[aria-pressed='true'],
+.side[data-bet='true'] {
+  background: var(--blue);
+  color: #fff;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  font-size: 0.9375rem;
+}
+
+.member :global(.avatar) {
+  width: 34px;
 }
 
 /* Lista osób: kto pije, kto jeszcze gra */
@@ -122,22 +261,21 @@
   align-items: center;
   gap: 12px;
   padding: 8px 14px 8px 8px;
+  border: 3px solid var(--ink);
   border-radius: 20px;
   background: #fff;
   font-weight: 800;
 }
 
 .rows :global(.avatar) {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border: 2px solid var(--ink);
-  font-size: 1.25rem;
+  width: 46px;
+  margin: -6px 0;
 }
 
 .rows .drinks {
   background: var(--red);
   color: #fff;
+  animation: nudge 500ms ease-out;
 }
 
 .rows .gives {
@@ -145,23 +283,184 @@
   color: #fff;
 }
 
+/* Sabotaże: wybór zwycięzcy, a na kole i ekranie zasady kto w kogo trafił */
+.picker {
+  padding: 14px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.targets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.targets button,
+.sabotages button {
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: #fff0c2;
+}
+
+.targets button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.targets :global(.avatar) {
+  width: 44px;
+}
+
+.targets .name {
+  flex: none;
+  max-width: 100%;
+}
+
+.sabotages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sabotages button {
+  min-height: 56px;
+  padding: 6px 8px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.sabotages strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.targets button[aria-pressed='true'],
+.sabotages button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--blue);
+  color: #fff;
+}
+
+.targets button:disabled,
+.sabotages button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.hits {
+  list-style: none;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.hitNotice {
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--red);
+  color: #fff;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.hardships {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.hardships:empty {
+  display: none;
+}
+
+/* Na niskim ekranie koło ustępuje miejsca dopiskom. */
+.wheelScreen:has(.hardships:not(:empty)) .wheelBox {
+  width: min(76vw, 300px, 28dvh);
+  min-width: 170px;
+}
+
+.wheelScreen:has(.hardships:not(:empty)) .field {
+  font-size: clamp(1rem, 2.6dvh, 1.375rem);
+}
+
 /* Tabela wieczoru */
 .table ol {
   list-style: none;
   margin: 8px 0 0;
-  padding: 0;
+  padding: 4px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
 }
 
 .table li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
-  padding: 7px 0;
-  border-top: 2px solid var(--ink);
+  padding: 4px 0;
+  border-top: 2px solid #17120e26;
   font-weight: 700;
 }
 
+.table :global(.avatar) {
+  width: 34px;
+}
+
+.table li:first-child {
+  border-top: 0;
+}
+
+.table .mine {
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: #ffe89a;
+}
+
+.table .mine + li {
+  border-color: transparent;
+}
+
+.place {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font: 400 0.9375rem var(--display);
+}
+
+.place[data-place='1'] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
 .table small {
+  padding: 1px 9px;
+  border-radius: 10px;
+  background: #0b7a3b;
+  color: #fff;
   font-size: 0.875rem;
   font-weight: 800;
 }
@@ -185,9 +484,15 @@
   font-weight: 800;
 }
 
+.podium > div > :global(.avatar) {
+  width: 72px;
+  margin-bottom: -4px;
+}
+
 .podium .name {
   flex: none;
   max-width: 100%;
+  font-size: 0.9375rem;
 }
 
 .step {
@@ -195,19 +500,22 @@
   height: 44px;
   display: grid;
   place-items: center;
+  border: 4px solid var(--ink);
   border-radius: 14px 14px 0 0;
-  background: #fff;
-  font: 400 1.75rem var(--display);
+  background: #e39a5b;
+  font: 400 2rem var(--display);
+  transform-origin: bottom;
+  animation: rise 500ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
 }
 
 .step[data-place='1'] {
   height: 104px;
-  background: var(--blue);
-  color: #fff;
+  background: #fff2b8;
 }
 
 .step[data-place='2'] {
   height: 72px;
+  background: #d5dde4;
 }
 
 /* Przycisk dalej zawsze pod kciukiem, także przy długiej tabeli */
@@ -215,8 +523,156 @@
   position: sticky;
   bottom: 0;
   margin-top: auto;
-  padding: 8px 0 env(safe-area-inset-bottom);
+  padding: 14px 0 env(safe-area-inset-bottom);
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  z-index: 2;
+}
+
+/* Kolor szyldu .title */
+.good {
+  --tone: #0b7a3b;
+}
+
+.star {
+  --tone: var(--blue);
+}
+
+.fate {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  font-size: 0.9375rem;
+}
+
+.mug {
+  flex: none;
+  width: 26px;
+  margin: 0 0 -4px 4px;
+}
+
+.crown {
+  width: 46px;
+  margin-bottom: -10px;
+}
+
+.done,
+.busy {
+  padding: 2px 10px 3px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+}
+
+.done {
+  background: #0b7a3b;
+  color: #fff;
+}
+
+.busy {
+  background: #17120e1a;
+}
+
+@keyframes nudge {
+  25% {
+    transform: translateX(-8px);
+  }
+  50% {
+    transform: translateX(7px);
+  }
+  75% {
+    transform: translateX(-4px);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step,
+  .rows .drinks {
+    animation: none;
+  }
+}
+
+/* Lada pod przyciskiem: przykrywa listę, która pod nią wjeżdża */
+.advance::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -20px calc(-20px - env(safe-area-inset-bottom));
+  border-top: 4px solid var(--ink);
+  background: linear-gradient(#e8ab6c 0 5px, var(--wood) 5px 24px, var(--ink) 24px 27px, var(--wood-dark) 27px);
+}
+
+.advance :global(.quiet) {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.advance :global(.primary) {
+  min-height: 56px;
+}
+
+.stakeIcon {
+  width: 34px;
+}
+
+.stakeMugs {
+  display: flex;
+  margin-left: -4px;
+}
+
+.stakeMugs .mug {
+  width: 34px;
+  margin: 0 0 0 4px;
+}
+
+.gameName {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.gameName svg {
+  width: 40px;
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  top: -20px;
+  width: 10px;
+  height: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  animation: fall linear infinite;
+}
+
+@keyframes fall {
+  to {
+    transform: translateY(110dvh) rotate(720deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
 }

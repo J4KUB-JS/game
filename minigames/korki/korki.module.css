@@ -1,0 +1,79 @@
+/* Stół wypełnia cały ekran, a mata z planszą leży pośrodku. Jej rozmiar liczy się z pola gry (cqw, cqh). */
+.game {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--wood);
+  touch-action: none;
+}
+
+/* Dotyk zawsze trafia w .game, więc offsetX i offsetY mają jeden układ współrzędnych. */
+.game * {
+  pointer-events: none;
+}
+
+.table {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.board {
+  position: relative;
+  width: min(100cqw - 14px, (100cqh - 132px) * 7 / 9);
+  aspect-ratio: 7 / 9;
+}
+
+.roads,
+.moving {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+/* Warstwa ruchu wystaje o pół pola z każdej strony, tak jak BLEED w draw.ts. */
+.moving {
+  inset: calc(-100% / 18) auto auto calc(-100% / 14);
+  width: calc(100% * 8 / 7);
+  height: calc(100% * 10 / 9);
+}
+
+.who {
+  position: absolute;
+  left: 48%;
+  bottom: 99%;
+  width: 12%;
+}
+
+.bump {
+  display: inline-block;
+  animation: bump 0.2s ease-out;
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.25) rotate(-3deg);
+  }
+}
+
+/* Dłuższe zdania mieszczą się w jednej linii na najmniejszym telefonie. */
+.text {
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bump {
+    animation: none;
+  }
+}

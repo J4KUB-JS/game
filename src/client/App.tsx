@@ -1,8 +1,18 @@
 import { Game } from './Game.tsx'
 import { Home } from './Home.tsx'
+import { Sala } from './Sala.tsx'
 import { useSession } from './session.ts'
 
 export function App() {
+  return (
+    <>
+      <Sala />
+      <Screen />
+    </>
+  )
+}
+
+function Screen() {
   const session = useSession()
 
   if (session.status === 'joining') {

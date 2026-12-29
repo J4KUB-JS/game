@@ -1,0 +1,152 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--wall);
+  color: #fff;
+}
+
+.game * {
+  pointer-events: none;
+}
+
+.svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Ściana i bar wychodzą poza ekran, żeby przy trzęsieniu nie było widać pustych brzegów. Ucina je pole gry. */
+  overflow: visible;
+}
+
+.still {
+  will-change: transform;
+}
+
+.marks {
+  width: 168px;
+  overflow: visible;
+}
+
+.me {
+  position: absolute;
+  left: 10px;
+  bottom: 6px;
+  width: 92px;
+}
+
+/* Okrzyk nad sceną: niski, żeby nie zasłaniał gry. */
+.krzyk {
+  position: absolute;
+  top: 66px;
+  left: 0;
+  right: 0;
+  height: 90px;
+}
+
+.krzyk > div {
+  top: 50%;
+  width: 290px;
+}
+
+.krzyk svg {
+  transform: scaleY(0.78);
+}
+
+/* Napis musi leżeć nad ściśniętym rozbryzgiem. */
+.krzyk span {
+  position: relative;
+  font-size: 1.625rem;
+  text-align: center;
+  -webkit-text-stroke-width: 6px;
+}
+
+.krzyk small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.9375rem;
+  -webkit-text-stroke-width: 5px;
+}
+
+.mine {
+  transition: transform 80ms cubic-bezier(0.5, 0, 1, 0.6);
+}
+
+.arrive {
+  animation: arrive 320ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.shouting {
+  transform-origin: 180px 350px;
+  animation: shout 130ms ease-in-out infinite alternate;
+}
+
+.breathing {
+  animation: breathe 700ms ease-in-out infinite alternate;
+}
+
+.rays {
+  transform: translate(180px, 420px);
+  animation: spin 14s linear infinite;
+}
+
+.wave {
+  transform-origin: 180px 420px;
+  animation: wave 420ms ease-out forwards;
+}
+
+.spill {
+  transform-origin: 150px 505px;
+  animation: pop 260ms ease-out;
+}
+
+.pop {
+  animation: pop 220ms cubic-bezier(0.2, 1.8, 0.5, 1);
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+@keyframes arrive {
+  from {
+    transform: translateY(260px);
+  }
+}
+
+@keyframes shout {
+  to {
+    transform: scale(1.05) rotate(2deg);
+  }
+}
+
+@keyframes breathe {
+  to {
+    transform: translateY(4px);
+  }
+}
+
+@keyframes wave {
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: translate(180px, 420px);
+  }
+  to {
+    transform: translate(180px, 420px) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game * {
+    animation: none;
+  }
+}
