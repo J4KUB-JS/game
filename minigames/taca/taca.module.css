@@ -3,7 +3,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #175a63;
+  background: var(--floor-dark);
   color: #fff;
 }
 
@@ -14,6 +14,11 @@
 .board {
   position: absolute;
   inset: 0;
+}
+
+/* Światło lampy nad tacą. Stoi, więc podłoga przesuwa się pod nim. */
+.svg {
+  background: radial-gradient(ellipse at 50% 42%, rgb(255 233 168 / 0.24), transparent 68%);
 }
 
 /* Dwa okrążenia podłogi. Przesuwa się o jedno, w tempie 0,09 jednostki na milisekundę. */
@@ -36,31 +41,34 @@
   overflow: visible;
 }
 
-.sum,
-.text {
+.hot {
+  color: var(--good);
+}
+
+/* Okrzyk nad sceną: niski, żeby nie zasłaniał gry. */
+.krzyk {
   position: absolute;
+  top: 58px;
   left: 0;
   right: 0;
+  height: 76px;
+}
+
+.krzyk > div {
+  top: 50%;
+  width: 284px;
+}
+
+.krzyk svg {
+  transform: scaleY(0.56);
+}
+
+/* Napis musi leżeć nad ściśniętym rozbryzgiem. */
+.krzyk span {
+  position: relative;
+  font-size: 1.625rem;
   text-align: center;
-  font-family: var(--display);
-  -webkit-text-stroke: 7px var(--ink);
-  paint-order: stroke fill;
-}
-
-.sum {
-  top: 8px;
-  font-size: 3.25rem;
-  line-height: 1.1;
-}
-
-.hot {
-  color: #ffc928;
-}
-
-.text {
-  bottom: 20px;
-  font-size: 2rem;
-  line-height: 1.1;
+  -webkit-text-stroke-width: 6px;
 }
 
 /* Drążek pojawia się tam, gdzie gracz położy palec. */
@@ -83,8 +91,8 @@
 
 .finger {
   position: absolute;
-  bottom: 70px;
-  left: calc(50% - 32px);
+  bottom: 78px;
+  left: calc(50% + 40px);
   width: 64px;
   animation: drag 1.6s ease-in-out infinite;
 }
@@ -157,10 +165,10 @@
 @keyframes drag {
   0%,
   100% {
-    transform: translate(-50px, 0);
+    transform: translate(-10px, 0);
   }
   50% {
-    transform: translate(50px, -16px);
+    transform: translate(40px, -16px);
   }
 }
 

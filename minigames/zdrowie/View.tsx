@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { ViewProps } from '../../src/shared/minigame.ts'
-import { HEIGHT, MEET, Marks, Scene, WIDTH } from './Scene.tsx'
+import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
+import { Postac, type Mood } from '../wspolne/Postac.tsx'
+import { HEIGHT, MEET, Marks, Room, Scene, WIDTH } from './Scene.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
 import { TOASTS, TRICK_AT, grade, isHit, isOpen, missed, plan, points, streakOf, turned, way, windowMs, type Grade } from './logic.ts'
 import css from './zdrowie.module.css'
@@ -152,26 +154,44 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const part = result && result.grade !== 'fooled' ? result.part : way(toast, now)
   const open = !result && isOpen(toast, now, margin)
   const tease = !result && turned(toast, now)
-  const hint = teach ? (open ? 'TERAZ!' : 'Czekaj…') : golden ? 'Ostatni: ×2!' : streak >= 2 ? `${streak} z rzędu!` : ''
+  const news = result || teach ? '' : golden ? 'Ostatni: ×2!' : streak >= 2 ? `${streak} z rzędu!` : ''
+  const sad = result !== undefined && !isHit(result.grade) && result.grade !== 'dodged'
+  const ton: Ton = sad ? 'bad' : result?.grade === 'dodged' ? 'ok' : 'good'
+  const mood: Mood = result ? (sad ? 'hit' : 'happy') : tease ? 'scared' : part > 0.55 ? 'effort' : 'ok'
+  const extra = result && [result.gain > 0 ? `+${result.gain}` : result.gain || '', note(result)].filter(Boolean).join(' · ')
 
   return (
     <div ref={root} className={css.game} onPointerDown={tap} onPointerUp={unlock}>
+      <Room />
       <Scene guest={toast.guest} part={part} grade={result?.grade ?? null} open={open} tease={tease} streak={streak} golden={golden} sleeve={me.bg} teach={teach} />
-      <div className={css.top}>
-        <Marks results={real.map((r) => isHit(r.grade))} current={real.length - (result && !toast.trick ? 1 : 0)} />
-        <p key={results.length} className={`${css.sum} ${css.pop}`}>
-          {results.reduce((sum, r) => sum + r.gain, 0)}
-        </p>
+      <div className={css.me}>
+        <Postac bg={me.bg} ink={me.ink} mood={mood} />
       </div>
-      <p
-        key={result ? `r${index}` : hint}
-        className={`${css.text} ${css.pop} ${result && !isHit(result.grade) && result.grade !== 'dodged' ? css.bad : ''}`}
-        data-testid="zdrowie-text"
-      >
-        {result ? WORDS[result.grade] : hint}
-        {result && result.gain !== 0 && <span className={css.gain}>{result.gain > 0 ? `+${result.gain}` : result.gain}</span>}
-        {result && note(result) && <span className={css.note}>{note(result)}</span>}
-      </p>
+      <Tabliczka label="">
+        <Marks results={real.map((r) => isHit(r.grade))} current={real.length - (result && !toast.trick ? 1 : 0)} />
+        <span key={results.length} className={css.pop}>
+          {results.reduce((sum, r) => sum + r.gain, 0)}
+        </span>
+      </Tabliczka>
+      <div data-testid="zdrowie-text">
+        {result ? (
+          <div className={css.krzyk}>
+            <Okrzyk key={`r${index}`} ton={ton}>
+              {WORDS[result.grade]}
+              {extra && <small>{extra}</small>}
+            </Okrzyk>
+          </div>
+        ) : (
+          news && (
+            <div className={css.krzyk}>
+              <Okrzyk key={news} znika>
+                {news}
+              </Okrzyk>
+            </div>
+          )
+        )}
+        {teach && <Podpowiedz>{open ? 'TERAZ!' : 'Czekaj…'}</Podpowiedz>}
+      </div>
     </div>
   )
 }

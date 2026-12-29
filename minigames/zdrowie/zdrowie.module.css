@@ -2,7 +2,8 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  background: #4a2a63;
+  overflow: hidden;
+  background: var(--wall);
   color: #fff;
 }
 
@@ -19,70 +20,53 @@
   overflow: visible;
 }
 
-.top {
-  position: absolute;
-  inset: 10px 16px auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.still {
+  will-change: transform;
 }
 
 .marks {
-  width: 210px;
+  width: 168px;
   overflow: visible;
 }
 
-.sum,
-.text {
-  font-family: var(--display);
-  line-height: 1.1;
-  -webkit-text-stroke: 7px var(--ink);
-  paint-order: stroke fill;
-}
-
-.sum {
-  font-size: 2.25rem;
-}
-
-.text {
+.me {
   position: absolute;
-  top: 58px;
+  left: 10px;
+  bottom: 6px;
+  width: 92px;
+}
+
+/* Okrzyk nad sceną: niski, żeby nie zasłaniał gry. */
+.krzyk {
+  position: absolute;
+  top: 66px;
   left: 0;
   right: 0;
-  display: flex;
-  flex-direction: column;
+  height: 90px;
+}
+
+.krzyk > div {
+  top: 50%;
+  width: 290px;
+}
+
+.krzyk svg {
+  transform: scaleY(0.78);
+}
+
+/* Napis musi leżeć nad ściśniętym rozbryzgiem. */
+.krzyk span {
+  position: relative;
+  font-size: 1.625rem;
   text-align: center;
-  font-size: clamp(2rem, 10.5vw, 3rem);
+  -webkit-text-stroke-width: 6px;
 }
 
-.gain {
-  color: #ffc928;
-}
-
-.note {
-  font-size: 1.25rem;
+.krzyk small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.9375rem;
   -webkit-text-stroke-width: 5px;
-}
-
-/* Niski ekran, np. mały iPhone z paskami przeglądarki: punkty obok słowa, żeby nie zakrywać gościa. */
-@media (min-aspect-ratio: 3/5) {
-  .text {
-    top: 50px;
-    flex-flow: row wrap;
-    justify-content: center;
-    column-gap: 12px;
-    font-size: 2rem;
-  }
-
-  .note {
-    flex-basis: 100%;
-    font-size: 1.125rem;
-  }
-}
-
-.bad,
-.bad .gain {
-  color: #ffb3a3;
 }
 
 .mine {
