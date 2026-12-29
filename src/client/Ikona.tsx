@@ -98,7 +98,7 @@ const ICONS: Record<string, ReactNode> = {
   ),
   odlot: (
     <>
-      <path d="M4 26q-2-12 12-11l8 8M4 38q-1 10 11 8l9-6" fill="#fff" />
+      <path d="M24 44Q6 46 4 24q6 5 9 3-1-6 1-9 4 8 10 8Z" fill="#fff" />
       <path d="M22 16h26v34H22Z" fill="var(--beer)" />
       <path d="M48 24h4q7 0 7 7v3q0 7-7 7h-4" fill="none" />
       <path d="M19 19q-2-9 7-9 5-5 11-2 12-1 13 7 0 6-8 5-10 4-23-1Z" fill="#fff" />
