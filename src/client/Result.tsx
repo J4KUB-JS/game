@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MIN_PLAYERS, RESULT_MIN_MS, ROUNDS } from '../shared/config.ts'
+import { COLORS, MIN_PLAYERS, RESULT_MIN_MS, ROUNDS } from '../shared/config.ts'
 import { Avatar, type GameView, type PlayerView, type ScreenProps } from './Game.tsx'
 import { taskSeconds } from '../shared/tasks.ts'
 import { TaskTimer } from './TaskTimer.tsx'
@@ -71,7 +71,7 @@ export function Result({ room, state, myId }: ScreenProps) {
         <ul className={css.rows}>
           {hit.map(([id, player]) => (
             <li key={id} className={player.gives ? css.gives : css.drinks}>
-              <Avatar player={player} />
+              <Avatar player={player} mood={player.gives ? 'happy' : player.hasTask ? 'scared' : 'hit'} />
               <span className={css.name}>
                 {player.name}
                 <span className={css.fate}>
@@ -86,7 +86,7 @@ export function Result({ room, state, myId }: ScreenProps) {
         </ul>
       )}
       {showTask && (
-        <div className="result">
+        <div className="result card">
           {giveaway ? 'Bez alkoholu? Zamiast łyków: ' : 'Zadanie: '}
           {state.task}
           {taskSeconds(state.task) && <TaskTimer seconds={taskSeconds(state.task)!} />}
@@ -109,6 +109,7 @@ export function Podium({ room, state, myId }: ScreenProps) {
 
   return (
     <main>
+      <Konfetti />
       <h1 className={`title ${css.star}`}>Podium</h1>
       <p className="rule">
         {winners.length > 1 ? 'Wygrywają' : 'Wygrywa'} {winners.join(', ')}
@@ -117,7 +118,7 @@ export function Podium({ room, state, myId }: ScreenProps) {
         {steps.map(({ id, player, place }) => (
           <div key={id}>
             {place === 1 && <Crown />}
-            <Avatar player={player} />
+            <Avatar player={player} mood={place === 1 ? 'happy' : 'ok'} />
             <span className={css.name}>{player.name}</span>
             <span className={css.step} data-place={place}>
               {place}
@@ -153,6 +154,7 @@ function Table({ state, myId, gains = false }: { state: GameView; myId: string; 
             <span className={css.place} data-place={place}>
               {place}
             </span>
+            <Avatar player={player} />
             <span className={css.name}>{player.name}</span>
             {gains && player.gained > 0 && <small>+{player.gained}</small>}
             <strong>{player.points} pkt</strong>
@@ -163,7 +165,7 @@ function Table({ state, myId, gains = false }: { state: GameView; myId: string; 
   )
 }
 
-function Mug() {
+export function Mug() {
   return (
     <svg className={css.mug} viewBox="0 0 34 34" aria-hidden="true" stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round">
       <path d="M23 14h4q4 0 4 4v4q0 4-4 4h-4" fill="none" />
@@ -173,10 +175,25 @@ function Mug() {
   )
 }
 
+const PAPERS = Array.from({ length: 26 }, (_, i) => ({
+  left: `${(i * 37) % 100}%`,
+  animationDelay: `${-((i * 0.61) % 5)}s`,
+  animationDuration: `${4 + (i % 4) * 0.7}s`,
+  background: COLORS[i % COLORS.length]!.bg,
+}))
+
+const Konfetti = () => (
+  <div className={css.confetti} aria-hidden="true">
+    {PAPERS.map((style, i) => (
+      <i key={i} style={style} />
+    ))}
+  </div>
+)
+
 function Crown() {
   return (
     <svg className={css.crown} viewBox="0 0 48 32" aria-hidden="true">
-      <path d="M5 28L3 7l12 8 9-12 9 12 12-8-2 21Z" fill="#fff" stroke="var(--ink)" strokeWidth="4" strokeLinejoin="round" />
+      <path d="M5 28L3 7l12 8 9-12 9 12 12-8-2 21Z" fill="var(--bg)" stroke="var(--ink)" strokeWidth="4" strokeLinejoin="round" />
     </svg>
   )
 }

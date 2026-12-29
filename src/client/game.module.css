@@ -6,6 +6,7 @@
 
 /* Koło */
 .wheelScreen {
+  padding-block: calc(48px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom));
   align-items: center;
   justify-content: center;
   text-align: center;
@@ -28,7 +29,13 @@
   width: 100%;
   height: 1.3em;
   overflow: hidden;
-  font: 400 clamp(1.75rem, 9vw, 2.25rem) / 1.3 var(--display);
+  font: 400 clamp(1.5rem, 7.6vw, 2.125rem) / 1.3 var(--display);
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+  box-sizing: content-box;
+  max-width: calc(100% - 8px);
 }
 
 .strip {
@@ -41,7 +48,16 @@
 .strip span {
   flex: none;
   height: 1.3em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
   white-space: nowrap;
+}
+
+.strip svg {
+  flex: none;
+  width: 1.15em;
 }
 
 .wheelBox {
@@ -59,8 +75,10 @@
   height: 100%;
   border: 8px solid var(--ink);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 7px var(--bg);
-  background: conic-gradient(var(--blue) 0 25%, var(--red) 0 50%, #fff 0 75%, var(--ink) 0);
+  box-shadow: inset 0 0 0 8px var(--wood), inset 0 0 0 11px var(--ink);
+  background:
+    repeating-conic-gradient(var(--ink) 0 1.2deg, transparent 0 88.8deg, var(--ink) 0 90deg),
+    conic-gradient(var(--blue) 0 25%, var(--red) 0 50%, #fff 0 75%, var(--good) 0);
   transform: rotate(var(--turn));
   animation: spin 3s cubic-bezier(0.12, 0.7, 0.15, 1);
 }
@@ -68,7 +86,11 @@
 .field {
   position: absolute;
   inset: 0;
-  padding-top: 17%;
+  padding-top: 11%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   color: #fff;
   font: 400 min(1.375rem, 3.2dvh) / 1 var(--display);
 }
@@ -112,7 +134,25 @@
 }
 
 .wheelScreen:not([data-layout='ffa']) .wheelBox {
-  width: min(56vw, 240px);
+  width: min(50vw, 240px, 30dvh);
+}
+
+/* Na małym kole wystarczą rysunki, stawkę i tak opisuje karta pod nim. */
+.wheelScreen:not([data-layout='ffa']) .fieldName {
+  display: none;
+}
+
+.wheelScreen:not([data-layout='ffa']) .field {
+  padding-top: 14%;
+}
+
+.layout {
+  align-self: center;
+  padding: 4px 16px 5px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 1rem;
 }
 
 .wheelScreen:not([data-layout='ffa']) .field {
@@ -205,11 +245,7 @@
 }
 
 .member :global(.avatar) {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: 2px solid var(--ink);
-  font-size: 0.875rem;
+  width: 34px;
 }
 
 /* Lista osób: kto pije, kto jeszcze gra */
@@ -232,10 +268,8 @@
 }
 
 .rows :global(.avatar) {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  font-size: 1.25rem;
+  width: 46px;
+  margin: -6px 0;
 }
 
 .rows .drinks {
@@ -251,6 +285,11 @@
 
 /* Sabotaże: wybór zwycięzcy, a na kole i ekranie zasady kto w kogo trafił */
 .picker {
+  padding: 14px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -266,7 +305,7 @@
 .sabotages button {
   border: 3px solid transparent;
   border-radius: 16px;
-  background: #fff;
+  background: #fff0c2;
 }
 
 .targets button {
@@ -281,10 +320,7 @@
 }
 
 .targets :global(.avatar) {
-  width: 40px;
-  height: 40px;
-  border: 2px solid var(--ink);
-  font-size: 1.25rem;
+  width: 44px;
 }
 
 .targets .name {
@@ -293,16 +329,16 @@
 }
 
 .sabotages {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
 .sabotages button {
   min-height: 56px;
-  padding: 6px 12px;
-  font-size: 0.875rem;
-  line-height: 1.25;
+  padding: 6px 8px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
   text-align: left;
 }
 
@@ -377,9 +413,13 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 0;
+  padding: 4px 0;
   border-top: 2px solid #17120e26;
   font-weight: 700;
+}
+
+.table :global(.avatar) {
+  width: 34px;
 }
 
 .table li:first-child {
@@ -388,7 +428,7 @@
 
 .table .mine {
   margin: 0 -8px;
-  padding: 7px 8px;
+  padding: 4px 8px;
   border-color: transparent;
   border-radius: 12px;
   background: #ffe89a;
@@ -444,6 +484,11 @@
   font-weight: 800;
 }
 
+.podium > div > :global(.avatar) {
+  width: 72px;
+  margin-bottom: -4px;
+}
+
 .podium .name {
   flex: none;
   max-width: 100%;
@@ -481,7 +526,7 @@
   padding: 14px 0 env(safe-area-inset-bottom);
   display: flex;
   flex-direction: column;
-  background: linear-gradient(transparent, var(--bg) 14px);
+  z-index: 2;
 }
 
 /* Kolor szyldu .title */
@@ -550,5 +595,84 @@
   .step,
   .rows .drinks {
     animation: none;
+  }
+}
+
+/* Lada pod przyciskiem: przykrywa listę, która pod nią wjeżdża */
+.advance::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -20px calc(-20px - env(safe-area-inset-bottom));
+  border-top: 4px solid var(--ink);
+  background: linear-gradient(#e8ab6c 0 5px, var(--wood) 5px 24px, var(--ink) 24px 27px, var(--wood-dark) 27px);
+}
+
+.advance :global(.quiet) {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.advance :global(.primary) {
+  min-height: 56px;
+}
+
+.stakeIcon {
+  width: 34px;
+}
+
+.stakeMugs {
+  display: flex;
+  margin-left: -4px;
+}
+
+.stakeMugs .mug {
+  width: 34px;
+  margin: 0 0 0 4px;
+}
+
+.gameName {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.gameName svg {
+  width: 40px;
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  top: -20px;
+  width: 10px;
+  height: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  animation: fall linear infinite;
+}
+
+@keyframes fall {
+  to {
+    transform: translateY(110dvh) rotate(720deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
   }
 }

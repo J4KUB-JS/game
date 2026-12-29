@@ -6,7 +6,9 @@ import type { Layout } from '../shared/minigame.ts'
 import { STAKES, type Stake } from '../shared/round.ts'
 import type { ScreenProps } from './Game.tsx'
 import css from './game.module.css'
+import { Ikona } from './Ikona.tsx'
 import { HitList, HitNotice } from './SabotagePicker.tsx'
+import { Stawka } from './Stawka.tsx'
 import { canBet, LAYOUT_NAMES, Sides } from './Sides.tsx'
 
 const FIELDS: Record<Stake, string> = { sip: 'łyk', twoSips: '2 łyki', task: 'zadanie', give: 'rozdaj 2' }
@@ -42,14 +44,14 @@ const REEL_LENGTH = 14
 /** Wynik zna już serwer. Koło i bęben z nazwami tylko się na nim zatrzymują. */
 export function Wheel(props: ScreenProps) {
   const { state, myId } = props
-  const [names] = useState(() => {
-    const chosen = minigames.find((game) => game.id === state.gameId)?.name ?? ''
+  const [reel] = useState(() => {
+    const chosen = minigames.filter((game) => game.id === state.gameId)
     const possible = playable(minigames, Object.keys(state.players).length)
     const pool = minigames.filter((game) => game.id === state.gameId || possible.includes(game))
-    if (pool.length < 2) return [chosen]
+    if (pool.length < 2) return chosen
     // Od końca, żeby tuż przed wynikiem przeleciała inna gra.
     const at = pool.findIndex((game) => game.id === state.gameId)
-    return Array.from({ length: REEL_LENGTH }, (_, i) => pool[(at + REEL_LENGTH - 1 - i) % pool.length]!.name)
+    return Array.from({ length: REEL_LENGTH }, (_, i) => pool[(at + REEL_LENGTH - 1 - i) % pool.length]!)
   })
   const me = state.players[myId]
   const turn = 5 * 360 - (STAKES.indexOf(state.stake) + 0.5) * FIELD
@@ -59,10 +61,13 @@ export function Wheel(props: ScreenProps) {
       <p className={css.round}>
         Runda {state.round} z {ROUNDS}
       </p>
-      <h1 className={css.reel} aria-label={names.at(-1)}>
-        <span className={css.strip} style={{ '--steps': names.length - 1 } as CSSProperties}>
-          {names.map((name, i) => (
-            <span key={i}>{name}</span>
+      <h1 className={css.reel} aria-label={reel.at(-1)?.name}>
+        <span className={css.strip} style={{ '--steps': Math.max(0, reel.length - 1) } as CSSProperties}>
+          {reel.map((game, i) => (
+            <span key={i}>
+              <Ikona id={game.id} />
+              {game.name}
+            </span>
           ))}
         </span>
       </h1>
@@ -72,7 +77,8 @@ export function Wheel(props: ScreenProps) {
         <div className={css.wheel} style={{ '--turn': `${turn}deg` } as CSSProperties}>
           {STAKES.map((stake, i) => (
             <span key={stake} className={css.field} style={{ transform: `rotate(${(i + 0.5) * FIELD}deg)` }}>
-              {FIELDS[stake]}
+              <span className={css.fieldName}>{FIELDS[stake]}</span>
+              <Stawka stake={stake} />
             </span>
           ))}
         </div>
@@ -84,7 +90,7 @@ export function Wheel(props: ScreenProps) {
         <HitList state={state} except={myId} />
       </div>
       <div className={css.lineup}>
-        <h2>
+        <h2 className={css.layout}>
           {LAYOUT_NAMES[state.layout]}
           {canBet(props) && '. Obstaw, kto wygra'}
         </h2>

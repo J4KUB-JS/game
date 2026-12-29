@@ -1,6 +1,7 @@
 import { useRoomState } from '@colyseus/react'
 import type { Snapshot } from '@colyseus/react'
 import { useRef } from 'react'
+import { Postac, type Mood } from '../../minigames/wspolne/Postac.tsx'
 import { COLORS } from '../shared/config.ts'
 import type { GameState } from '../shared/state.ts'
 import { Lobby } from './Lobby.tsx'
@@ -49,11 +50,12 @@ export function Game({ room }: { room: GameConnection }) {
   }
 }
 
-export function Avatar({ player }: { player: PlayerView }) {
+/** Postać gracza, ta sama co w minigrach. */
+export function Avatar({ player, mood }: { player: Pick<PlayerView, 'color'>; mood?: Mood }) {
   const color = COLORS[player.color]!
   return (
-    <span className="avatar" style={{ background: color.bg, color: color.ink }}>
-      {Array.from(player.name)[0]}
+    <span className="avatar">
+      <Postac bg={color.bg} ink={color.ink} mood={mood} />
     </span>
   )
 }

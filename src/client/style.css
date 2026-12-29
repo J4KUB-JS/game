@@ -56,7 +56,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: calc(24px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+  padding: calc(56px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
 }
 
 main.center {
@@ -178,6 +178,7 @@ input:focus-visible {
 
 .secondary {
   background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
 }
 
 .primary:disabled,
@@ -189,13 +190,51 @@ input:focus-visible {
 }
 
 .quiet {
+  align-self: center;
   margin-top: auto;
   min-height: 48px;
-  border: 0;
-  background: none;
+  padding: 0 20px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+}
+
+/* Start mieści się na 360×640 razem z zakładaniem pokoju. */
+.home {
+  gap: 12px;
+}
+
+.home .title {
+  font-size: clamp(1.875rem, 9vw, 3rem);
+  white-space: nowrap;
+}
+
+.home .crew {
+  margin-bottom: -18px;
+}
+
+.home .crew span {
+  width: 58px;
+}
+
+.home .crew span:nth-child(2) {
+  width: 74px;
+}
+
+.home form {
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+
+.home input.code {
+  min-height: 56px;
+  font-size: 2rem;
+}
+
+.home .primary,
+.home .secondary {
+  min-height: 56px;
 }
 
 .error {
@@ -227,6 +266,7 @@ input:focus-visible {
   border: 4px solid var(--ink);
   border-radius: 28px;
   background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
   font-weight: 700;
 }
 
@@ -273,13 +313,46 @@ input:focus-visible {
 }
 
 .avatar {
-  border: 3px solid var(--ink);
+  display: block;
+  flex: none;
   width: 60px;
-  height: 60px;
+}
+
+.players .stool {
+  width: 52px;
+  height: 52px;
+  margin: 8px 0 4px;
+  border: 4px dashed #17120e66;
   border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font: 400 1.75rem var(--display);
+}
+
+.players .free {
+  color: #5c4a2a;
+}
+
+/* Biała karta: formularz, kolory, zadanie */
+.card {
+  padding: 16px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.crew {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 -26px;
+}
+
+.crew span {
+  width: 72px;
+}
+
+.crew span:nth-child(2) {
+  width: 92px;
 }
 
 .mine {
@@ -290,20 +363,29 @@ input:focus-visible {
 
 .colors {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
 }
 
 .colors button {
   position: relative;
   min-width: 0;
-  height: 48px;
-  border: 3px solid var(--ink);
-  border-radius: 12px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: #fff0c2;
+}
+
+.colors .avatar {
+  width: 44px;
 }
 
 .colors button[aria-pressed='true'] {
-  box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px var(--ink);
+  border-color: var(--ink);
+  background: var(--bg);
 }
 
 .colors button:disabled {
@@ -327,10 +409,6 @@ input[type='range'] {
 }
 
 .result {
-  padding: 14px 16px;
-  border: 4px solid var(--ink);
-  border-radius: 16px;
-  background: #fff;
   font-size: 1.25rem;
   font-weight: 800;
 }

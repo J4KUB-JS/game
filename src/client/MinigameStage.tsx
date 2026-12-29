@@ -3,6 +3,7 @@ import { Postac } from '../../minigames/wspolne/Postac.tsx'
 import type { Minigame, MinigamePlayer, ViewProps } from '../shared/minigame.ts'
 import { SABOTAGES, activeSabotages, type SabotageId } from '../shared/sabotage.ts'
 import { SabotageLayer } from './sabotage/SabotageLayer.tsx'
+import { Ikona } from './Ikona.tsx'
 import css from './stage.module.css'
 
 type Props = Omit<ViewProps, 'finish'> & {
@@ -48,6 +49,7 @@ export function MinigameStage({ game, sabotages, note, started = false, onEnd, .
   if (count > 0) {
     return (
       <div className={`stage ${css.intro}`}>
+        <Ikona id={game.id} className={css.icon} />
         <h1 className={css.name}>{game.name}</h1>
         <p className={css.rule}>{game.rule}</p>
         {note ?? (active.length > 0 && <p className={css.warn}>Sabotaż: {active.join(' i ')}</p>)}

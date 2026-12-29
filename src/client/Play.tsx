@@ -3,6 +3,7 @@ import { minigames } from '../../minigames/index.ts'
 import { hasBets, roundPlayers } from '../shared/layouts.ts'
 import { Avatar, type ScreenProps } from './Game.tsx'
 import css from './game.module.css'
+import { Ikona } from './Ikona.tsx'
 import { MinigameStage } from './MinigameStage.tsx'
 import { HitNotice, hitsOn } from './SabotagePicker.tsx'
 import { useSteadyState } from './playout.ts'
@@ -82,7 +83,12 @@ export function Play(props: ScreenProps) {
                 : 'Wchodzisz od następnej rundy.'}
         </p>
         <Sides {...props} />
-        {game && <p className={css.note}>Minigra: {game.name}</p>}
+        {game && (
+          <p className={css.gameName}>
+            <Ikona id={game.id} />
+            Minigra: {game.name}
+          </p>
+        )}
         {canWatch && (
           <button type="button" className="primary" onClick={() => setWatching(true)}>
             Oglądaj grę
@@ -104,7 +110,7 @@ export function Play(props: ScreenProps) {
       <ul className={css.rows}>
         {inRound.map(([id, player]) => (
           <li key={id}>
-            <Avatar player={player} />
+            <Avatar player={player} mood={player.done ? 'happy' : player.sessionId ? 'effort' : 'scared'} />
             <span className={css.name}>{player.name}</span>
             <span className={player.done ? css.done : css.busy}>
               {player.done ? 'gotowe' : player.sessionId ? 'gra…' : 'rozłączony'}
