@@ -69,7 +69,6 @@ Wyniku z telefonu nie zabezpieczamy przed oszustwem: gracie ze znajomymi przy je
 | Taca | Utrzymaj szkło na chwiejnej tacy | każdy | local | Konrad |
 | Rzut do kubka | Pstryknij piłeczkę do kubka | pojedynek, 2 na 2 | local | Konrad |
 | Wieża z kufli | Upuszczaj kufle równo jeden na drugi | każdy, pojedynek | local | Michał |
-| Przeciąganie liny | Stukajcie parą w tym samym rytmie | 2 na 2 | shared | Michał |
 | Barman | Jeden puszcza kufle po barze, reszta unika | jeden na resztę | shared | Michał |
 
 Lista i podział to propozycja. Konrad i Michał mogą podmienić swoje pomysły, byle każdy układ miał co najmniej jedną grę.
