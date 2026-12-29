@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Postac } from '../../minigames/wspolne/Postac.tsx'
 import type { Minigame, MinigamePlayer, ViewProps } from '../shared/minigame.ts'
+import { AUTHORS } from '../shared/autorzy.ts'
 import { SABOTAGES, activeSabotages, type SabotageId } from '../shared/sabotage.ts'
 import { SabotageLayer } from './sabotage/SabotageLayer.tsx'
 import { Ikona } from './Ikona.tsx'
@@ -51,6 +52,7 @@ export function MinigameStage({ game, sabotages, note, started = false, onEnd, .
       <div className={`stage ${css.intro}`}>
         <Ikona id={game.id} className={css.icon} />
         <h1 className={css.name}>{game.name}</h1>
+        {AUTHORS[game.id] && <p className={css.author}>by {AUTHORS[game.id]}</p>}
         <p className={css.rule}>{game.rule}</p>
         {note ?? (active.length > 0 && <p className={css.warn}>Sabotaż: {active.join(' i ')}</p>)}
         <p key={count} className={css.count}>
