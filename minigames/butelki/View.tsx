@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
 import {
   CELLS,
@@ -33,7 +34,7 @@ import {
   type Power,
   type State,
 } from './logic.ts'
-import { Bottle, Crate, Floor, PowerIcon, Prize, SIZE, Splash } from './Rzeczy.tsx'
+import { Bottle, Crate, Floor, Hall, PowerIcon, Prize, SIZE, Splash } from './Rzeczy.tsx'
 import { sound, unlock } from './sound.ts'
 import { settings } from './sterowanie.ts'
 import css from './butelki.module.css'
@@ -55,7 +56,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const [first] = useState(() => server.init(players, difficulty, seed))
   const state = known ?? first
   const over = state.overAt !== null
-  const [note, setNote] = useState<{ n: number; text: string; look: string } | null>(null)
+  const [note, setNote] = useState<{ n: number; text: string; look: Ton } | null>(null)
   const [pending, setPending] = useState<{ cell: number; n: number } | null>(null)
   const [learned, setLearned] = useState({ run: false })
   const [control] = useState(settings.control)
@@ -67,7 +68,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const dolls = useRef(new Map<string, HTMLDivElement>())
   const table = useRef<HTMLDivElement>(null)
 
-  const say = (text: string, look: string) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
+  const say = (text: string, look: Ton) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
 
   const offset = useRef<number | null>(null)
   const clock = () => (offset.current === null ? null : performance.now() + offset.current)
@@ -301,7 +302,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     const struck = fresh.find(({ id }) => id === me.id)
     const scored = fresh.filter(({ by }) => by === me.id)
     if (struck) say(struck.by ? `${nameOf(struck.by)} Cię oblewa!` : struck.flood ? 'Zniosło Cię piwo!' : 'Własna butelka!', 'bad')
-    else if (scored.length) say(scored.length > 1 ? `Oblani: ${scored.length}!` : `Mokro! ${nameOf(scored[0]!.id)}`, 'great')
+    else if (scored.length) say(scored.length > 1 ? `Oblani: ${scored.length}!` : `Mokro! ${nameOf(scored[0]!.id)}`, 'good')
     if (scored.length) {
       sound.scored()
       navigator.vibrate?.(30)
@@ -334,7 +335,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   }, [over])
 
   const flooding = state.rings < FLOOD_RINGS && state.time > floodAt(difficulty, state.rings) - FLOOD_WARN_MS
-  const title = over ? (place === 1 ? 'Wygrywasz!' : `Miejsce ${place}.`) : flooding ? 'Uciekaj od brzegu!' : `${myPoints} pkt`
+  const title = place === 1 ? 'Wygrywasz!' : `Miejsce ${place}.`
   const partner = players.find((player) => player.id !== me.id && player.team === me.team)
   const colorOf = (id: string) => players.find((player) => player.id === id)?.bg ?? '#fff'
   // Tuż przed wybuchem świecą pola, na które poleci piana.
@@ -349,28 +350,32 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   )
   const stats: [Power, number][] = [['piana', mine?.range ?? 2], ['buty', mine?.boots ?? 0]]
 
+  const race = (
+    <ul className={css.race}>
+      {players.map((player) => (
+        <li key={player.id} className={player.id === me.id ? css.mine : player.team === me.team ? css.mate : ''}>
+          <Postac bg={player.bg} ink={player.ink} />
+          <span>{state.runners.find((runner) => runner.id === player.id)?.points ?? 0}</span>
+        </li>
+      ))}
+    </ul>
+  )
+
   return (
     <div
-      className={`${css.game} ${hurry ? css.hurry : ''}`}
+      className={css.game}
       data-testid="butelki"
     >
-      <div className={css.head}>
-        <p key={title} className={css.title} data-testid="butelki-title">
-          {title}
-        </p>
-        {partner && !over && !flooding && <p className={css.partner}>W parze: {partner.name}</p>}
-        <p className={css.clock} aria-label="Sekundy do końca">
-          {seconds}
-        </p>
+      <Hall />
+      <div className={css.head} data-testid="butelki-title">
+        <Tabliczka label={partner ? 'Punkty pary' : 'Punkty'}>
+          <span key={myPoints} className={css.points}>
+            {myPoints}
+          </span>
+        </Tabliczka>
+        {players.length <= 4 && race}
       </div>
-      <ul className={css.race}>
-        {players.map((player) => (
-          <li key={player.id} className={player.id === me.id ? css.mine : player.team === me.team ? css.mate : ''}>
-            <Postac bg={player.bg} ink={player.ink} />
-            <span>{state.runners.find((runner) => runner.id === player.id)?.points ?? 0}</span>
-          </li>
-        ))}
-      </ul>
+      {players.length > 4 && race}
       <div className={css.frame}>
         <div
           ref={table}
@@ -436,10 +441,20 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               -{LOSS}
             </b>
           ))}
+          {flooding && !over && <p className={css.alarm}>Uciekaj od brzegu!</p>}
           {note && !over && (
-            <p key={note.n} className={`${css.note} ${css[note.look]}`} data-testid="butelki-note">
-              {note.text}
-            </p>
+            <div key={note.n} className={css.shout} data-testid="butelki-note">
+              <Okrzyk ton={note.look} znika>
+                <b className={note.text.length > 11 ? css.long : ''}>{note.text}</b>
+              </Okrzyk>
+            </div>
+          )}
+          {over && (
+            <div className={css.shout}>
+              <Okrzyk ton={place === 1 ? 'good' : 'ok'}>
+                <b className={css.end}>{title}</b>
+              </Okrzyk>
+            </div>
           )}
           {over && (
             <ol className={css.podium} data-testid="butelki-podium">

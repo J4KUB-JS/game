@@ -18,12 +18,30 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M36 29h10l-1 11h-8Z" fill="#2fc6bd" />
     </>
   ),
+  butelki: (
+    <>
+      <path d="M27 24V12h10v12q8 5 8 13v16q0 5-5 5H24q-5 0-5-5V37q0-8 8-13Z" fill="var(--good)" />
+      <path d="M19 38h26v12H19Z" fill="var(--light)" />
+      <path d="M22 11q-3-7 4-7 6-4 11 0 8 0 5 7Z" fill="#fff" />
+      <path d="M7 30l5 3M6 44h6M57 30l-5 3M58 44h-6" />
+    </>
+  ),
   golf: (
     <>
       <ellipse cx="32" cy="50" rx="25" ry="9" fill="var(--good)" />
       <path d="M36 50V8" fill="none" />
       <path d="M36 9 56 17 36 26Z" fill="var(--red)" />
       <circle cx="20" cy="47" r="6" fill="#fff" />
+    </>
+  ),
+  gorki: (
+    <>
+      <path d="M3 58V49q14-2 26-12t32-11v32Z" fill="var(--good)" />
+      <g transform="rotate(-24 30 28)">
+        <path d="M10 18h22v14H10ZM32 20h9l7 7v5H32Z" fill="var(--red)" />
+        <circle cx="19" cy="34" r="6" fill="var(--metal)" />
+        <circle cx="40" cy="34" r="6" fill="var(--metal)" />
+      </g>
     </>
   ),
   kapsle: (
@@ -70,6 +88,28 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M12 14h40l-5 44H17Z" fill="#fff" />
       <path d="M14 32h36l-3 26H17Z" fill="var(--beer)" />
       <path d="M6 28h52" stroke="var(--red)" strokeWidth="5" strokeDasharray="8 6" />
+    </>
+  ),
+  noc: (
+    <>
+      <path d="M42 8A25 25 0 1 0 57 42 21 21 0 0 1 42 8Z" fill="var(--light)" />
+      <path d="M44 20h12L44 32h12" fill="none" />
+    </>
+  ),
+  odlot: (
+    <>
+      <path d="M4 26q-2-12 12-11l8 8M4 38q-1 10 11 8l9-6" fill="#fff" />
+      <path d="M22 16h26v34H22Z" fill="var(--beer)" />
+      <path d="M48 24h4q7 0 7 7v3q0 7-7 7h-4" fill="none" />
+      <path d="M19 19q-2-9 7-9 5-5 11-2 12-1 13 7 0 6-8 5-10 4-23-1Z" fill="#fff" />
+    </>
+  ),
+  otchlan: (
+    <>
+      <circle cx="32" cy="32" r="27" fill="var(--beer)" />
+      <circle cx="32" cy="32" r="19" fill="var(--wall-dark)" />
+      <path d="M17 32q15-15 30 0-15 15-30 0Z" fill="#fff" />
+      <circle cx="32" cy="32" r="5" fill="var(--ink)" />
     </>
   ),
   rzut: (
