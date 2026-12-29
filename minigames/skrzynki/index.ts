@@ -5,7 +5,7 @@ import { View } from './View.tsx'
 export default {
   id: 'skrzynki',
   name: 'Nie dotykaj!',
-  rule: 'Powoli wysuwaj skrzynki i odkładaj je na górę. Nie przewróć wieży!',
+  rule: 'Po kolei wysuwajcie skrzynki i kładźcie na górę. Kto przewróci, przegrywa.',
   layouts: ['ffa', 'duel', '2v2'],
   durationMs: DURATION_MS,
   mode: 'shared',

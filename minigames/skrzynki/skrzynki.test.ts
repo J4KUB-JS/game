@@ -4,20 +4,20 @@ import { seededRandom } from '../../src/shared/random.ts'
 import { crateBot } from './bots.ts'
 import {
   DURATION_MS,
-  FALL_MS,
-  LOSS,
-  ONE_MAX,
-  PLAY_MS,
+  INTRO_MS,
+  MAX_ROWS,
+  activeId,
   canGrab,
-  maxRows,
   placeShake,
   pullShake,
   safeSpeed,
   server,
-  shakeOf,
+  swayOf,
   teamPoints,
   topSlot,
+  turnMs,
   valueOf,
+  weakness,
   type Input,
   type State,
 } from './logic.ts'
@@ -28,94 +28,123 @@ const run = (state: State, ms: number) => {
   for (let passed = 0; passed < ms; passed += 50) state = server.tick(state, 50)
   return state
 }
-const act = (state: State, id: string, ...inputs: Input[]) => inputs.reduce((now, input) => server.input(now, id, input), state)
-const out = (shake = 0): Input => ({ x: 10, y: 80, pull: 1, shake })
+const act = (state: State, ...inputs: Input[]) => {
+  const id = activeId(state)
+  return inputs.reduce((now, input) => server.input(now, id, input), state)
+}
+const out: Input = { x: 10, y: 80, pull: 1, shake: 0 }
+const gently: Input = { place: true, shake: 0 }
+const begin = (count: number, team?: (i: number) => number) => run(server.init(players(count, team), 3, 1), INTRO_MS)
+const points = (state: State, id: string) => state.hands.find((hand) => hand.id === id)!.points
 
-test('skrzynka znika z wieży, a po odłożeniu na górę daje punkty', () => {
-  let state = act(server.init(players(2), 3), 'p0', { grab: [0, 1], n: 1 })
-  expect(state.hands[0]!.hold).toMatchObject({ row: 0, col: 1, value: 30, out: false })
-  state = act(state, 'p0', { place: true, shake: 0 })
-  expect(state.hands[0]!.points).toBe(0)
-  state = act(state, 'p0', out())
-  expect(state.rows[0]).toEqual([1, 0, 1, 1])
-  state = act(state, 'p0', { place: true, shake: 0 })
-  expect(state.hands[0]).toMatchObject({ points: 30, hold: null })
-  expect(state.rows.at(-1)).toEqual([1, 0, 0, 0])
-  expect(topSlot(state.rows, 4)).toEqual({ row: 7, col: 1 })
+test('wyjęta i odłożona skrzynka daje punkty i oddaje kolejkę następnej osobie', () => {
+  let state = act(begin(3), { grab: [0, 1] })
+  const id = activeId(state)
+  expect(state.hold).toMatchObject({ row: 0, col: 1, value: 30, out: false })
+  // Bez wyjęcia nie ma czego odłożyć.
+  expect(act(state, gently)).toBe(state)
+  state = act(state, out)
+  expect(state.rows[0]).toEqual([1, 0, 1])
+  state = act(state, gently)
+  expect(points(state, id)).toBe(30)
+  expect(state).toMatchObject({ turn: 1, hold: null, culprit: null })
+  expect(activeId(state)).not.toBe(id)
+  expect(topSlot(state.rows)).toEqual({ row: 7, col: 1 })
 })
 
-test('nie da się wziąć szczytu, zajętej skrzynki ani ostatniej w rzędzie', () => {
-  let state = server.init(players(5), 3)
-  expect(canGrab(state, 6, 0)).toBe(false)
-  state = act(state, 'p0', { grab: [2, 0], n: 1 })
-  state = act(state, 'p1', { grab: [2, 0], n: 7 })
-  expect(state.hands[1]).toMatchObject({ hold: null, grabbed: 7 })
-  for (const [i, col] of [[1, 1], [2, 2], [3, 3]] as const) state = act(state, `p${i}`, { grab: [2, col], n: 8 })
-  expect(canGrab(state, 2, 4)).toBe(false)
-  // Po puszczeniu przed wyjęciem skrzynka wraca.
-  expect(canGrab(act(state, 'p0', { drop: true }), 2, 0)).toBe(true)
+test('ruch ma tylko osoba, której jest kolej', () => {
+  const state = begin(4)
+  for (const id of state.order.slice(1)) expect(server.input(state, id, { grab: [0, 0] })).toBe(state)
+  expect(new Set(state.order).size).toBe(4)
+  // W parach drużyny idą na zmianę.
+  const pairs = begin(4, (i) => Math.floor(i / 2))
+  const teams = pairs.order.map((id) => pairs.hands.find((hand) => hand.id === id)!.team)
+  expect(teams[0]).not.toBe(teams[1])
+  expect(teams[1]).not.toBe(teams[2])
+})
+
+test('nie da się wziąć szczytu ani ostatniej skrzynki w rzędzie', () => {
+  const { rows } = begin(2)
+  expect(canGrab(rows, 6, 0)).toBe(false)
+  expect(canGrab(rows, 5, 0)).toBe(true)
+  expect(canGrab([[1, 0, 0], ...rows.slice(1)], 0, 0)).toBe(false)
   // Gdy na górze zaczyna się nowy rząd, poprzedni szczyt dalej jest nie do ruszenia.
-  state = act(server.init(players(2), 3), 'p0', { grab: [0, 0], n: 1 }, out(), { place: true, shake: 0 })
-  expect(canGrab(state, 6, 0)).toBe(false)
-  expect(canGrab(state, 5, 0)).toBe(true)
+  expect(canGrab([...rows, [1, 0, 0]], 6, 0)).toBe(false)
 })
 
-test('wieżę wali szarpanie, a płaci ten, kto szarpał najmocniej', () => {
-  let state = act(server.init(players(3), 5), 'p0', { grab: [0, 0], n: 1 })
+test('kto przewróci wieżę, przegrywa, a gra od razu się kończy', () => {
+  let state = act(begin(3), { grab: [0, 0] }, out, gently)
+  const first = state.order[0]!
+  state = run(state, INTRO_MS)
+  const guilty = activeId(state)
   const jerk: Input = { x: 5, y: 5, pull: 0.5, shake: 0.6 }
-  state = act(state, 'p1', { grab: [1, 0], n: 1 }, jerk, jerk, jerk)
-  // Kto szarpie na całego, temu skrzynka się wyślizguje i punktów z niej nie ma.
-  expect(state.hands[1]).toMatchObject({ hold: null, shake: ONE_MAX })
-  // Jedna osoba sama nie przewróci wieży, choćby szarpała bez końca.
-  expect(server.tick(state, 50).falls).toBe(0)
-  state = server.tick(act(state, 'p0', { x: 5, y: 5, pull: 0.1, shake: 0.4 }), 50)
-  expect(state).toMatchObject({ falls: 1, culprit: 'p1' })
-  expect(state.hands.map(({ points }) => points)).toEqual([0, -LOSS, 0])
-  expect(state.hands.every(({ hold, shake }) => !hold && !shake)).toBe(true)
-  // Dopóki leży, nic nie da się złapać. Potem stoi nowa.
-  expect(act(state, 'p0', { grab: [0, 0], n: 2 }).hands[0]!.hold).toBe(null)
-  state = run(state, FALL_MS)
-  expect(state).toMatchObject({ culprit: null, fallUntil: 0 })
-  expect(act(state, 'p0', { grab: [0, 0], n: 3 }).hands[0]!.hold).not.toBe(null)
+  state = act(state, { grab: [1, 0] }, jerk, jerk)
+  expect(state).toMatchObject({ culprit: guilty, hold: null })
+  expect(state.overAt).not.toBe(null)
+  const scores = server.scores(run(state, 3300))!
+  expect(scores[first]).toBe(30)
+  expect(scores[guilty]).toBe(-1)
+  expect(Math.min(...Object.values(scores))).toBe(scores[guilty])
 })
 
-test('powoli nie buja, a szybciej buja mocniej, także na trudnym poziomie', () => {
+test('w parze przewrócona wieża obciąża obie osoby', () => {
+  const jerk: Input = { x: 5, y: 5, pull: 0.5, shake: 0.6 }
+  const state = act(begin(4, (i) => i % 2), { grab: [0, 0] }, jerk, jerk)
+  const { team } = state.hands.find(({ id }) => id === state.culprit)!
+  const scores = server.scores(run(state, 3300))!
+  for (const hand of state.hands) expect(scores[hand.id]).toBe(hand.team === team ? -1 : 0)
+})
+
+test('po czasie kolejka idzie dalej, a trzymana skrzynka spada bez punktów', () => {
+  const limit = turnMs(2) + 400
+  const start = begin(2)
+  const idle = run(start, limit)
+  expect(idle.turn).toBe(1)
+  expect(idle.shake).toBeGreaterThan(0.1)
+  const slow = run(act(start, { grab: [0, 0] }, out), limit)
+  expect(slow).toMatchObject({ turn: 1, last: { points: 0 } })
+  expect(slow.rows.at(-1)).toEqual([1, 0, 0])
+})
+
+test('powoli nie buja, szybciej buja mocniej, a dziury na dole osłabiają bardziej', () => {
   for (const difficulty of [1, 5, 10]) {
     for (const value of [10, 20, 30]) {
       const safe = safeSpeed(difficulty, value)
       expect(pullShake(difficulty, value, safe * 0.9, 1)).toBe(0)
-      // Ta sama droga pokonana szybciej kosztuje więcej.
       expect(pullShake(difficulty, value, safe * 4, 0.25)).toBeGreaterThan(pullShake(difficulty, value, safe * 2, 0.5))
     }
   }
   expect(safeSpeed(10, 20)).toBeLessThan(safeSpeed(1, 20))
   expect(placeShake(20)).toBe(0)
   expect([0, 3, 6].map((row) => valueOf(7, row))).toEqual([30, 20, 10])
+  const { rows } = begin(2)
+  const without = (row: number) => rows.map((crates, i) => (i === row ? [0, 1, 1] : crates))
+  expect(weakness(without(0))).toBeGreaterThan(weakness(without(4)))
+  expect(weakness(rows)).toBe(0)
 })
 
-test('w końcówce punkty są podwójne, a śmieci od gracza nic nie zmieniają', () => {
-  let state = run(server.init(players(2), 3), PLAY_MS - 3000)
-  state = act(state, 'p0', { grab: [0, 0], n: 1 }, out(), { place: true, shake: 0 })
-  expect(state.hands[0]!.points).toBe(60)
-  for (const bad of [null, 5, {}, { x: 'a' }, { place: true }]) expect(server.input(state, 'p1', bad)).toBe(state)
-  expect(act(state, 'p1', { grab: [99, -1], n: 1 }).hands[1]!.hold).toBe(null)
-  expect(shakeOf(act(state, 'p1', { grab: [0, 1], n: 2 }, { x: 1, y: 1, pull: 0.2, shake: -5 }).hands)).toBeLessThanOrEqual(shakeOf(state.hands))
+test('śmieci od gracza nic nie zmieniają', () => {
+  const state = begin(2)
+  for (const bad of [null, 5, {}, { x: 'a' }, { place: true }, { grab: [99, -1] }, { grab: 'x' }]) expect(server.input(state, activeId(state), bad)).toBe(state)
+  const held = act(state, { grab: [0, 1] })
+  expect(swayOf(act(held, { x: 1, y: 1, pull: 0.2, shake: -5 }))).toBe(0)
 })
 
-test('cała gra: wieża ma stały zapas, wynik jest na czas, a w parach liczy się suma', () => {
+test('cała gra kończy się na czas, a wieża zawsze ma na czym stać', () => {
   for (const count of [2, 4, 8]) {
-    const random = seededRandom(count)
-    let state = server.init(players(count, count === 4 ? (i) => i % 2 : undefined), 5)
-    const bots = state.hands.map(({ id }) => crateBot(id, random, 1.2))
-    while (!server.scores(state)) {
-      for (const bot of bots) state = bot(state)
-      state = server.tick(state, 50)
-      expect(state.rows.length).toBeLessThanOrEqual(maxRows(state.cols))
-      for (const crates of state.rows) expect(crates).toContain(1)
+    for (const haste of [0.8, 1.6]) {
+      const random = seededRandom(count)
+      let state = server.init(players(count, count === 4 ? (i) => i % 2 : undefined), 5, count)
+      const bots = state.hands.map(({ id }) => crateBot(id, random, haste))
+      while (!server.scores(state)) {
+        for (const bot of bots) state = bot(state)
+        state = server.tick(state, 50)
+        expect(state.rows.length).toBeLessThanOrEqual(MAX_ROWS)
+        for (const crates of state.rows) expect(crates).toContain(1)
+      }
+      expect(state.time).toBeLessThan(DURATION_MS)
+      if (count === 4) expect(server.scores(state)!.p0).toBe(server.scores(state)!.p2)
+      if (!state.culprit) expect(server.scores(state)!.p0).toBe(teamPoints(state.hands, 0))
     }
-    expect(state.time).toBeLessThan(DURATION_MS)
-    const scores = server.scores(state)!
-    for (const { id, team } of state.hands) expect(scores[id]).toBe(teamPoints(state.hands, team))
-    if (count === 4) expect(scores.p0).toBe(scores.p2)
   }
 })

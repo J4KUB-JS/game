@@ -35,6 +35,8 @@ const bell = (step: number, delay = 0) => {
 }
 
 export const sound = {
+  /** Twoja kolej. */
+  turn: () => [4, 7].forEach((step, i) => bell(step, i * 0.12)),
   grab: () => tone(420, 520, 0, 0.05, 0.12, 'triangle'),
   /** Skrzypienie przy zbyt szybkim ciągnięciu. */
   creak: () => tone(150, 95, 0, 0.1, 0.12, 'sawtooth'),
@@ -43,7 +45,7 @@ export const sound = {
   },
   place(value: number) {
     tone(160, 80, 0, 0.1, 0.25, 'triangle')
-    ;(value >= 60 ? [5, 7, 9, 10] : value >= 30 ? [4, 6, 8] : [3, 5]).forEach((step, i) => bell(step, 0.04 + i * 0.06))
+    ;(value >= 30 ? [4, 6, 8] : [3, 5]).forEach((step, i) => bell(step, 0.04 + i * 0.06))
   },
   thud: () => tone(150, 60, 0, 0.14, 0.24, 'triangle'),
   other: () => tone(150, 90, 0, 0.07, 0.07, 'triangle'),
@@ -51,7 +53,6 @@ export const sound = {
     ;[0, 0.09, 0.17, 0.27, 0.4].forEach((delay, i) => tone(260 - i * 30, 50, delay, 0.2, 0.24, i % 2 ? 'square' : 'sawtooth'))
   },
   alarm: () => tone(620, 620, 0, 0.07, 0.1, 'square'),
-  rush: () => [5, 5, 7].forEach((step, i) => bell(step, i * 0.1)),
   tick: () => tone(1100, 1100, 0, 0.05, 0.12, 'square'),
   win: () => [2, 4, 5, 7, 10].forEach((step, i) => bell(step, i * 0.08)),
   lose: () => tone(320, 60, 0, 0.6, 0.2, 'sawtooth'),

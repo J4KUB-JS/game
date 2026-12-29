@@ -7,46 +7,27 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  transition: background 400ms;
-}
-
-.hurry {
-  background: #ffa552;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  /* Ściana baru w pasy. */
+  background: repeating-linear-gradient(90deg, var(--wall) 0 32px, var(--wall-dark) 32px 64px);
 }
 
 .head {
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: min(100%, 480px);
-  padding: 4px 16px 0;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  min-height: 62px;
+  padding: 0 10px;
 }
 
-.title {
-  font: 400 1.5rem / 2rem var(--display);
-  white-space: nowrap;
+.points {
+  display: inline-block;
   animation: pop 260ms ease-out;
-}
-
-.clock {
-  min-width: 2.5rem;
-  border: 3px solid var(--ink);
-  border-radius: 12px;
-  background: #fff;
-  text-align: center;
-  font: 400 1.25rem / 1.6rem var(--display);
-}
-
-.hurry .clock {
-  background: var(--red);
-  color: #fff;
-}
-
-.partner {
-  margin-left: auto;
-  font-weight: 700;
-  white-space: nowrap;
 }
 
 .race {
@@ -64,15 +45,16 @@
   min-width: 0;
   max-width: 64px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 2px 3px 3px;
-  border: 2.5px solid transparent;
-  border-radius: 10px;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #cfd6ee;
 }
 
 .race .mine {
-  border-color: var(--ink);
   background: #fff;
 }
 
@@ -81,8 +63,7 @@
 }
 
 .race .mate {
-  border-color: var(--ink);
-  border-style: dashed;
+  background: var(--light);
 }
 
 .race span {
@@ -96,6 +77,12 @@
   display: grid;
   place-items: center;
   container-type: size;
+  touch-action: none;
+}
+
+/* Dotyk łapie całe pole, więc `offsetX` liczy się zawsze od niego. */
+.frame * {
+  pointer-events: none;
 }
 
 .layer {
@@ -106,12 +93,15 @@
   overflow: visible;
 }
 
-.great {
-  --look: #ffe45c;
+.shout {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
 }
 
-.bad {
-  --look: #fff;
+.long {
+  font-size: 1.375rem;
 }
 
 .podium {
@@ -120,15 +110,17 @@
   z-index: 4;
   left: 4%;
   right: 4%;
-  top: 34%;
+  top: 40%;
   margin: 0;
   padding: 14px 8px;
   display: flex;
   justify-content: center;
   gap: min(12px, 2cqw);
   border: 4px solid var(--ink);
-  border-radius: 24px;
+  border-radius: 18px;
   background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+  color: var(--ink);
   font: 400 1.5rem / 1.3 var(--display);
   animation: pop 260ms ease-out;
 }
@@ -176,21 +168,16 @@
   font-size: 0.9375rem;
 }
 
-.game {
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-/* Wspólne bujanie w kolorach graczy: od razu widać, kto szarpie. */
+/* Jak blisko upadku jest wieża. */
 .sway {
   position: relative;
-  flex: none;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  width: min(100%, 480px);
-  padding: 0 14px;
+  padding: 0 0 0 var(--left, 150px);
+  color: #fff;
   font: 400 1rem / 1 var(--display);
 }
 
@@ -206,7 +193,6 @@
 
 .bar i {
   height: 100%;
-  border-right: 2px solid var(--ink);
   transition: width 90ms linear;
 }
 
@@ -223,7 +209,7 @@
 }
 
 .floor {
-  fill: #a55a23;
+  fill: var(--wood);
   stroke: var(--ink);
   stroke-width: 1;
 }
@@ -235,11 +221,11 @@
 }
 
 .v10 {
-  fill: #ffe9a8;
+  fill: var(--light);
 }
 
 .v20 {
-  fill: #ff9d3c;
+  fill: var(--beer);
 }
 
 .v30 {
@@ -247,7 +233,7 @@
 }
 
 .fixed {
-  fill: #d9b380;
+  fill: var(--wood);
 }
 
 .handle {
@@ -263,7 +249,7 @@
 }
 
 .hole {
-  fill: rgb(23 18 14 / 0.35);
+  fill: rgb(23 18 14 / 0.6);
 }
 
 .target {
@@ -278,10 +264,6 @@
   animation: tumble 1500ms cubic-bezier(0.4, 0, 0.9, 0.6) forwards;
 }
 
-.rising {
-  animation: rise 300ms ease-out;
-}
-
 .held {
   position: absolute;
   left: 0;
@@ -289,18 +271,12 @@
   z-index: 2;
   width: 0;
   height: 0;
-  opacity: 0.85;
   pointer-events: none;
 }
 
 .held svg {
   position: absolute;
   overflow: visible;
-}
-
-.self {
-  z-index: 3;
-  opacity: 1;
 }
 
 .owner {
@@ -358,59 +334,95 @@
   width: 20cqw;
 }
 
-.fell b {
-  color: var(--red);
-  font-weight: 400;
+
+/* Kto teraz ciągnie: wyższy, w ramce i ze strzałką. */
+.race .now {
+  outline: 3px solid #fff;
+  scale: 1.06;
 }
 
-.note {
+.race .now::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin: 5px 0 0 -8px;
+  border: 8px solid transparent;
+  border-bottom: 0;
+  border-top: 10px solid #fff;
+}
+
+/* Zapowiedź tury na środku. */
+.call {
   position: absolute;
   z-index: 4;
   left: 50%;
-  top: 2%;
-  padding: 4px 18px;
-  border: 4px solid var(--ink);
-  border-radius: 24px;
-  background: var(--look);
-  font: 400 1.125rem / 1.2 var(--display);
+  top: 18%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px 10px 14px;
+  border: 5px solid var(--ink);
+  border-radius: 26px;
+  box-shadow: 0 6px 0 var(--ink);
+  font: 400 1.75rem / 1.1 var(--display);
   white-space: nowrap;
-  pointer-events: none;
-  animation: note 1100ms ease-out forwards;
+  animation: pop 260ms ease-out;
 }
 
-.hint {
+.call svg {
+  width: 56px;
+}
+
+/* Na dole zawsze widać, czyja kolej i ile zostało czasu. */
+.panel {
   flex: none;
-  width: min(100%, 480px);
-  padding: 4px 16px 10px;
+  width: calc(100% - 24px);
+  max-width: 456px;
+  margin: 2px 12px 14px;
+  padding: 8px 14px 10px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #cfd6ee;
+  box-shadow: 0 5px 0 var(--ink);
   text-align: center;
   font: 400 1.125rem / 1.2 var(--display);
 }
 
+.active {
+  background: #fff;
+}
+
 .warn {
+  background: var(--red);
+  color: #fff;
+}
+
+.panel small {
+  margin-left: 10px;
   color: var(--red);
+  font-size: inherit;
+}
+
+.time {
+  height: 14px;
+  margin-top: 6px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.time i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
 }
 
 @keyframes pop {
   from {
     transform: scale(1.3);
-  }
-}
-
-@keyframes note {
-  from {
-    transform: translateX(-50%) scale(0.5);
-  }
-  20% {
-    transform: translateX(-50%) scale(1.15);
-  }
-  35%,
-  80% {
-    transform: translateX(-50%);
-    opacity: 1;
-  }
-  to {
-    transform: translate(-50%, -20px);
-    opacity: 0;
   }
 }
 
@@ -463,12 +475,6 @@
   }
 }
 
-@keyframes rise {
-  from {
-    transform: translateY(40px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .confetti {
     display: none;
@@ -476,7 +482,6 @@
 
   .danger .bar,
   .target,
-  .rising,
   .fast > svg {
     animation: none;
   }
