@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { DURATION_MS, TOASTS, TRICK_AT, grade, isHit, isOpen, missed, plan, points, streakOf, turned, way, windowMs } from './logic.ts'
+import { pack, unpack, type Result } from './podglad.ts'
 
 const seeds = Array.from({ length: 200 }, (_, i) => i)
 
@@ -95,4 +96,27 @@ test('serię przerywa pudło, a przejrzany oszust nie', () => {
   expect(streakOf(['good', 'fooled', 'perfect'])).toBe(1)
   expect(streakOf(['good', 'late'])).toBe(0)
   expect(streakOf(['good', 'early', 'dodged'])).toBe(0)
+})
+
+test('widz odtwarza z małego obrazu te same wyniki, punkty i miejsce kufla', () => {
+  const [difficulty, handicap] = [10, 0.37]
+  const toasts = plan(7, difficulty)
+  const margin = windowMs(difficulty, handicap)
+  const results: Result[] = []
+  toasts.forEach((toast, i) => {
+    const error = i % 4 === 3 ? margin + 3.217 : (i * 37.123) % margin
+    const result = toast.trick ? 'dodged' : grade(toast, error, margin)
+    results.push({ grade: result, error, gain: points(result, error, margin, streakOf(results.map((r) => r.grade)), i === toasts.length - 1), part: way(toast, toast.meet + error) })
+  })
+  const end = toasts.at(-1)!.end - 1
+  const image = pack(end, handicap, results)
+  const sent = JSON.stringify(image)
+  expect(JSON.parse(sent)).toEqual(image)
+  expect(sent.length).toBeLessThan(1024)
+  const seen = unpack(JSON.parse(sent), toasts, end)
+  expect(seen.index).toBe(toasts.length - 1)
+  expect(seen.results.map((r) => [r.grade, r.gain])).toEqual(results.map((r) => [r.grade, r.gain]))
+  seen.results.forEach((r, i) => expect(r.part).toBeCloseTo(results[i]!.part, 2))
+  // Chwilę wcześniej widz nie zna jeszcze wyniku, choć obraz już go niesie.
+  expect(unpack(image, toasts, toasts[1]!.meet - 50)).toMatchObject({ index: 1, results: [{ grade: results[0]!.grade }] })
 })

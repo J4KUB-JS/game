@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { HURRY_MS, LIMIT_MS, MAX_STREAK, REGROW_FROM, drop, mugs, newRun, position, speed, type Mug, type Run } from './logic.ts'
+import { obraz, odtworz, zegar, type Obraz, type Phase, type Stan, type Widok } from './podglad.ts'
 import { sound, unlock } from './sound.ts'
 import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { Postac, type Mood } from '../wspolne/Postac.tsx'
@@ -23,20 +24,39 @@ const place = ({ x, width }: Mug, level: number) =>
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+/** Wstrząs po postawieniu kufla albo pudle. */
+function shake(field: HTMLElement | null, { last, streak }: Widok['run']) {
+  if (!last || calm()) return
+  const power = !last.mug ? 12 : last.perfect ? 3 + Math.min(streak, MAX_STREAK) : 2
+  field?.animate?.(
+    [
+      { transform: 'none' },
+      { transform: `translate(${power / 2}px, ${power}px) scale(${last.perfect ? 1 + power / 250 : 1})` },
+      { transform: `translate(${-power / 2}px, ${-power / 2}px)` },
+      { transform: 'none' },
+    ],
+    { duration: last.mug ? 200 : 380, easing: 'ease-out' },
+  )
+}
+
+export function View(props: ViewProps) {
+  return props.frame === undefined ? <Player {...props} /> : <Viewer key={`${props.me.id} ${props.seed}`} {...props} />
+}
+
+function Player({ me, difficulty, handicap, seed, finish, share }: ViewProps) {
+  const [begin] = useState(() => performance.now())
   const [next] = useState(() => mugs(seed))
   const [run, setRun] = useState<Run>(() => newRun(handicap))
-  const [phase, setPhase] = useState<'move' | 'fall' | 'miss' | 'end'>('move')
-  /** Upuszczony kufel: gdzie, na jakim poziomie i czy złoty. */
-  const [dropped, setDropped] = useState({ x: 0, width: 0, level: 0, gold: false })
-  const [touch, setTouch] = useState<{ n: number; x: number; y: number } | null>(null)
+  const [phase, setPhase] = useState<Phase>('move')
+  const [dropped, setDropped] = useState<Stan['dropped']>({ x: 0, width: 0, level: 0, gold: false })
+  const [touch, setTouch] = useState<Stan['touch']>(null)
   const [hurry, setHurry] = useState(false)
   const mover = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLDivElement>(null)
   const start = useRef(0)
   const timeUp = useRef(false)
 
-  const { tower, streak, score, last, drops } = run
+  const { tower, score, drops } = run
   const placed = tower.length - 1
   const top = tower[placed]!
   const { fromRight } = next(placed)
@@ -65,6 +85,20 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     }, FALL_MS)
     return () => clearTimeout(timer)
   }, [phase])
+
+  // Widz dostaje obraz co klatkę, ale składa się on tylko przy zmianie.
+  const tell = useRef(share)
+  tell.current = share
+  useEffect(() => {
+    if (!tell.current) return
+    const picture = obraz({ run, phase, dropped, touch, hurry, since: performance.now() - begin, start: start.current - begin }, 0)
+    let frame = requestAnimationFrame(function send() {
+      tell.current?.({ ...picture, t: Math.round(performance.now() - begin) })
+      frame = requestAnimationFrame(send)
+    })
+    tell.current({ ...picture, t: Math.round(performance.now() - begin) })
+    return () => cancelAnimationFrame(frame)
+  }, [run, phase, dropped, touch, hurry])
 
   // Pudło boli, ale gra toczy się dalej.
   useEffect(() => {
@@ -95,7 +129,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     return () => timers.forEach(clearTimeout)
   }, [])
 
-  function celebrate({ last, streak }: Run) {
+  function celebrate(run: Run) {
+    const { last, streak } = run
     if (!last) return
     if (!last.mug) sound.miss()
     else sound.thud()
@@ -103,17 +138,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     if (last.mug && last.gold) sound.gold()
     // Wibracje ma tylko Android.
     navigator.vibrate?.(!last.mug ? [60, 40, 120] : last.perfect ? [15, 30, 25] : 12)
-    if (calm()) return
-    const power = !last.mug ? 12 : last.perfect ? 3 + Math.min(streak, MAX_STREAK) : 2
-    field.current?.animate?.(
-      [
-        { transform: 'none' },
-        { transform: `translate(${power / 2}px, ${power}px) scale(${last.perfect ? 1 + power / 250 : 1})` },
-        { transform: `translate(${-power / 2}px, ${-power / 2}px)` },
-        { transform: 'none' },
-      ],
-      { duration: last.mug ? 200 : 380, easing: 'ease-out' },
-    )
+    shake(field.current, run)
   }
 
   function press(event: PointerEvent<HTMLDivElement>) {
@@ -121,11 +146,82 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     if (phase !== 'move') return
     played.current = true
     const box = event.currentTarget.getBoundingClientRect()
-    setTouch({ n: drops, x: event.clientX - box.left, y: event.clientY - box.top })
+    setTouch({ n: drops, x: ((event.clientX - box.left) / box.width) * 100, y: ((event.clientY - box.top) / box.height) * 100 })
     setDropped({ x: where(), width: top.width, level: tower.length + 1.4, gold })
     setPhase('fall')
   }
 
+  const state = { run, phase, dropped, touch, hurry }
+  return <Screen me={me} state={state} fromRight={fromRight} gold={gold} mover={mover} field={field} press={press} />
+}
+
+/** Ekran widza. Zmiany pokazuje z opóźnieniem zegara, żeby kufel zatrzymał się tam, gdzie go upuszczono. */
+function Viewer({ me, difficulty, handicap, seed, frame }: ViewProps) {
+  const picture = frame as Obraz | null
+  const [next] = useState(() => mugs(seed))
+  const [clock] = useState(() => zegar(picture?.t))
+  const [shown, setShown] = useState(picture)
+  const waiting = useRef<Obraz[]>([])
+  const mover = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLDivElement>(null)
+
+  const state: Widok = shown
+    ? odtworz(shown, handicap)
+    : { run: newRun(handicap), phase: 'move', dropped: { x: 0, width: 0, level: 0, gold: false }, touch: null, hurry: false, since: 0, start: 0 }
+  const placed = state.run.tower.length - 1
+  const { fromRight, gold } = next(placed)
+
+  useEffect(() => {
+    if (!picture) return
+    clock.dostroj(picture.t)
+    // Ten sam stan przychodzi wiele razy, a liczy się raz.
+    const known = waiting.current.at(-1) ?? shown
+    if (!known || picture.since > known.since) waiting.current.push(picture)
+  }, [frame])
+
+  useEffect(() => {
+    let request = requestAnimationFrame(function draw() {
+      const now = clock.teraz()
+      let due: Obraz | undefined
+      while (waiting.current[0] && waiting.current[0].since <= now) due = waiting.current.shift()
+      if (due) setShown(due)
+      else if (mover.current && shown?.phase === 'move') {
+        const { width } = state.run.tower.at(-1)!
+        mover.current.style.translate = `${position(Math.max(0, now - shown.start), width, speed(difficulty, placed), fromRight)}cqw`
+      }
+      request = requestAnimationFrame(draw)
+    })
+    return () => cancelAnimationFrame(request)
+  }, [shown])
+
+  const { drops } = state.run
+  const seen = useRef(drops)
+  useEffect(() => {
+    if (drops > seen.current) shake(field.current, state.run)
+    seen.current = drops
+  }, [drops])
+
+  return <Screen me={me} state={state} fromRight={fromRight} gold={state.hurry || gold} mover={mover} field={field} />
+}
+
+interface ScreenProps {
+  me: ViewProps['me']
+  state: Omit<Widok, 'since' | 'start'>
+  /** Skąd rusza następny kufel i czy jest złoty. */
+  fromRight: boolean
+  gold: boolean
+  mover: RefObject<HTMLDivElement | null>
+  field: RefObject<HTMLDivElement | null>
+  /** Widz nie ma dotyku. */
+  press?(event: PointerEvent<HTMLDivElement>): void
+}
+
+function Screen({ me, state, fromRight, gold, mover, field, press }: ScreenProps) {
+  const { run, phase, dropped, touch, hurry } = state
+  const { tower, streak, score, last, drops } = run
+  const placed = tower.length - 1
+  const top = tower[placed]!
+  const over = phase === 'end'
   const narrow = last?.mug && !last.perfect && last.mug.width < last.cut!.width
   const text =
     phase === 'end'
@@ -154,7 +250,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const burst = !last?.mug ? 0 : last.gold ? 18 : last.perfect ? 8 + 2 * Math.min(streak, MAX_STREAK) : 4
 
   return (
-    <div className={`${css.game} ${hurry && !over ? css.hurry : ''}`} onPointerDown={press} onPointerUp={unlock}>
+    <div className={`${css.game} ${hurry && !over ? css.hurry : ''}`} onPointerDown={press} onPointerUp={press && unlock}>
       <div ref={field} className={css.field}>
         <div className={css.backdrop} style={{ '--camera': Math.min(camera, SKY_LIMIT) } as CSSProperties}>
           <Tlo />
@@ -171,6 +267,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         <div className={css.world} style={{ '--camera': camera } as CSSProperties}>
           <Lada />
           {tower.map((mug, level) => {
+            if (!mug) return null
             const look =
               level === 0
                 ? css.keg
@@ -256,7 +353,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         </p>
       )}
       {/* Ślad pod palcem: jeden na kufel, bo tylko jedno stuknięcie się liczy. */}
-      {touch && <div key={touch.n} className={css.touch} style={{ left: touch.x, top: touch.y }} />}
+      {touch && <div key={touch.n} className={css.touch} style={{ left: `${touch.x}%`, top: `${touch.y}%` }} />}
     </div>
   )
 }

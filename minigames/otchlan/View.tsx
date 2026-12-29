@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { Postac, type Mood } from '../wspolne/Postac.tsx'
-import { buzz, chord, hum, tone, unlock } from './dzwiek.ts'
+import * as dzwiek from './dzwiek.ts'
 import { END_MS, LIMIT_MS, STEP_MS, current, metres, plan, press, release, start, step, type Event, type Game } from './logic.ts'
 import { RIM_GONE, draw, type Bubble } from './rysunek.ts'
+import { changes, pack, watch, type Obraz } from './podglad.ts'
 import { Stol } from './Stol.tsx'
+import { Tasma } from '../wspolne/zegarWidza.ts'
 import css from './otchlan.module.css'
 
 /** Po zablokowaniu telefonu gra rusza dalej, zamiast nadrabiać cały czas naraz. */
@@ -35,9 +37,16 @@ interface Hud {
   hint: boolean
 }
 
+const cisza = { buzz: () => {}, chord: () => {}, hum: () => {}, tone: () => {} }
+
 const any = (from: number, to: number) => from + Math.random() * (to - from)
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+export function View({ me, difficulty, handicap, seed, finish, share, frame: image }: ViewProps) {
+  /** Ekran widza: grę prowadzą obrazy od grającego, a nie palec. */
+  const watching = image !== undefined
+  const [tape] = useState(() => new Tasma<Obraz>(({ ms }) => ms))
+  const tell = useRef(share)
+  tell.current = share
   const [dives] = useState(() => plan(seed, difficulty, handicap))
   const game = useRef<Game>(start())
   const table = useRef<SVGSVGElement>(null)
@@ -47,6 +56,12 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [hud, setHud] = useState<Hud>({ sum: 0, depth: 0, say: '', mood: 'ok', hint: true, word: { text: '', ton: 'ok', id: 0, until: Infinity } })
 
   useEffect(() => {
+    if (image) tape.add(image as Obraz, performance.now())
+  }, [image])
+
+  useEffect(() => {
+    // U widza jest cicho, bo gra telefon grającego.
+    const { buzz, chord, hum, tone } = watching ? cisza : dzwiek
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const board = canvas.current!
     const pen = board.getContext('2d')!
@@ -118,13 +133,31 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       given = true
       if (touched.current) finish(game.current.sum)
     }
-    const limit = setTimeout(give, LIMIT_MS)
+    const limit = watching ? undefined : setTimeout(give, LIMIT_MS)
     const hide = () => {
-      if (!document.hidden) return
+      if (!document.hidden || watching) return
       finger.current = null
       game.current = release(game.current, dives)
     }
     document.addEventListener('visibilitychange', hide)
+
+    /** Oko, które widzi grający: ostrzeżenie zależy od jego utrudnienia. */
+    let seen = dives
+    let eased = handicap
+    let joined = false
+    /** Chwila gry z obrazów, razem z tym, co się stało od poprzedniej klatki. */
+    const follow = (time: number): Game => {
+      const ms = tape.now(time)
+      if (ms === null) return game.current
+      const { h } = tape.images.at(-1)!
+      if (h !== eased) seen = plan(seed, difficulty, (eased = h))
+      const now = watch(tape.images, ms)
+      // Kto dołączył w środku gry, nie ogląda tego, co już było.
+      const events = joined || ms < 500 ? changes(game.current, now, seen) : []
+      if (!joined) shown = now.sum
+      joined = true
+      return { ...now, events }
+    }
 
     let last = performance.now()
     let left = 0
@@ -133,19 +166,20 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       const dt = Math.min(MAX_FRAME_MS, time - last)
       last = time
       left += dt
-      let now = game.current
-      while (left >= STEP_MS) {
+      let now = watching ? follow(time) : game.current
+      while (!watching && left >= STEP_MS) {
         now = step(now, dives)
         left -= STEP_MS
       }
       const { events } = now
       now = game.current = { ...now, events: [] }
       events.forEach(react)
+      if (!watching) tell.current?.(pack(now, handicap))
 
       const down = now.phase === 'down'
       const run = now.ms - now.since
       const depth = down ? metres(run) : 0
-      const warned = down && run >= current(now, dives).blink - current(now, dives).lead
+      const warned = down && run >= current(now, seen).blink - current(now, seen).lead
       if (down) {
         travel += (dt / 1000) * (1.6 + run * 0.0011)
         if (Math.random() < 0.35) splash(1, 1)
@@ -166,7 +200,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       flash *= 0.988 ** dt
       shown = now.sum - shown < 1 ? now.sum : shown + (now.sum - shown) * Math.min(1, dt * 0.012)
 
-      const rim = draw(pen, { game: now, dive: current(now, dives), time, travel, bubbles, me, font, calm, shake: calm ? 0 : shake, flash: calm ? 0 : flash })
+      const rim = draw(pen, { game: now, dive: current(now, seen), time, travel, bubbles, me, font, calm, shake: calm ? 0 : shake, flash: calm ? 0 : flash })
       const top = table.current!
       top.style.visibility = rim < RIM_GONE ? 'visible' : 'hidden'
       if (rim < RIM_GONE) top.style.transform = `scale(${rim})`
@@ -178,7 +212,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         sum: Math.round(shown), depth, word, say: SAY[Math.min(SAY.length, Math.floor(depth / SAY_EVERY)) - 1] ?? '' }
       setHud((old) => (old.sum === next.sum && old.depth === next.depth && old.say === next.say && old.word === next.word && old.mood === next.mood && old.hint === next.hint ? old : next))
 
-      if (now.overAt !== null && now.ms - now.overAt > END_MS) return give()
+      if (!watching && now.overAt !== null && now.ms - now.overAt > END_MS) return give()
       request = requestAnimationFrame(frame)
     })
     return () => {
@@ -190,7 +224,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }, [])
 
   function hold(event: PointerEvent<HTMLDivElement>) {
-    unlock()
+    dzwiek.unlock()
     // Liczy się jeden palec, drugi niczego nie zmienia.
     if (finger.current !== null) return
     finger.current = event.pointerId
@@ -204,7 +238,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }
   // Zgubiony palec to też puszczenie.
   function letGo(event: PointerEvent) {
-    unlock()
+    dzwiek.unlock()
     if (finger.current !== event.pointerId) return
     finger.current = null
     game.current = release(game.current, dives)
@@ -212,7 +246,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
 
   const { word } = hud
   return (
-    <div className={css.game} onPointerDown={hold} onPointerUp={letGo} onPointerCancel={letGo} data-testid="otchlan">
+    <div className={css.game} {...(!watching && { onPointerDown: hold, onPointerUp: letGo, onPointerCancel: letGo })} data-testid="otchlan">
       <Stol ref={table} />
       <canvas ref={canvas} className={css.canvas} />
       <Tabliczka label="Wyłowione">

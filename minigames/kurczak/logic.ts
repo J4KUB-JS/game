@@ -10,6 +10,9 @@ const STUN_MS = 1000
 /** Więcej skoków na zapas nie zbieramy, żeby kurczak nie biegł dalej sam. */
 const QUEUE = 3
 const STEP_MS = 8
+/** Tyle ostatnich skoków i potrąceń pamięta gra. Widz ogląda ją z opóźnieniem, więc sam bieżący stan mu nie wystarczy. */
+const TRAIL = 4
+const KNOCKS = 2
 /** Pół szerokości kurczaka i zapas na zderzaku, w polach. Oba mniejsze niż na rysunku, na korzyść gracza. */
 const BODY = 0.2
 const BUMPER = 0.12
@@ -138,6 +141,15 @@ export interface Hop {
   start: number
 }
 
+export interface Knock {
+  at: number
+  row: number
+  x: number
+  /** Dokąd odrzuciło kurczaka. */
+  backRow: number
+  backCol: number
+}
+
 export interface Game {
   street: Street
   /** Czas gry w milisekundach. */
@@ -158,6 +170,9 @@ export interface Game {
   hitRow: number
   hitX: number
   stunUntil: number
+  /** Ostatnie skoki i potrącenia, dla widza. */
+  trail: Hop[]
+  knocks: Knock[]
 }
 
 export function newGame(seed: number, difficulty: number, handicap: number): Game {
@@ -178,6 +193,8 @@ export function newGame(seed: number, difficulty: number, handicap: number): Gam
     hitRow: 0,
     hitX: 0,
     stunUntil: 0,
+    trail: [],
+    knocks: [],
   }
 }
 
@@ -200,6 +217,7 @@ function startHop(game: Game) {
   const free = isFree(game.street, row, col)
   // Zajęte pole: podskok w miejscu.
   game.hop = { fromRow: game.row, fromCol: game.col, row: free ? row : game.row, col: free ? col : game.col, move, start: game.t }
+  game.trail = [...game.trail, game.hop].slice(-TRAIL)
 }
 
 /** Doprowadza grę do chwili `now`, małymi krokami, więc wolny telefon niczego nie przeskoczy. */
@@ -241,6 +259,7 @@ function knock(game: Game, row: number, x: number) {
   const near = Array.from({ length: COLS }, (_, col) => col).filter((col) => isFree(game.street, back, col))
   game.row = back
   game.col = near.sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0]!
+  game.knocks = [...game.knocks, { at: game.t, row, x, backRow: back, backCol: game.col }].slice(-KNOCKS)
 }
 
 /** Najpierw najdalszy rząd, potem kto był w nim wcześniej, co do milisekundy. */

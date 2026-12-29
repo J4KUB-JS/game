@@ -25,6 +25,7 @@ Podział gier to propozycja: gdy ktoś woli inną grę, zgódź się i przypomni
 - Zasada, odliczanie, pasek czasu i ekran wyniku należą do szkieletu. Minigra rysuje tylko rozgrywkę i oddaje wynik przez `finish(score)`.
 - `finish` wywołaj od razu, gdy gracz skończył. Bezczynnego gracza zamknie `durationMs`: bez wyniku jest ostatni.
 - `handicap` ma realnie utrudniać, a trudność 1 ma być łatwa i 10 ledwo wykonalna.
+- Podgląd dla widzów w grze `local`: wołaj `share(obraz)` z małym stanem gry (JSON do 1 KB), a gdy przyjdzie `frame`, narysuj go bez dotyku i bez `finish`. Wzór: `minigames/nalej/`.
 - Losuj tylko przez `seededRandom(seed)`, żeby wszyscy mieli te same warunki. Czas mierz `performance.now()`, nie liczbą klatek.
 - W `shared` stan to zwykły JSON, a `scores` po `durationMs` musi już zwracać wyniki.
 - Dotyk obsługuj przez Pointer Events, razem z `onPointerCancel`.

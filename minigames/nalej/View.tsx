@@ -15,16 +15,26 @@ const NICE = 3
 
 const heightOf = (mm: number) => BOTTOM - mm * MM
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+/** Obraz dla widzów: tyle wystarczy, żeby narysować cały ekran. Kreski wynikają z `seed`. */
+interface Frame {
+  misses: number[]
+  poured: number
+  phase: 'wait' | 'pour' | 'done'
+}
+
+export function View(props: ViewProps) {
+  return props.frame === undefined ? <Gra {...props} /> : <Podglad {...props} />
+}
+
+function Gra({ me, difficulty, handicap, seed, finish, share }: ViewProps) {
   const [lines] = useState(() => targets(seed))
   const [misses, setMisses] = useState<number[]>([])
   const [poured, setPoured] = useState(0)
-  const [phase, setPhase] = useState<'wait' | 'pour' | 'done'>('wait')
+  const [phase, setPhase] = useState<Frame['phase']>('wait')
   const start = useRef(0)
   const finger = useRef<number | null>(null)
 
-  const glass = phase === 'done' ? misses.length - 1 : misses.length
-  const target = lines[glass]!
+  const target = lines[phase === 'done' ? misses.length - 1 : misses.length]!
 
   function stop() {
     if (finger.current === null) return
@@ -34,6 +44,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     setMisses([...misses, miss(amount, target)])
     setPhase('done')
   }
+
+  useEffect(() => share?.({ misses, poured, phase } satisfies Frame), [misses, poured, phase])
 
   // Lanie: poziom liczymy z czasu trzymania, a nie z liczby klatek, więc każdy telefon leje tak samo.
   useEffect(() => {
@@ -67,13 +79,52 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }
   const release = (event: PointerEvent) => event.pointerId === finger.current && stop()
 
+  return (
+    <div className={css.game} onPointerDown={press} onPointerUp={release} onPointerCancel={release}>
+      <Ekran me={me} lines={lines} misses={misses} poured={poured} phase={phase} />
+    </div>
+  )
+}
+
+/** W tyle ms widz dogania poziom piwa z ostatniego obrazu. */
+const CATCH_UP_MS = 90
+
+/** Ekran widza: rysuje cudzą grę, a między obrazami piwo rośnie płynnie. */
+function Podglad({ me, seed, frame }: ViewProps) {
+  const [lines] = useState(() => targets(seed))
+  const { misses, poured, phase } = (frame as Frame | null) ?? { misses: [], poured: 0, phase: 'wait' }
+  const [shown, setShown] = useState(poured)
+
+  useEffect(() => {
+    if (phase !== 'pour') return setShown(poured)
+    let last = performance.now()
+    let request = requestAnimationFrame(function draw(now) {
+      const passed = Math.max(0, now - last)
+      last = now
+      setShown((level) => (level > poured ? poured : poured - (poured - level) * Math.exp(-passed / CATCH_UP_MS)))
+      request = requestAnimationFrame(draw)
+    })
+    return () => cancelAnimationFrame(request)
+  }, [poured, phase])
+
+  return (
+    <div className={css.game}>
+      <Ekran me={me} lines={lines} misses={misses} poured={phase === 'pour' ? shown : poured} phase={phase} />
+    </div>
+  )
+}
+
+/** Cały rysunek gry, ten sam dla grającego i dla widza. */
+function Ekran({ me, lines, misses, poured, phase }: Frame & Pick<ViewProps, 'me'> & { lines: number[] }) {
+  const glass = phase === 'done' ? misses.length - 1 : misses.length
+  const target = lines[glass]!
   const last = misses[misses.length - 1] ?? 0
   const done = phase === 'done'
   const spilled = done && poured > 100
   const mood: Mood = done ? (last <= NICE ? 'happy' : last > 12 ? 'hit' : 'ok') : phase === 'pour' ? (poured > 88 ? 'scared' : 'effort') : 'ok'
 
   return (
-    <div className={css.game} onPointerDown={press} onPointerUp={release} onPointerCancel={release}>
+    <>
       {/* Tło na osobnej warstwie: ruch kufla nie każe rysować go od nowa. */}
       <svg className={`${css.scene} ${css.still}`} viewBox="0 0 360 584" preserveAspectRatio="xMidYMax meet">
         <Bar bg={me.bg} />
@@ -96,7 +147,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           </Okrzyk>
         )}
       </div>
-    </div>
+    </>
   )
 }
 

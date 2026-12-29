@@ -2,10 +2,16 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { BOSS, CHEST, HERO, Scene, isIntro, type Bit, type Crack } from './Scene.tsx'
-import { buzz, chord, isCalm, noise, tone, unlock } from './efekty.ts'
+import * as efekty from './efekty.ts'
 import { FIGHT_MS, LIMIT_MS, ROLL_COST, STEP_MS, act, plan, start, step, type Event, type Fight } from './logic.ts'
+import { NOTHING, changes, pack, unpack, watch, type Extra, type Seen } from './podglad.ts'
 import { blow, clamp } from './ruch.ts'
+import { Tasma } from '../wspolne/zegarWidza.ts'
 import css from './klient.module.css'
+
+/** Powód na ekranie śmierci. */
+const reason = ({ left, gone, tired }: { left: number; gone: number; tired: boolean }) =>
+  left ? `Wypadło ${left} dusz. Odbierz je ciosem, mnożnik od nowa` : gone ? 'Dusze przepadły na dobre' : tired ? 'Zabrakło kondycji na unik' : 'Klient ma zawsze rację'
 
 /** Po zablokowaniu telefonu gra rusza dalej, zamiast nadrabiać cały czas naraz. */
 const MAX_FRAME_MS = 100
@@ -40,9 +46,15 @@ interface Frame {
 }
 
 const times = (boost: number) => `×${String(boost).replace('.', ',')}`
+const cisza = { buzz: () => {}, chord: () => {}, noise: () => {}, tone: () => {} }
 const any = (from: number, to: number) => from + Math.random() * (to - from)
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+export function View({ me, difficulty, handicap, seed, finish, share, frame: image }: ViewProps) {
+  /** Ekran widza: walkę prowadzą obrazy od grającego, a nie palec. */
+  const watching = image !== undefined
+  const [tape] = useState(() => new Tasma<Seen>(({ clock }) => clock))
+  const tell = useRef(share)
+  tell.current = share
   const [swings] = useState(() => plan(seed, difficulty))
   const fight = useRef<Fight | null>(null)
   fight.current ??= start(difficulty, handicap)
@@ -61,7 +73,13 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const finger = useRef<{ id: number; x: number; y: number; used: boolean } | null>(null)
 
   useEffect(() => {
-    const calm = isCalm()
+    if (image) tape.add(unpack(image, difficulty), performance.now())
+  }, [image])
+
+  useEffect(() => {
+    // U widza jest cicho, bo gra telefon grającego.
+    const { buzz, chord, noise, tone } = watching ? cisza : efekty
+    const calm = efekty.isCalm()
     let bits: Bit[] = []
     let cracks: Crack[] = []
     let word: Word = { text: '', ton: 'ok', id: 0, until: 0 }
@@ -74,6 +92,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     let why = ''
     let shown = 0
     let weak = 0
+    let extra: Extra = NOTHING
     let beat = 0
     let given = false
     let fallen = false
@@ -135,6 +154,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           buzz([20, 30, 40])
           break
         case 'hit': {
+          extra = { ...extra, gain: event.gain, kind: event.kind }
           const crit = event.kind === 'crit'
           const big = event.kind !== 'plain'
           const heavy = blow(now) === 2
@@ -164,6 +184,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           break
         case 'tired':
           weak++
+          extra = { ...extra, weak }
           say('Brak kondycji!', 'bad', 500)
           tone({ from: 150, to: 95, ms: 130, type: 'square', volume: 0.07 })
           break
@@ -180,7 +201,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
           add(20, () => ({ kind: 'dot', x: CHEST.x + any(-20, 20), y: CHEST.y - 90, vx: any(-0.4, 0.4), vy: any(-0.6, -0.1), size: any(5, 12), color: '#ffd9c9', life: 900 }))
           break
         case 'die':
-          why = event.left ? `Wypadło ${event.left} dusz. Odbierz je ciosem, mnożnik od nowa` : event.gone ? 'Dusze przepadły na dobre' : event.tired ? 'Zabrakło kondycji na unik' : 'Klient ma zawsze rację'
+          extra = { ...extra, tired: event.tired, gone: event.gone > 0 }
+          why = reason(event)
           word = { ...word, text: '' }
           shake = 26
           flash = 0.5
@@ -217,8 +239,27 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       given = true
       if (touched.current) finish(fight.current!.souls)
     }
-    const limit = setTimeout(give, LIMIT_MS)
-    unlock()
+    const limit = watching ? undefined : setTimeout(give, LIMIT_MS)
+    if (!watching) efekty.unlock()
+
+    let seen: Seen | null = null
+    /** Chwila walki z obrazów, razem z tym, co się stało od poprzedniej klatki. */
+    const follow = (time: number): Fight => {
+      const clock = tape.now(time)
+      if (clock === null) return fight.current!
+      const now = watch(tape.images, clock)
+      const old = seen ?? (clock < 500 ? { ...fight.current!, ...NOTHING } : now)
+      if (!seen) {
+        // Kto dołączył w środku walki, nie ogląda tego, co już było.
+        fight.current = old
+        shown = now.souls
+        weak = now.weak
+        fallen = now.won
+        if (now.diedAt !== null) why = reason({ left: now.lost, gone: +now.gone, tired: now.tired })
+      }
+      seen = now
+      return { ...now, events: changes(old, now) }
+    }
 
     let last = performance.now()
     let left = 0
@@ -227,14 +268,15 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       const dt = Math.min(MAX_FRAME_MS, time - last)
       last = time
       left += dt
+      let now = watching ? follow(time) : fight.current!
       const old = fight.current!
-      let now = old
-      while (left >= STEP_MS) {
+      while (!watching && left >= STEP_MS) {
         now = step(now, swings)
         left -= STEP_MS
       }
       for (const event of now.events) react(event, now)
       now = fight.current = { ...now, events: [] }
+      if (!watching) tell.current?.(pack(now, extra))
       // Efekty zwalniają razem z walką.
       const pace = clamp((now.ms - old.ms) / Math.max(1, now.clock - old.clock), 0.12)
       const flow = dt * pace
@@ -290,7 +332,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
         shown,
         weak,
       })
-      if (now.overAt !== null && now.clock - now.overAt > (now.won ? WIN_MS : END_MS)) return give()
+      if (!watching && now.overAt !== null && now.clock - now.overAt > (now.won ? WIN_MS : END_MS)) return give()
       request = requestAnimationFrame(draw)
     })
     return () => {
@@ -303,7 +345,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const place = (event: PointerEvent) => ({ x: event.nativeEvent.offsetX / event.currentTarget.clientWidth, y: event.nativeEvent.offsetY / event.currentTarget.clientWidth })
 
   function press(event: PointerEvent<HTMLDivElement>) {
-    unlock()
+    efekty.unlock()
     // Kto bije dwoma kciukami na zmianę, nie traci ciosów: poprzedni palec oddaje swój od razu.
     if (finger.current && !finger.current.used && !event.isPrimary) move('hit')
     touched.current = true
@@ -324,7 +366,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     move(dx < 0 ? -1 : 1)
   }
   function release(event: PointerEvent) {
-    unlock()
+    efekty.unlock()
     const from = finger.current
     if (!from || from.id !== event.pointerId) return
     finger.current = null
@@ -346,7 +388,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const intro = isIntro(now)
 
   return (
-    <div className={css.game} onPointerDown={press} onPointerMove={drag} onPointerUp={release} onPointerCancel={cancel}>
+    <div className={css.game} {...(!watching && { onPointerDown: press, onPointerMove: drag, onPointerUp: release, onPointerCancel: cancel })}>
       <Scene fight={now} bits={frame.bits} cracks={frame.cracks} bg={me.bg} ink={me.ink} view={frame.view} teach={now.dodges < 2} />
       <div className={css.rage} style={{ opacity: now.rageAt !== null && !over ? 0.75 + Math.sin(now.clock / 150) * 0.25 : 0 }} />
       <div className={css.calm} style={{ opacity: now.slow > 0 && now.diedAt === null && !now.won ? 1 : 0 }} />

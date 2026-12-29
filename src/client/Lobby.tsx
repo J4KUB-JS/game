@@ -1,14 +1,19 @@
 import { useRoomState } from '@colyseus/react'
 import { COLORS, MAX_PLAYERS, MIN_PLAYERS } from '../shared/config.ts'
+import { hostOf } from '../shared/actions.ts'
+import { DEFAULT_SETTINGS } from '../shared/settings.ts'
 import { Avatar } from './Game.tsx'
 import { QrCode } from './QrCode.tsx'
 import { leaveRoom, roomUrl, send, type GameConnection } from './session.ts'
 import { storage } from './storage.ts'
+import { Ustawienia } from './Ustawienia.tsx'
 
 export function Lobby({ room }: { room: GameConnection }) {
   // Do pierwszej wiadomości z serwera stan jest pusty.
   const players = Object.entries(useRoomState(room, (state) => state.players) ?? {})
   const me = players.find(([, player]) => player.sessionId === room.sessionId)?.[1]
+  const settings = useRoomState(room, ({ rounds, shots, duels, breaks, level }) => ({ rounds, shots, duels, breaks, level }))
+  const host = players.find(([id]) => id === hostOf(players))?.[1]
   const online = players.filter(([, player]) => player.sessionId).length
 
   return (
@@ -48,6 +53,10 @@ export function Lobby({ room }: { room: GameConnection }) {
       >
         {online < MIN_PLAYERS ? 'Czekamy na drugą osobę' : 'Zaczynamy'}
       </button>
+
+      {me && settings?.rounds !== undefined && (
+        <Ustawienia room={room} settings={{ ...DEFAULT_SETTINGS, ...settings }} host={host === me ? undefined : host?.name} />
+      )}
 
       {me && (
         <section className="mine card">

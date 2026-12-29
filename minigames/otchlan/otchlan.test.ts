@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { BRAVE, DURATION_MS, END_MS, GAME_MS, LIMIT_MS, SHUT_MS, STEP_MS, current, metres, plan, press, release, start, step, type Dive, type Game } from './logic.ts'
+import { changes, pack, watch, type Obraz } from './podglad.ts'
 
 /** Gracz w grze widzi czas zanurzenia i drżenie oka, a decyduje tylko, kiedy puścić. */
 function play(seed: number, difficulty: number, handicap: number, leave: (dive: Dive) => number) {
@@ -95,4 +96,37 @@ test('z trudnością samo reagowanie przestaje wystarczać, ale mądra ostrożno
 
 test('lider ma trudniej na każdej trudności', () => {
   for (const difficulty of [1, 5, 10]) expect(average(difficulty, 1, react)).toBeLessThan(average(difficulty, 0, react))
+})
+
+test('widz odtwarza całą grę z małych obrazów co 125 ms', () => {
+  const [difficulty, handicap] = [6, 0.37]
+  const dives = plan(3, difficulty, handicap)
+  let game = start()
+  const images: Obraz[] = []
+  const states: Game[] = []
+  while (game.ms < GAME_MS + END_MS) {
+    // Co trzecie zanurzenie gracz trzyma aż do mrugnięcia.
+    if (game.phase === 'top') game = press(game)
+    if (game.phase === 'down' && game.next % 3 && game.ms - game.since >= react(current(game, dives)) - 250) game = release(game, dives)
+    game = { ...step(game, dives), events: [] }
+    states.push(game)
+    if (game.ms % 120 === 0) images.push(pack(game, handicap))
+  }
+  const sent = images.map((image) => JSON.stringify(image))
+  expect(Math.max(...sent.map((text) => text.length))).toBeLessThan(1024)
+  const read = sent.map((text) => JSON.parse(text) as Obraz)
+  expect(read).toEqual(images)
+  let old = watch([], 0)
+  let gained = 0
+  for (const real of states.filter(({ ms }) => ms <= read.at(-1)!.ms)) {
+    const seen = watch(read, real.ms)
+    const { phase, since, next, sum, overAt } = real
+    // Ruch gracza wypada między krokami, więc na samej granicy faz widz może być o jeden krok dalej.
+    if (seen.since < real.ms) expect(seen).toMatchObject({ phase, since, next, sum, overAt })
+    if (phase === 'rise' || phase === 'shut') expect(seen).toMatchObject({ last: real.last, lastMs: real.lastMs })
+    for (const event of changes(old, seen, dives)) if (event.type === 'bank') gained += event.gain
+    old = seen
+  }
+  expect(gained).toBeGreaterThan(0)
+  expect(gained).toBe(game.sum)
 })
