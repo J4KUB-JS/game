@@ -101,12 +101,17 @@ const ICONS: Record<string, ReactNode> = {
   ),
   maskotka: (
     <>
-      <circle cx="16" cy="18" r="9" fill="#c98a5b" />
-      <circle cx="48" cy="18" r="9" fill="#c98a5b" />
-      <circle cx="32" cy="35" r="22" fill="#c98a5b" />
-      <ellipse cx="32" cy="43" rx="10" ry="8" fill="#fff0d9" />
-      <path d="M23 31v2M41 31v2M32 40v1" strokeWidth="7" />
-      <path d="M32 14v8M28 16h8M28 21h8" fill="none" strokeWidth="3" />
+      <path d="M44 25 59 7" stroke="var(--ink)" strokeWidth="10" />
+      <path d="M44 25 59 7" stroke="var(--beer)" strokeWidth="4" />
+      <circle cx="13" cy="19" r="8" fill="#ff7fb5" />
+      <circle cx="43" cy="19" r="8" fill="#ff7fb5" />
+      <path d="M5 38q0-24 23-24t23 24q0 21-23 21T5 38Z" fill="#ff7fb5" />
+      <path d="m17 19 3 5 3-5M25 19l3 5 3-5M33 19l3 5 3-5M9 46l3 5 3-5M41 46l3 5 3-5" fill="none" stroke="#b8336f" strokeWidth="2.5" />
+      <circle cx="18" cy="34" r="7.5" fill="#fff" strokeWidth="3" />
+      <circle cx="38" cy="37" r="7.5" fill="#fff" strokeWidth="3" />
+      <circle cx="20" cy="35" r="3.5" fill="var(--ink)" stroke="none" />
+      <circle cx="36" cy="39" r="3.5" fill="var(--ink)" stroke="none" />
+      <path d="M24 47h8l-4 4Z" fill="var(--ink)" />
     </>
   ),
   nalej: (
