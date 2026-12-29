@@ -20,4 +20,5 @@ export const AUTHORS: Record<string, string> = {
   odlot: 'Michał',
   skrzynki: 'Michał',
   kawalek: 'Michał',
+  ninja: 'Michał',
 }

@@ -96,6 +96,14 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M44 20h12L44 32h12" fill="none" />
     </>
   ),
+  ninja: (
+    <>
+      <path d="M8 30a20 20 0 0 1 36-12Z" fill="var(--bg)" />
+      <path d="M20 46a20 20 0 0 0 36-12Z" fill="var(--bg)" />
+      <path d="M4 48 60 14" stroke="#fff" />
+      <path d="M50 46l6 6M10 10l4 4" />
+    </>
+  ),
   odlot: (
     <>
       <path d="M24 44Q6 46 4 24q6 5 9 3-1-6 1-9 4 8 10 8Z" fill="#fff" />
