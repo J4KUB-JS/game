@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
 import {
   FULL,
   FRENZY,
-  HEIGHT,
   PLAY_MS,
   RUSH_MS,
   STEP_MS,
@@ -20,14 +20,26 @@ import {
   type Runner,
   type State,
 } from './logic.ts'
-import { Obstacle } from './Przeszkoda.tsx'
+import { Bubble, Obstacle } from './Przeszkoda.tsx'
 import { sound, unlock } from './sound.ts'
+import { COUNTER, HALL, Lada, Tlo } from './Tlo.tsx'
 import css from './odlot.module.css'
 
-/** Szerokość widoku w jednostkach świata. Na każdym telefonie widać tyle samo trasy. */
-const WIDE = 62
 /** Tu na ekranie leci moja postać. */
 const MINE_AT = 17
+
+/** Reszta z dzielenia, która jest dodatnia także tuż po starcie, gdy kamera stoi przed zerem. */
+const wrap = (x: number, size: number) => ((x % size) + size) % size
+
+/** Osiem ramion za postacią w szale. */
+const RAYS = Array.from({ length: 16 }, (_, i) => {
+  const angle = (i / 16) * 2 * Math.PI
+  const radius = i % 2 ? 31 : 47
+  return `${(Math.cos(angle) * radius).toFixed(1)},${(Math.sin(angle) * radius).toFixed(1)}`
+}).join(' ')
+
+/** Świat ma 100 jednostek wysokości, więc jednostka trasy to dokładnie 1cqh. */
+const at = (x: number, y: number) => `translate(${x}cqh, ${y}cqh)`
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -70,20 +82,21 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const own = useRef<Runner | null>(null)
   const from = useRef<State | null>(null)
 
-  const camera = useRef<SVGGElement>(null)
-  const hills = useRef<HTMLDivElement>(null)
-  const gates = useRef(new Map<number, SVGGElement>())
+  const camera = useRef<HTMLDivElement>(null)
+  const hall = useRef<HTMLDivElement>(null)
+  const counter = useRef<HTMLDivElement>(null)
+  const gates = useRef(new Map<number, HTMLDivElement>())
   const dolls = useRef(new Map<string, HTMLDivElement>())
   const marks = useRef(new Map<string, HTMLLIElement>())
   const puffs = useRef<HTMLDivElement>(null)
   const screen = useRef<HTMLDivElement>(null)
-  const [note, setNote] = useState<{ n: number; text: string; look: string } | null>(null)
+  const [note, setNote] = useState<{ n: number; text: string; ton: Ton; big: boolean } | null>(null)
   const [smashed, setSmashed] = useState<number[]>([])
   const [hud, setHud] = useState<Hud>({
     gate: 0, bubble: 0, place: 1, metres: 0, meter: 0, seconds: PLAY_MS / 1000, mood: 'ok', waiting: true, frenzy: false,
   })
   const shown = useRef(hud)
-  const say = (text: string, look: string) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
+  const say = (text: string, ton: Ton, big = false) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, ton, big }))
 
   useEffect(() => {
     if (over) return
@@ -114,11 +127,12 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       }
       const spot = between(self)
       const left = spot.x - MINE_AT
-      camera.current?.setAttribute('transform', `translate(${-left} 0)`)
-      if (hills.current) hills.current.style.transform = `translateX(${-((left * 0.35) % WIDE) * (100 / WIDE)}cqw)`
+      if (camera.current) camera.current.style.transform = at(-left, 0)
+      if (hall.current) hall.current.style.transform = at(-wrap(left * 0.35, HALL), 0)
+      if (counter.current) counter.current.style.transform = at(-wrap(left, COUNTER), 0)
       for (const [i, element] of gates.current) {
         const gate = course.gates[i]!
-        element.setAttribute('transform', `translate(${gate.x} ${gateY(gate, step)})`)
+        element.style.transform = at(gate.x, gateY(gate, step))
       }
 
       const all = state.runners.map((runner) => (runner.id === me.id ? self : advance(course, copy(runner), step)))
@@ -136,7 +150,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           near.set(runner.id, { dx, y })
         }
         const lean = stunned(runner) ? 200 : runner.waiting ? 0 : Math.max(-22, Math.min(40, runner.v * 45))
-        doll.style.transform = `translate(${((MINE_AT + dx) / WIDE) * 100}cqw, ${y}cqh) rotate(${lean}deg)`
+        doll.style.transform = `${at(MINE_AT + dx, y)} rotate(${lean}deg)`
         doll.classList.toggle(css.frenzy!, frenzied(runner))
         doll.classList.toggle(css.safe!, !frenzied(runner) && !stunned(runner) && runner.step < runner.safeUntil)
       }
@@ -147,7 +161,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       const range = Math.max(120, Math.max(...xs) - low)
       for (const runner of all) {
         const mark = marks.current.get(runner.id)
-        if (mark) mark.style.left = `${((runner.x - low) / range) * 100}%`
+        if (mark) mark.style.left = `${11 + ((runner.x - low) / range) * 78}%`
       }
 
       const teams = [...new Set(all.map(({ team }) => team))]
@@ -175,7 +189,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   /** Dźwięki i napisy, gdy coś się właśnie stało z moim lotem. */
   function react(before: Runner, now: Runner) {
     if (now.crashes > before.crashes) {
-      say(['Bach!', 'Auć!', 'Brzdęk!'][now.crashes % 3]!, 'bad')
+      say(['Bach!', 'Auć!', 'Brzdęk!'][now.crashes % 3]!, 'bad', true)
       sound.crash()
       navigator.vibrate?.([80, 40, 80])
       if (!calm()) screen.current?.animate?.([0, 9, -8, 5, 0].map((x) => ({ transform: `translateX(${x}px)` })), 260)
@@ -188,14 +202,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       if (!calm()) screen.current?.animate?.([0, 5, -4, 0].map((y) => ({ transform: `translateY(${y}px)` })), 160)
     }
     if (now.frenzyUntil > before.frenzyUntil) {
-      say('SZAŁ!', 'gold')
+      say('SZAŁ!', 'ok', true)
       sound.frenzy()
       navigator.vibrate?.([30, 30, 60])
     } else if (now.grabs > before.grabs) {
-      say('Bąbelek +2', 'cool')
+      say('Bąbelek +2', 'ok')
       sound.grab()
     } else if (now.perfects > before.perfects) {
-      say('Idealnie!', 'great')
+      say('Idealnie!', 'good')
       sound.perfect(now.meter)
       navigator.vibrate?.(15)
     } else if (now.gate > before.gate && !frenzied(now)) sound.pass(now.meter)
@@ -222,7 +236,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const rush = !over && hud.seconds <= RUSH_MS / 1000
   useEffect(() => {
     if (!rush) return
-    say('Ostatnia prosta!', 'gold')
+    say('Ostatnia prosta!', 'ok')
     sound.rush()
   }, [rush])
   useEffect(() => {
@@ -242,67 +256,73 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const visible = course.gates.map((gate, i) => ({ gate, i })).slice(Math.max(0, hud.gate - 1), hud.gate + 3)
   const best = Math.max(...teams.map(total))
 
+  const rank = (team: number) => 1 + teams.filter((other) => total(other) > total(team)).length
+
   return (
-    <div
-      className={`${css.game} ${hud.frenzy && !over ? css.wild : rush ? css.rush : ''}`}
-      onPointerDown={flap}
-      onPointerUp={unlock}
-      onPointerCancel={unlock}
-      data-testid="odlot"
-    >
-      <div className={css.head}>
-        <p key={place} className={css.title} data-testid="odlot-title">
-          {over ? (place === 1 ? 'Wygrywasz!' : `Miejsce ${place}.`) : `${place}. miejsce`}
-        </p>
-        <p className={css.metres} data-testid="odlot-metres">
-          {over ? total(me.team) : hud.metres} m
-        </p>
-        <p className={css.clock} aria-label="Sekundy do końca">
-          {over ? 0 : hud.seconds}
-        </p>
-      </div>
-      <ul className={css.track} aria-hidden="true">
-        {players.map((player) => (
-          <li
-            key={player.id}
-            ref={(element) => {
-              if (element) marks.current.set(player.id, element)
-              else marks.current.delete(player.id)
-            }}
-            className={player.id === me.id ? css.mine : player.team === me.team ? css.mate : ''}
-          >
-            <Postac bg={player.bg} ink={player.ink} />
-          </li>
-        ))}
-      </ul>
-      <div className={css.frame}>
-        <div ref={screen} className={css.world}>
-          <div ref={hills} className={css.back} />
-          <svg className={css.layer} viewBox={`0 0 ${WIDE} ${HEIGHT}`} aria-hidden="true">
-            <g ref={camera} transform={`translate(${MINE_AT} 0)`}>
-              {visible.map(({ gate, i }) => (
-                <g
-                  key={i}
-                  ref={(element) => {
-                    if (element) gates.current.set(i, element)
-                    else gates.current.delete(i)
-                  }}
-                  transform={`translate(${gate.x} ${gate.y})`}
-                >
-                  <Obstacle gap={gapOf(gate, handicap)} broken={smashed.includes(i)} />
-                </g>
-              ))}
-              {course.bubbles.slice(hud.bubble, hud.bubble + 3).map(({ x, y }) => (
-                <g key={x} transform={`translate(${x} ${y})`}>
-                  <g className={css.bubble}>
-                    <circle r="3.6" />
-                    <path d="M-1.8-1.2q.6-1.2 1.8-1.4" />
-                  </g>
-                </g>
-              ))}
-            </g>
-            <path className={css.spill} d={`M0 98.4${'q3.1-2.4 6.2 0'.repeat(10)}V101H0z`} />
-          </svg>
+    <div className={css.game} onPointerDown={flap} onPointerUp={unlock} onPointerCancel={unlock} data-testid="odlot">
+      <div ref={screen} className={css.scene}>
+        <div className={css.world}>
+          <div ref={hall} className={css.hall}>
+            <Tlo />
+          </div>
+          <div className={`${css.glow} ${css.sunset} ${rush ? css.on : ''}`} />
+          <div className={`${css.glow} ${css.wild} ${hud.frenzy && !over ? css.on : ''}`} />
+          {rush && (
+            <p key={hud.seconds} className={css.seconds} aria-label="Sekundy do końca">
+              {hud.seconds}
+            </p>
+          )}
+          <div ref={camera} className={css.camera} style={{ transform: at(MINE_AT, 0) }}>
+            {visible.map(({ gate, i }) => (
+              <div
+                key={i}
+                ref={(element) => {
+                  if (element) gates.current.set(i, element)
+                  else gates.current.delete(i)
+                }}
+                className={css.gate}
+                style={{ transform: at(gate.x, gate.y) }}
+              >
+                <Obstacle gap={gapOf(gate, handicap)} broken={smashed.includes(i)} />
+              </div>
+            ))}
+            {course.bubbles.slice(hud.bubble, hud.bubble + 3).map(({ x, y }) => (
+              <div key={x} className={css.spot} style={{ transform: at(x, y) }}>
+                <Bubble />
+              </div>
+            ))}
+          </div>
+          <div ref={counter} className={css.counter}>
+            <Lada />
+          </div>
+        </div>
+
+        <Tabliczka label={over ? 'Koniec' : `${place}. miejsce`}>
+          <span data-testid="odlot-metres">{over ? total(me.team) : hud.metres} m</span>
+        </Tabliczka>
+        <ul className={css.track} aria-hidden="true">
+          {players.map((player) => (
+            <li
+              key={player.id}
+              ref={(element) => {
+                if (element) marks.current.set(player.id, element)
+                else marks.current.delete(player.id)
+              }}
+              className={player.id === me.id ? css.mine : player.team === me.team ? css.mate : ''}
+            >
+              <Postac bg={player.bg} ink={player.ink} />
+            </li>
+          ))}
+        </ul>
+        <div className={`${css.frenzyBox} ${hud.waiting || over ? css.away : ''}`}>
+          <span>Szał</span>
+          <div className={css.meter} data-testid="odlot-meter" data-meter={hud.meter}>
+            <i style={{ transform: `scaleX(${hud.meter / FULL})` }} />
+          </div>
+        </div>
+
+        {/* Postacie lecą przed tabliczkami, więc nic ich nie zasłania. */}
+        <div className={`${css.world} ${css.flyers}`}>
           {players.map((player) => {
             const self = player.id === me.id
             const runner = state.runners.find((one) => one.id === player.id)!
@@ -315,7 +335,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                   else dolls.current.delete(player.id)
                 }}
                 className={`${css.doll} ${self ? css.self : player.team === me.team ? css.friend : ''}`}
-                style={{ transform: `translate(${(MINE_AT / WIDE) * 100}cqw, 45cqh)` }}
+                style={{ transform: at(MINE_AT, 45) }}
               >
                 {self && (
                   <div ref={puffs} className={css.puffs}>
@@ -325,22 +345,33 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                   </div>
                 )}
                 <div className={css.body}>
+                  <svg className={css.rays} viewBox="-50 -50 100 100" aria-hidden="true">
+                    <polygon points={RAYS} />
+                  </svg>
                   <Postac bg={player.bg} ink={player.ink} mood={mood} />
                 </div>
               </div>
             )
           })}
-          {hud.waiting && !over && (
-            <p className={css.go} data-testid="odlot-go">
-              Stukaj!
-            </p>
-          )}
-          {note && !over && (
-            <p key={note.n} className={`${css.note} ${css[note.look]}`} data-testid="odlot-note">
+        </div>
+
+        {hud.waiting && !over && (
+          <div data-testid="odlot-go">
+            <Podpowiedz>Stukaj!</Podpowiedz>
+          </div>
+        )}
+        {note && !over && (
+          <div key={note.n} className={note.big ? css.bigNote : `${css.smallNote} ${note.text.length > 9 ? css.long : ''}`} data-testid="odlot-note">
+            <Okrzyk ton={note.ton} znika>
               {note.text}
-            </p>
-          )}
-          {over && (
+            </Okrzyk>
+          </div>
+        )}
+        {over && (
+          <>
+            <div className={css.ending} data-testid="odlot-title">
+              <Okrzyk ton={place === 1 ? 'good' : 'ok'}>{place === 1 ? 'Wygrywasz!' : `Miejsce ${place}.`}</Okrzyk>
+            </div>
             <ol className={css.podium} data-testid="odlot-podium">
               {players
                 .map((player) => ({ player, far: total(player.team) }))
@@ -348,29 +379,28 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                 .slice(0, partner ? 2 : 3)
                 .map(({ player, far }) => (
                   <li key={player.id}>
-                    <Postac bg={player.bg} ink={player.ink} mood="happy" />
+                    <div className={css.winner}>
+                      <Postac bg={player.bg} ink={player.ink} mood="happy" />
+                    </div>
                     <Imie bg={player.bg} ink={player.ink} me={player.id === me.id}>
                       {player.id === me.id ? 'Ty' : player.name}
                     </Imie>
-                    <span>{far} m</span>
+                    <div className={css.step} data-rank={rank(player.team)}>
+                      <b>{rank(player.team)}</b>
+                      <span>{far} m</span>
+                    </div>
                   </li>
                 ))}
             </ol>
-          )}
-          {over && place === 1 && (
-            <div className={css.confetti}>
-              {Array.from({ length: 36 }, (_, i) => (
-                <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 50}ms` }} />
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className={css.foot}>
-        <span>Szał</span>
-        <div className={css.meter} data-testid="odlot-meter" data-meter={hud.meter}>
-          <i style={{ transform: `scaleX(${hud.meter / FULL})` }} />
-        </div>
+          </>
+        )}
+        {over && place === 1 && (
+          <div className={css.confetti}>
+            {Array.from({ length: 36 }, (_, i) => (
+              <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 50}ms` }} />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
