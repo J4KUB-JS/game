@@ -49,6 +49,16 @@ export interface ViewProps {
    * Kto nie odda wyniku przed końcem czasu, jest ostatni.
    */
   finish(score: number): void
+  /**
+   * Podgląd, tylko `local`. Gra oddaje tu mały obraz swojego stanu (zwykły JSON, do 1 KB),
+   * gdy coś się zmieni. Może wołać co klatkę: szkielet sam wysyła kilka razy na sekundę.
+   */
+  share?(frame: unknown): void
+  /**
+   * Podgląd, tylko `local`. Gdy jest, ekran należy do widza: rysuje ten obraz zamiast własnej gry,
+   * nie przyjmuje dotyku i nie woła `finish` ani `share`. null: obraz jeszcze nie przyszedł.
+   */
+  frame?: unknown
 }
 
 /** Logika wspólnego pola. Czyste funkcje, a stan to zwykły JSON: bez klas, Map i funkcji. */
