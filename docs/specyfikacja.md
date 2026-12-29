@@ -19,7 +19,7 @@ Makiety: [Gra imprezowa: dwa kształty](https://claude.ai/artifact/9rUsYzu8Szvwp
 
 1. **Koło** losuje minigrę, układ i stawkę. Pokazuje tylko układy możliwe przy tej liczbie osób.
 2. **Zasada** jednym zdaniem na ekranie i odliczanie 3, 2, 1.
-3. **Minigra** trwa 15–40 sekund.
+3. **Minigra** trwa zwykle 15–40 sekund, a najwyżej 60, gdy jedna runda to cały turniej.
 4. **Wynik:** kto pije i ile, potem tabela wieczoru.
 5. **Sabotaż:** zwycięzca wybiera ofiarę i sabotaż na następną rundę.
 

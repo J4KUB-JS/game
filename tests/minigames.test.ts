@@ -22,7 +22,7 @@ describe.each(folders)('kontrakt: $folder', ({ folder, game }) => {
     expect(game.rule.length).toBeLessThanOrEqual(80)
     expect(game.layouts.length).toBeGreaterThan(0)
     expect(game.durationMs).toBeGreaterThanOrEqual(5_000)
-    expect(game.durationMs).toBeLessThanOrEqual(40_000)
+    expect(game.durationMs).toBeLessThanOrEqual(60_000)
     expect(Boolean(game.server)).toBe(game.mode === 'shared')
   })
 
