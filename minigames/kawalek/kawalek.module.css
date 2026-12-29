@@ -1,0 +1,432 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: repeating-linear-gradient(90deg, var(--wall) 0 32px, var(--wall-dark) 32px 64px);
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 12px;
+}
+
+/* Seria: pasek do następnego mnożnika i sam mnożnik. */
+.combo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bar {
+  width: clamp(56px, 24vw, 130px);
+  height: 18px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  transform-origin: left;
+  transition: transform 90ms linear;
+}
+
+.combo b {
+  min-width: 48px;
+  color: #fff;
+  font: 400 1.75rem / 1 var(--display);
+  text-align: center;
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+}
+
+.combo .hot {
+  color: var(--bg);
+  animation: pop 300ms ease-out;
+}
+
+.race {
+  flex: none;
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  width: min(100%, 480px);
+  margin: 0;
+  padding: 0 12px;
+}
+
+.race li {
+  flex: 1;
+  min-width: 0;
+  max-width: 82px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 3px;
+  padding: 2px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #cfd6ee;
+}
+
+.race .mine {
+  background: #fff;
+}
+
+.race .mate {
+  background: var(--light);
+}
+
+.race .first {
+  outline: 3px solid var(--bg);
+}
+
+.race svg {
+  width: 24px;
+}
+
+.race span {
+  font: 400 0.9375rem / 1.1 var(--display);
+}
+
+/* Przy pełnym stole cztery cyfry muszą się zmieścić w wąskiej ramce. */
+.crowd {
+  gap: 3px;
+  padding: 0 8px;
+}
+
+.crowd span {
+  font-size: 0.6875rem;
+}
+
+.board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: min(calc(100% - 16px), 440px);
+  margin: 2px 0 12px;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  touch-action: none;
+  /* Małe rzeczy na kuflach skalują się z wysokością pola. */
+  container-type: size;
+  --lane: var(--floor);
+  background: repeating-linear-gradient(90deg, var(--lane) 0 25%, var(--floor-dark) 25% 50%);
+}
+
+/* Dotyk łapie całe pole, więc `offsetX` liczy się zawsze od niego. */
+.board * {
+  pointer-events: none;
+}
+
+.m3 {
+  --lane: #3b4a86;
+}
+
+.m4 {
+  --lane: #5a3f94;
+}
+
+.m5 {
+  --lane: #7a3a8f;
+}
+
+.tape {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 12px;
+  margin-top: -6px;
+  border-block: 3px solid var(--ink);
+  background: var(--light);
+}
+
+.mug {
+  position: absolute;
+  width: 25%;
+  /* U góry jest miejsce na pianę, z prawej na ucho. */
+  padding: 12px 17px 4px 5px;
+}
+
+/* Kufel taki jak w Wieży: grube szklane dno, blik z lewej, bąbelki, ciemniejsze piwo z prawej. */
+.mug i {
+  --jasne: var(--beer);
+  --ciemne: var(--beer-dark);
+  --szklo: #dfeaf5;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 4px solid var(--ink);
+  border-radius: 4px 4px 13px 13px;
+  background:
+    linear-gradient(var(--szklo), var(--szklo)) 0 100% / 100% 10px no-repeat,
+    linear-gradient(rgb(23 18 14 / 0.3), rgb(23 18 14 / 0.3)) 0 calc(100% - 10px) / 100% 3px no-repeat,
+    linear-gradient(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.85)) 7px 36px / 5px calc(100% - 66px) no-repeat,
+    linear-gradient(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.85)) 7px calc(100% - 18px) / 5px 6px no-repeat,
+    radial-gradient(circle, #fff3cf 2.5px, transparent 3px) 9px 3px / 23px 27px,
+    radial-gradient(circle, rgb(255 243 207 / 0.8) 1.5px, transparent 2px) 0 14px / 17px 21px,
+    linear-gradient(var(--ciemne), var(--ciemne)) 100% 0 / 16% 100% no-repeat,
+    var(--jasne);
+  color: var(--ink);
+  font: 400 0.875rem / 1 var(--display);
+}
+
+/* Piana: całe garby i zacieki, bez uciętych na brzegu. */
+.mug i::before {
+  content: '';
+  position: absolute;
+  inset: -13px -6px auto;
+  height: min(40px, 50%);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='34' viewBox='0 0 26 34' preserveAspectRatio='none'%3E%3Cpath d='M0 13Q0 3 13 3T26 13V21Q25 25 21 23 18 22 17 28 14 34 11 28 10 22 6 24 1 25 0 21z' fill='%23fffaf0'/%3E%3Cpath d='M0 14Q0 3 13 3T26 14' fill='none' stroke='%2317120e' stroke-width='4'/%3E%3Cpath d='M0 21Q1 25 6 24 10 22 11 28 14 34 17 28 18 22 21 23 25 25 26 21' fill='none' stroke='%2317120e' stroke-width='2' opacity='.35'/%3E%3C/svg%3E") 0 0 / 26px 100% round;
+}
+
+/* Ucho: szkło między dwiema kreskami. Pierścień obcinamy z lewej, żeby wychodził z kufla. */
+.mug i::after {
+  content: '';
+  position: absolute;
+  left: calc(100% - 5px);
+  top: min(32px, 32%);
+  width: 24px;
+  height: min(52%, 54px);
+  border: 3.5px solid var(--ink);
+  border-radius: 6px 13px 13px 6px;
+  box-shadow:
+    inset 0 0 0 4px var(--szklo),
+    inset 0 0 0 7px var(--ink);
+  clip-path: inset(0 0 0 9px);
+}
+
+.mug span {
+  margin-top: 22px;
+  color: #fff;
+  font-size: 1.25rem;
+  writing-mode: vertical-rl;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+}
+
+/* Premia: malinowe piwo z gwiazdką. */
+.gold i {
+  --jasne: #f0452b;
+  --ciemne: #b3200d;
+  outline: 4px solid #fff;
+}
+
+.gold b {
+  margin-top: min(20px, 4cqh);
+  color: #ffe45c;
+  font-size: min(2.5rem, 8cqh);
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+}
+
+/* Pusty kufel: samo szkło z blikiem i grubym dnem, bez piwa i bez piany. */
+.empty i {
+  --szklo: rgb(223 234 245 / 0.5);
+  border-color: #a9b6cf;
+  background:
+    linear-gradient(var(--szklo), var(--szklo)) 0 100% / 100% 10px no-repeat,
+    linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.5)) 7px 14px / 5px calc(100% - 44px) no-repeat,
+    linear-gradient(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.3)) calc(100% - 7px) 14px / 3px 30% no-repeat,
+    rgb(223 234 245 / 0.13);
+}
+
+.empty i::before {
+  display: none;
+}
+
+.empty i::after {
+  border-color: #a9b6cf;
+  box-shadow:
+    inset 0 0 0 4px rgb(223 234 245 / 0.3),
+    inset 0 0 0 7px #a9b6cf;
+}
+
+/* Trzymany kufel świeci na zielono. */
+.holding i,
+.full2 i {
+  --jasne: #2fc46c;
+  --ciemne: var(--good);
+}
+
+.holding i {
+  outline: 4px solid #fff;
+}
+
+.hit {
+  animation: drunk 220ms ease-out forwards;
+}
+
+/* Pomyłka: ekran szarzeje, dopóki jest zacięty. */
+.stunned::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgb(23 18 14 / 0.55);
+}
+
+.fog {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  border-bottom: 4px solid var(--ink);
+  border-radius: 0 0 22px 22px;
+  background: var(--foam);
+}
+
+.plus {
+  position: absolute;
+  z-index: 3;
+  color: #fff;
+  font: 400 1.5rem / 1 var(--display);
+  white-space: nowrap;
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  animation: fly 600ms ease-out forwards;
+}
+
+.best {
+  color: var(--bg);
+  font-size: 2rem;
+}
+
+/* Piana, która pryska z trafionego kufla. */
+.drop {
+  position: absolute;
+  z-index: 2;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--foam);
+  animation: drop 380ms ease-out forwards;
+}
+
+.shout {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+/* W trakcie gry okrzyk siedzi pod kreską, żeby nie zasłaniał kufli. */
+.low {
+  top: 84%;
+  bottom: -4%;
+  scale: 0.62;
+}
+
+.long {
+  font-size: 1.5rem;
+}
+
+.podium {
+  list-style: none;
+  position: absolute;
+  z-index: 4;
+  left: 4%;
+  right: 4%;
+  top: 42%;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 0;
+  padding: 14px 8px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.podium li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 800;
+}
+
+.podium svg {
+  width: 52px;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.8);
+  }
+}
+
+@keyframes drunk {
+  40% {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes drop {
+  from {
+    transform: scale(0.5);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy));
+    opacity: 0;
+  }
+}
+
+@keyframes fly {
+  from {
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -190%);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combo .hot {
+    animation: none;
+  }
+
+  .hit,
+  .drop {
+    animation-duration: 1ms;
+  }
+}
