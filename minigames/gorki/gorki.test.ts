@@ -97,10 +97,14 @@ test('rozsądna jazda wygrywa z ciągłym gazem, a ciągły gaz z bezczynności�
   }
 })
 
-test('trudność i handicap obniżają wynik', () => {
+test('trudność obniża wynik, a pełny handicap zabiera od 20 do 30% na każdej trudności', () => {
   expect(average(sensible, 1)).toBeGreaterThan(average(sensible, 5))
   expect(average(sensible, 5)).toBeGreaterThan(average(sensible, 10))
-  for (const level of [1, 5, 10]) expect(average(sensible, level, 1)).toBeLessThan(average(sensible, level) * 0.95)
+  for (const level of LEVELS) {
+    const loss = 1 - average(sensible, level, 1) / average(sensible, level)
+    expect(loss, `trudność ${level}`).toBeGreaterThan(0.2)
+    expect(loss, `trudność ${level}`).toBeLessThan(0.3)
+  }
 })
 
 test('wynik zależy głównie od dystansu', () => {

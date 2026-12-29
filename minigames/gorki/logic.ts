@@ -36,6 +36,8 @@ const AIR_TORQUE = 7.5
 export interface Terrain {
   heights: Float64Array
   slopes: Float64Array
+  /** O ile pełny handicap obniża prędkość. Na stromej trasie więcej, bo auto i tak jedzie tam wolniej. */
+  burden: number
   caps: { x: number; y: number }[]
 }
 
@@ -108,7 +110,7 @@ export function makeTerrain(seed: number, difficulty: number): Terrain {
   }
   const slopes = new Float64Array(count)
   for (let i = 1; i < count - 1; i++) slopes[i] = (heights[i + 1]! - heights[i - 1]!) / (2 * GRID)
-  return { heights, slopes, caps }
+  return { heights, slopes, caps, burden: mix(0.3, 0.48, hard * hard) }
 }
 
 function sample(values: Float64Array, x: number): number {
@@ -178,7 +180,7 @@ export function step(ride: Ride, pedals: Pedals, terrain: Terrain, handicap: num
     const push = Math.max(0, SPRING * depth + 400 * Math.max(0, depth - TRAVEL) - DAMPING * (vy * tx - vx * ty))
     let pull = -0.12 * along
     if (share > 0) {
-      const top = 16 * (1 - 0.3 * load)
+      const top = 16 * (1 - terrain.burden * load)
       if (pedals.gas && !pedals.brake) pull += share * 13.5 * (1 - 0.3 * load) * clamp(1.25 * (1 - along / top), 0, 1)
       // Hamulec najpierw zatrzymuje, a potem powoli cofa.
       if (pedals.brake) pull += along > 0.3 ? -8 : -5 * clamp(1 + along / 4, 0, 1)
