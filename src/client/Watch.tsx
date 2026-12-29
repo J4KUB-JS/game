@@ -29,7 +29,9 @@ export function Watch({ game, me, choices, frame, onChoose, onClose, ...view }: 
       {game.mode === 'local' && frame === undefined ? (
         <p className={css.waiting}>Czekamy na obraz</p>
       ) : (
-        <MinigameStage key={me.id} {...view} game={game} me={me} frame={frame} started send={noop} onEnd={noop} />
+        <div className={css.scene}>
+          <MinigameStage key={me.id} {...view} game={game} me={me} frame={frame} started send={noop} onEnd={noop} />
+        </div>
       )}
       <div className={css.watch}>
         <div className={css.bar}>

@@ -1,3 +1,14 @@
+/* Gra kończy się nad paskiem widza, żeby nie zasłaniał przycisków i podpowiedzi. */
+.scene,
+.watch {
+  --bar: calc(72px + env(safe-area-inset-bottom));
+}
+
+.scene :global(.stage) {
+  bottom: var(--bar);
+  padding-bottom: 0;
+}
+
 .watch {
   position: fixed;
   inset: 0;
@@ -10,6 +21,7 @@
 .bar {
   flex: 1;
   min-width: 0;
+  height: var(--bar);
   display: flex;
   align-items: center;
   gap: 8px;
