@@ -2,12 +2,13 @@ import { schema, t, type SchemaType } from '@colyseus/schema'
 import type { Layout } from './minigame.ts'
 import type { Phase, Stake } from './round.ts'
 import type { SabotageId } from './sabotage.ts'
+import { DEFAULT_SETTINGS, type Breaks, type Shots } from './settings.ts'
 
 export const Player = schema({
   name: t.string(),
   /** Miejsce na liście COLORS. */
   color: t.number(),
-  /** Zamiast łyka dostaje zadanie. */
+  /** Zamiast szota dostaje zadanie. */
   noAlcohol: t.boolean(),
   /** Bieżące połączenie gracza. Puste, gdy telefon jest rozłączony; miejsce wtedy czeka. */
   sessionId: t.string(),
@@ -25,12 +26,19 @@ export const Player = schema({
   /** Punkty wieczoru i ile z nich dała ostatnia runda. */
   points: t.number().default(0),
   gained: t.number().default(0),
-  /** Rozstrzygnięcie ostatniej rundy: ile łyków pije, czy robi zadanie, czy rozdaje łyki. */
-  sips: t.number().default(0),
+  /** Rozstrzygnięcie ostatniej rundy: czy pije szota, robi zadanie albo rozdaje. */
+  shots: t.number().default(0),
   hasTask: t.boolean().default(false),
   gives: t.boolean().default(false),
   /** Wygrał ostatnią rundę, więc wybiera sabotaż na następną. */
   won: t.boolean().default(false),
+  /** Ostatnia kara to był szot, więc przy ustawieniu „co kilka rund” następna będzie zadaniem. */
+  justDrank: t.boolean().default(false),
+  /** Przegrany kliknął „Zrobione”, a zwycięzca „Widziałem”. */
+  claimed: t.boolean().default(false),
+  confirmed: t.boolean().default(false),
+  /** Zwycięzca wybrał sabotaż albo odpuścił. */
+  picked: t.boolean().default(false),
   /** Utrudnienie lidera od 0 do 1 w tej rundzie, patrz `handicapOf`. */
   handicap: t.number().default(0),
 }, 'Player')
@@ -50,6 +58,13 @@ export const HitState = schema({
 export const GameState = schema({
   /** Klucz to stałe id gracza, to samo po powrocie do gry. */
   players: t.map(Player),
+  /** Ustawienia pokoju, patrz settings.ts. */
+  rounds: t.number().default(DEFAULT_SETTINGS.rounds),
+  shots: t.string<Shots>().default(DEFAULT_SETTINGS.shots),
+  duels: t.boolean().default(DEFAULT_SETTINGS.duels),
+  breaks: t.string<Breaks>().default(DEFAULT_SETTINGS.breaks),
+  /** Komu zwycięzca oddał karę przy stawce „give”. */
+  gift: t.string().default(''),
   phase: t.string<Phase>().default('lobby'),
   /** Numer rundy od 1, w lobby 0. */
   round: t.number().default(0),
@@ -58,7 +73,7 @@ export const GameState = schema({
   layout: t.string<Layout>().default('ffa'),
   /** Kto nie gra, może teraz obstawiać. */
   betsOpen: t.boolean().default(false),
-  stake: t.string<Stake>().default('sip'),
+  stake: t.string<Stake>().default('shot'),
   task: t.string().default(''),
   difficulty: t.number().default(1),
   seed: t.number().default(0),

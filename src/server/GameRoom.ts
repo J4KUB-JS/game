@@ -12,25 +12,27 @@ import {
   MIN_PLAYERS,
   Reason,
   RESULT_MIN_MS,
-  ROUNDS,
+  SKIP_MS,
   WHEEL_MS,
 } from '../shared/config.ts'
+import { hasPenalty, hostOf, todosOf, witnessesOf } from '../shared/actions.ts'
 import { handicapOf } from '../shared/handicap.ts'
 import type { SharedLogic } from '../shared/minigame.ts'
 import {
+  drawGame,
   drawTeams,
+  DUEL_GAP,
   hasBets,
   isLineupReady,
-  layoutsFor,
-  playable,
   roundPlayers,
   settleBet,
   settleLayout,
 } from '../shared/layouts.ts'
 import type { JoinOptions } from '../shared/messages.ts'
 import { cleanName, uniqueName } from '../shared/names.ts'
-import { difficultyOf, STAKES, type Phase } from '../shared/round.ts'
+import { difficultyOf, type Phase } from '../shared/round.ts'
 import { canHit, SABOTAGES, winnersOf, type Hit } from '../shared/sabotage.ts'
+import { cleanSettings, getsTask, wheelFor } from '../shared/settings.ts'
 import { GameState, HitState, Player } from '../shared/state.ts'
 import { TASKS } from '../shared/tasks.ts'
 import { SharedGame } from './sharedGame.ts'
@@ -68,12 +70,18 @@ export class GameRoom extends Room<{ state: GameState }> {
   /** Kto choć przez chwilę był połączony w trakcie minigry. Nieobecny przez całą grę nie pije. */
   private present = new Set<string>()
 
+  /** Gry, które już były w tym pokoju, i ile rund temu był pojedynek. Rewanż gra dalej tymi, których nie było. */
+  private played: string[] = []
+  private sinceDuel = DUEL_GAP
+
   // Pola, a nie stałe, żeby testy mogły je skrócić.
   games = minigames
-  wheelMs = WHEEL_MS
+  /** Bez tego czas koła wynika z ustawień pokoju. */
+  wheelMs?: number
   countdownMs = COUNTDOWN_MS
   graceMs = GRACE_MS
   resultMinMs = RESULT_MIN_MS
+  skipMs = SKIP_MS
 
   messages = {
     color: (client: Client, color: unknown) => {
@@ -83,6 +91,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     noAlcohol: (client: Client, value: unknown) => {
       const player = this.playerOf(client)
       if (player && typeof value === 'boolean') player.noAlcohol = value
+    },
+    settings: (client: Client, change: unknown) => {
+      const { state } = this
+      if (state.phase !== 'lobby' || this.idOf(client) !== hostOf(state.players)) return
+      const { rounds, shots, duels, breaks } = state
+      state.assign(cleanSettings({ rounds, shots, duels, breaks }, change))
     },
     start: (client: Client) => {
       if (this.state.phase === 'lobby' && this.canPlay(client)) this.startEvening()
@@ -99,6 +113,27 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.finishWhenAllDone()
     },
     sabotage: (client: Client, choice: unknown) => this.chooseSabotage(client, choice),
+    give: (client: Client, target: unknown) => {
+      const { phase, gift, players } = this.state
+      const giver = this.playerOf(client)
+      const taker = typeof target === 'string' ? players.get(target) : undefined
+      if (phase !== 'result' || gift || !giver?.gives || !taker || taker.gives) return
+      this.state.gift = target as string
+      const hasTask = this.mustDoTask(taker)
+      taker.assign({ hasTask, shots: hasTask ? 0 : 1 })
+      this.rememberDrink(taker)
+    },
+    claim: (client: Client) => {
+      const player = this.playerOf(client)
+      if (this.state.phase === 'result' && player && hasPenalty(player)) player.claimed = true
+    },
+    confirm: (client: Client, target: unknown) => {
+      const { phase, players } = this.state
+      const id = this.idOf(client)
+      const loser = typeof target === 'string' ? players.get(target) : undefined
+      if (phase !== 'result' || !id || !loser?.claimed) return
+      if (witnessesOf([...players], target as string).includes(id)) loser.confirmed = true
+    },
     input: (client: Client, input: unknown) => {
       const [id, player] = [...this.state.players].find(([, p]) => p.sessionId === client.sessionId) ?? []
       if (id && player?.playing) this.sharedGame?.input(id, input)
@@ -111,7 +146,10 @@ export class GameRoom extends Room<{ state: GameState }> {
     next: (client: Client) => {
       if (this.state.phase !== 'result' || !this.canPlay(client)) return
       if (Date.now() - this.phaseSince < this.resultMinMs) return
-      if (this.state.round >= ROUNDS) this.enterPhase('podium')
+      const { players, gift, round, rounds } = this.state
+      const waiting = todosOf([...players], gift, round >= rounds).length > 0
+      if (waiting && Date.now() - this.phaseSince < this.skipMs) return
+      if (round >= rounds) this.enterPhase('podium')
       else this.startRound()
     },
     rematch: (client: Client) => {
@@ -195,6 +233,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       nextPlayerId: this.nextPlayerId,
       scores: [...this.scores],
       present: [...this.present],
+      played: this.played,
+      sinceDuel: this.sinceDuel,
       sharedMs: this.sharedGame?.elapsedMs ?? 0,
     }
   }
@@ -204,6 +244,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.nextPlayerId = cached.nextPlayerId
     this.scores = new Map(cached.scores)
     this.present = new Set(cached.present)
+    this.played = cached.played
+    this.sinceDuel = cached.sinceDuel
     // Stan pokoju już wrócił, ale odliczanie fazy zginęło ze starym serwerem.
     this.enterPhase(this.state.phase)
     // Wspólna gra idzie dalej od ostatniego stanu, bez drugiego odliczania.
@@ -229,7 +271,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (phase !== 'play' && phase !== 'wheel') this.state.betsOpen = false
     this.state.phase = phase
     this.phaseSince = Date.now()
-    if (phase === 'wheel') this.phaseTimer = setTimeout(() => this.startPlay(), this.wheelMs)
+    if (phase === 'wheel') this.phaseTimer = setTimeout(() => this.startPlay(), this.wheelMs ?? WHEEL_MS[this.state.breaks])
     if (phase === 'play') {
       const { durationMs = 0, mode } = this.game() ?? {}
       this.kickoffTimer = setTimeout(() => this.kickOff(), this.countdownMs)
@@ -273,7 +315,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   }
 
   private startEvening() {
-    for (const player of this.state.players.values()) player.assign({ points: 0, plays: 0, solos: 0 })
+    for (const player of this.state.players.values()) player.assign({ points: 0, plays: 0, solos: 0, justDrank: false })
     this.state.round = 0
     this.startRound()
   }
@@ -287,16 +329,16 @@ export class GameRoom extends Room<{ state: GameState }> {
   private drawRound() {
     const { state } = this
     const here = this.connected().length
-    const pool = playable(this.games, here)
-    if (!pool.length) return this.backToLobby()
-    const fresh = pool.filter((game) => game.id !== state.gameId)
-    const game = pick(fresh.length ? fresh : pool)
-    state.gameId = game.id
-    state.layout = pick(layoutsFor(game, here))
+    const draw = drawGame(this.games, here, { played: this.played, sinceDuel: this.sinceDuel, duels: state.duels })
+    if (!draw) return this.backToLobby()
+    if (draw.again) this.played = []
+    state.gameId = draw.game.id
+    state.layout = draw.layout
+    state.gift = ''
     state.betsOpen = hasBets(state.layout)
-    state.stake = pick(STAKES)
+    state.stake = pick(wheelFor(state.shots))
     state.task = pick(TASKS)
-    state.difficulty = difficultyOf(state.round)
+    state.difficulty = difficultyOf(state.round, state.rounds)
     state.seed = randomInt(2 ** 31)
     this.scores.clear()
     this.present.clear()
@@ -305,7 +347,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     const teams = drawTeams(state.layout, seats.map(([id, { plays, solos }]) => ({ id, plays, solos })))
     for (const [id, player] of state.players) {
       player.assign({ playing: teams.has(id), team: teams.get(id) ?? 0, bet: -1 })
-      player.assign({ done: false, gained: 0, sips: 0, hasTask: false, gives: false, won: false })
+      player.assign({ done: false, gained: 0, shots: 0, hasTask: false, gives: false, won: false })
+      player.assign({ claimed: false, confirmed: false, picked: false })
     }
     for (const [id, player] of state.players) {
       const others = [...state.players].filter(([other]) => other !== id).map(([, { points }]) => points)
@@ -326,6 +369,9 @@ export class GameRoom extends Room<{ state: GameState }> {
       player.plays++
       if (layout === '1vRest' && player.team === 0) player.solos++
     }
+    // Dopiero teraz, bo koło może zakręcić się drugi raz i ta gra jednak nie wypadnie.
+    this.played.push(this.state.gameId)
+    this.sinceDuel = layout === 'duel' ? 0 : this.sinceDuel + 1
     this.present = new Set(here)
     this.enterPhase('play')
   }
@@ -345,13 +391,14 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const [id, player] of players) if (!this.present.has(id)) player.playing = false
     const entries = [...players]
       .filter(([, player]) => player.playing)
-      .map(([id, { noAlcohol, team }]) => ({ id, noAlcohol, team, score: this.scores.get(id) ?? null }))
+      .map(([id, player]) => ({ id, noAlcohol: this.mustDoTask(player), team: player.team, score: this.scores.get(id) ?? null }))
     const verdicts = settleLayout(layout, entries, stake)
     const winner = entries.find(({ id }) => verdicts.get(id)!.gained > 0)?.team
     for (const [id, player] of players) {
-      const verdict = verdicts.get(id) ?? settleBet(player.bet, winner, player.noAlcohol)
+      const verdict = verdicts.get(id) ?? settleBet(player.bet, winner, this.mustDoTask(player))
       player.assign(verdict)
       player.points += verdict.gained
+      this.rememberDrink(player)
     }
     for (const id of winnersOf(verdicts)) players.get(id)!.won = true
     // Sabotaże tej rundy już zadziałały, teraz zwycięzcy wybierają nowe.
@@ -359,15 +406,28 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.enterPhase('result')
   }
 
+  private mustDoTask({ noAlcohol, justDrank }: Player) {
+    return getsTask(this.state.shots, noAlcohol, justDrank)
+  }
+
+  private rememberDrink(player: Player) {
+    if (hasPenalty(player)) player.justDrank = player.shots > 0
+  }
+
   private chooseSabotage(client: Client, choice: unknown) {
-    const { phase, round, players, hits } = this.state
+    const { phase, round, rounds, players, hits } = this.state
     const [id, winner] = [...players].find(([, player]) => player.sessionId === client.sessionId) ?? []
-    if (phase !== 'result' || round >= ROUNDS || !id || !winner?.won) return
-    if (choice === null) return void hits.delete(id)
+    if (phase !== 'result' || round >= rounds || !id || !winner?.won) return
+    if (choice === null || choice === 'skip') {
+      winner.picked = choice === 'skip'
+      return void hits.delete(id)
+    }
     const { target, sabotage } = (choice ?? {}) as Partial<Hit>
     if (typeof target !== 'string' || !players.has(target)) return
     if (!sabotage || !SABOTAGES.some((known) => known.id === sabotage)) return
-    if (canHit(hits, id, target, sabotage)) hits.set(id, new HitState().assign({ target, sabotage, by: winner.name }))
+    if (!canHit(hits, id, target, sabotage)) return
+    hits.set(id, new HitState().assign({ target, sabotage, by: winner.name }))
+    winner.picked = true
   }
 
   private keepHits(keep: (hit: Hit) => boolean) {
@@ -384,6 +444,10 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private playerOf(client: Client) {
     return [...this.state.players.values()].find((p) => p.sessionId === client.sessionId)
+  }
+
+  private idOf(client: Client) {
+    return [...this.state.players].find(([, player]) => player.sessionId === client.sessionId)?.[0]
   }
 
   private freeColors() {

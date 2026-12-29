@@ -1,4 +1,5 @@
 import type { Hit } from './sabotage.ts'
+import type { Settings } from './settings.ts'
 
 /** Co telefon podaje przy wejściu do pokoju. */
 export interface JoinOptions {
@@ -12,17 +13,25 @@ export interface JoinOptions {
 export interface ClientMessages {
   color: number
   noAlcohol: boolean
+  /** Zmiana ustawień w lobby, tylko od gospodarza. */
+  settings: Partial<Settings>
   /** „Zaczynamy” w lobby. */
   start: null
   /** Wynik minigry, więcej znaczy lepiej. Liczy się pierwszy w rundzie. */
   score: number
-  /** Sabotaż od zwycięzcy na następną rundę. null cofa wybór. */
-  sabotage: Pick<Hit, 'target' | 'sabotage'> | null
+  /** Sabotaż od zwycięzcy na następną rundę. null cofa wybór, 'skip' to „odpuszczam”. */
+  sabotage: Pick<Hit, 'target' | 'sabotage'> | 'skip' | null
+  /** Zwycięzca oddaje karę tej osobie. */
+  give: string
+  /** „Zrobione”: przegrany wypił albo zrobił zadanie. */
+  claim: null
+  /** „Widziałem”: zwycięzca potwierdza karę tej osoby. */
+  confirm: string
   /** Ruch gracza we wspólnej minigrze (`shared`). Co w nim jest, wie tylko minigra. */
   input: unknown
   /** Kto nie gra, obstawia drużynę: 0 albo 1. Do końca odliczania typ można zmienić. */
   bet: number
-  /** „Dalej” po wyniku. */
+  /** „Dalej” po wyniku. Działa, gdy stół zrobił swoje albo minęło SKIP_MS. */
   next: null
   /** „Rewanż” na podium. */
   rematch: null

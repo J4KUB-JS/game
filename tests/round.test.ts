@@ -3,12 +3,14 @@ import { ColyseusTestServer } from '@colyseus/testing'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { server } from '../src/server/app.ts'
 import type { GameRoom } from '../src/server/GameRoom.ts'
-import { COUNTDOWN_MS, GRACE_MS, RESULT_MIN_MS, ROOM_NAME, ROUNDS, WHEEL_MS } from '../src/shared/config.ts'
+import { COUNTDOWN_MS, GRACE_MS, RESULT_MIN_MS, ROOM_NAME, SKIP_MS } from '../src/shared/config.ts'
 import type { Minigame } from '../src/shared/minigame.ts'
 import { playable } from '../src/shared/layouts.ts'
 import { difficultyOf, settle, STAKES, type Stake } from '../src/shared/round.ts'
+import { DEFAULT_SETTINGS } from '../src/shared/settings.ts'
 import { TASKS } from '../src/shared/tasks.ts'
 
+const ROUNDS = DEFAULT_SETTINGS.rounds
 let game: ColyseusTestServer
 
 // boot() zawsze bierze port 2568, a ten plik działa równolegle z room.test.ts.
@@ -51,7 +53,7 @@ const drop = (client: Phone) => client.leave(false)
 /** Pokój z krótkim kołem i bez czekania na „Dalej”. Minigra sama się nie kończy. */
 async function table(...names: string[]) {
   const room = await game.createRoom<GameRoom>(ROOM_NAME)
-  Object.assign(room, { wheelMs: 20, countdownMs: 0, graceMs: 0, resultMinMs: 0, games: [fake('a'), fake('b')] })
+  Object.assign(room, { wheelMs: 20, countdownMs: 0, graceMs: 0, resultMinMs: 0, skipMs: 0, games: [fake('a'), fake('b')] })
   const phones: Phone[] = []
   for (const name of names) phones.push(await enter(room, name))
   return { room, phones }
@@ -102,7 +104,7 @@ describe('2. przebieg wieczoru', () => {
       bartek.send('next', null)
     }
     await reach(room, 'podium')
-    expect(difficulties).toEqual(Array.from({ length: ROUNDS }, (_, i) => difficultyOf(i + 1)))
+    expect(difficulties).toEqual(Array.from({ length: ROUNDS }, (_, i) => difficultyOf(i + 1, ROUNDS)))
     expect(player(room, 'Anna').points).toBe(ROUNDS)
 
     bartek.send('rematch', null)
@@ -165,11 +167,12 @@ describe('3. koło', () => {
   test('w repo jest gra do wylosowania, a czasy w pokoju są prawdziwe', async () => {
     const room = await game.createRoom<GameRoom>(ROOM_NAME)
     expect(playable(room.games, 2).length).toBeGreaterThan(0)
-    expect([room.wheelMs, room.countdownMs, room.graceMs, room.resultMinMs]).toEqual([
-      WHEEL_MS,
+    expect([room.wheelMs, room.countdownMs, room.graceMs, room.resultMinMs, room.skipMs]).toEqual([
+      undefined,
       COUNTDOWN_MS,
       GRACE_MS,
       RESULT_MIN_MS,
+      SKIP_MS,
     ])
   })
 })
@@ -178,7 +181,7 @@ describe('4. minigra', () => {
   test('liczy się pierwszy wynik, a śmieci są ignorowane', async () => {
     const { room, phones } = await table('Anna', 'Bartek')
     const [anna, bartek] = phones as [Phone, Phone]
-    await startPlay(room, anna, 'sip')
+    await startPlay(room, anna, 'shot')
     for (const junk of [NaN, Infinity, '7', null, { score: 1 }]) anna.send('score', junk)
     await sleep(40)
     expect(player(room, 'Anna').done).toBe(false)
@@ -189,61 +192,61 @@ describe('4. minigra', () => {
     expect(room.state.phase).toBe('play')
     bartek.send('score', 50)
     await reach(room, 'result')
-    expect([player(room, 'Anna').sips, player(room, 'Bartek').sips]).toEqual([1, 0])
+    expect([player(room, 'Anna').shots, player(room, 'Bartek').shots]).toEqual([1, 0])
   })
 
   test('po czasie runda kończy się sama, a kto nie oddał wyniku, jest ostatni', async () => {
     const { room, phones } = await table('Anna', 'Bartek')
     Object.assign(room, { games: [fake('a', { durationMs: 100 })], countdownMs: 100, graceMs: 100 })
-    await startPlay(room, phones[0]!, 'sip')
+    await startPlay(room, phones[0]!, 'shot')
     const start = Date.now()
     phones[0]!.send('score', -1000)
     await reach(room, 'result')
     expect(Date.now() - start).toBeGreaterThan(230)
-    expect([player(room, 'Anna').sips, player(room, 'Bartek').sips]).toEqual([0, 1])
+    expect([player(room, 'Anna').shots, player(room, 'Bartek').shots]).toEqual([0, 1])
   })
 })
 
 describe('5. wynik', () => {
   const entries = (...scores: (number | null)[]) =>
     scores.map((score, i) => ({ id: `p${i + 1}`, score, noAlcohol: false }))
-  const field = (verdicts: ReturnType<typeof settle>, name: 'sips' | 'gained' | 'gives' | 'hasTask') =>
+  const field = (verdicts: ReturnType<typeof settle>, name: 'shots' | 'gained' | 'gives' | 'hasTask') =>
     [...verdicts.values()].map((verdict) => verdict[name])
 
   test('ostatni pije, a punkty to liczba pokonanych', () => {
-    const verdicts = settle(entries(5, -3, 9, 5), 'twoSips')
-    expect(field(verdicts, 'sips')).toEqual([0, 2, 0, 0])
+    const verdicts = settle(entries(5, -3, 9, 5), 'shot')
+    expect(field(verdicts, 'shots')).toEqual([0, 1, 0, 0])
     expect(field(verdicts, 'gained')).toEqual([1, 0, 3, 1])
   })
 
   test('remis na dole: piją wszyscy remisujący, także gdy remisują wszyscy', () => {
-    expect(field(settle(entries(1, 1, 2), 'sip'), 'sips')).toEqual([1, 1, 0])
-    expect(field(settle(entries(null, null, 2), 'sip'), 'sips')).toEqual([1, 1, 0])
-    expect(field(settle(entries(4, 4), 'sip'), 'sips')).toEqual([1, 1])
-    expect(field(settle(entries(4, 4), 'give'), 'sips')).toEqual([2, 2])
+    expect(field(settle(entries(1, 1, 2), 'shot'), 'shots')).toEqual([1, 1, 0])
+    expect(field(settle(entries(null, null, 2), 'shot'), 'shots')).toEqual([1, 1, 0])
+    expect(field(settle(entries(4, 4), 'shot'), 'shots')).toEqual([1, 1])
+    expect(field(settle(entries(4, 4), 'give'), 'shots')).toEqual([1, 1])
   })
 
-  test('bez alkoholu zawsze zadanie zamiast łyków', () => {
-    for (const stake of ['sip', 'twoSips', 'task'] as const) {
+  test('bez alkoholu zawsze zadanie zamiast szotów', () => {
+    for (const stake of ['shot', 'task'] as const) {
       const verdicts = settle([{ id: 'a', score: 0, noAlcohol: true }, { id: 'b', score: 1, noAlcohol: false }], stake)
-      expect(verdicts.get('a')).toMatchObject({ sips: 0, hasTask: true })
+      expect(verdicts.get('a')).toMatchObject({ shots: 0, hasTask: true })
     }
     expect(field(settle(entries(0, 1), 'task'), 'hasTask')).toEqual([true, false])
-    expect(field(settle(entries(0, 1), 'task'), 'sips')).toEqual([0, 0])
+    expect(field(settle(entries(0, 1), 'task'), 'shots')).toEqual([0, 0])
   })
 
   test('zwycięzca rozdaje, przegrany nie pije', () => {
     const verdicts = settle(entries(1, 2, 3), 'give')
     expect(field(verdicts, 'gives')).toEqual([false, false, true])
-    expect(field(verdicts, 'sips')).toEqual([0, 0, 0])
+    expect(field(verdicts, 'shots')).toEqual([0, 0, 0])
   })
 
   test('kto grał sam, nie pije', () => {
-    expect(settle(entries(null), 'sip').get('p1')).toMatchObject({ sips: 0, hasTask: false, gained: 0 })
+    expect(settle(entries(null), 'shot').get('p1')).toMatchObject({ shots: 0, hasTask: false, gained: 0 })
   })
 
   test('trudność rośnie od 1 do 10', () => {
-    const all = Array.from({ length: ROUNDS }, (_, i) => difficultyOf(i + 1))
+    const all = Array.from({ length: ROUNDS }, (_, i) => difficultyOf(i + 1, ROUNDS))
     expect([all[0], all.at(-1)]).toEqual([1, 10])
     expect(all).toEqual([...all].sort((a, b) => a - b))
   })
@@ -266,7 +269,7 @@ describe('5. wynik', () => {
 describe('6. wejścia i wyjścia', () => {
   test('kto dołączy w trakcie, widzi fazę i gra od następnej rundy', async () => {
     const { room, phones } = await table('Anna', 'Bartek')
-    await startPlay(room, phones[0]!, 'sip')
+    await startPlay(room, phones[0]!, 'shot')
     const celina = await enter(room, 'Celina')
     await expect.poll(() => (celina.state as GameRoom['state']).phase).toBe('play')
     expect(player(room, 'Celina').playing).toBe(false)
@@ -274,7 +277,7 @@ describe('6. wejścia i wyjścia', () => {
     phones[0]!.send('score', 1)
     phones[1]!.send('score', 2)
     await reach(room, 'result')
-    expect(player(room, 'Celina')).toMatchObject({ sips: 0, points: 0 })
+    expect(player(room, 'Celina')).toMatchObject({ shots: 0, points: 0 })
     expect(player(room, 'Bartek').gained).toBe(1)
 
     phones[0]!.send('next', null)
@@ -285,7 +288,7 @@ describe('6. wejścia i wyjścia', () => {
   test('kto wróci w trakcie minigry, może dograć', async () => {
     const { room, phones } = await table('Anna', 'Bartek')
     const [anna, bartek] = phones as [Phone, Phone]
-    await startPlay(room, anna, 'sip')
+    await startPlay(room, anna, 'shot')
     await drop(bartek)
     await expect.poll(() => player(room, 'Bartek').sessionId).toBe('')
     expect(room.state.phase).toBe('play')
@@ -315,14 +318,14 @@ describe('6. wejścia i wyjścia', () => {
 
   test('wyjście i rozłączenie nie wieszają rundy', async () => {
     const { room, phones } = await table('Anna', 'Bartek', 'Celina', 'Darek')
-    await startPlay(room, phones[0]!, 'sip')
+    await startPlay(room, phones[0]!, 'shot')
     phones[0]!.send('score', 1)
     phones[1]!.send('score', 2)
     await expect.poll(() => player(room, 'Bartek').done).toBe(true)
     await phones[2]!.leave()
     await drop(phones[3]!)
     await reach(room, 'result')
-    expect(player(room, 'Darek').sips).toBe(1)
+    expect(player(room, 'Darek').shots).toBe(1)
     expect(player(room, 'Bartek').gained).toBe(2)
   })
 
@@ -333,12 +336,12 @@ describe('6. wejścia i wyjścia', () => {
     await reach(room, 'wheel')
     await drop(phones[2]!)
     await reach(room, 'play')
-    room.state.stake = 'sip'
+    room.state.stake = 'shot'
     phones[0]!.send('score', 1)
     phones[1]!.send('score', 2)
     await reach(room, 'result')
-    expect(player(room, 'Celina')).toMatchObject({ playing: false, sips: 0 })
-    expect(player(room, 'Anna').sips).toBe(1)
+    expect(player(room, 'Celina')).toMatchObject({ playing: false, shots: 0 })
+    expect(player(room, 'Anna').shots).toBe(1)
   })
 
   test('gdy znikną wszyscy, runda czeka na powrót do końca czasu', async () => {
