@@ -3,6 +3,7 @@ import { Podpowiedz, Tabliczka } from '../wspolne/Klocki.tsx'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
 import { LEVEL, poziom } from './fizyka.ts'
 import { INK, miedzy, ogranicz } from './pedzel.ts'
+import type { Mapa } from './mapa.ts'
 import type { Kamera, Przedmiot, Scena, Strzal } from './typy.ts'
 import css from './wozkowisko.module.css'
 import { SP } from './wozki.ts'
@@ -30,8 +31,8 @@ export interface HudStan {
 
 /** To, co zmienia się co klatkę, omija Reacta. */
 export interface HudRuch {
-  /** Część trasy (0-1) każdego gracza. */
-  pasek(partById: Record<string, number>): void
+  /** Droga każdego gracza od startu, w odcinkach toru. */
+  mapa(drogi: Record<string, number>): void
   /** Bąbel przy wózku, gdy coś leci od tyłu. Środek w pikselach pola, `blisko` od 0 do 1. */
   ostrzez(kind: Strzal['kind'] | null, x: number, y: number, blisko: number): void
 }
@@ -203,27 +204,6 @@ const Rysunek = ({ co }: { co: Przedmiot }) => (
   </svg>
 )
 
-/** Co najmniej tyle pikseli dzieli postacie na pasku, a mnie od sąsiada trochę więcej. */
-const ODSTEP = 17
-const MOJ_ODSTEP = 22
-
-/** Prawdziwe miejsca na pasku, rozsunięte tak, żeby żadna postać nie zasłoniła innej. `lista` od pierwszego. */
-function rozsun(lista: { me: boolean; part: number }[], szerokosc: number) {
-  const odstep = (i: number, j: number) => (lista[i]!.me || lista[j]!.me ? MOJ_ODSTEP : ODSTEP)
-  const x = lista.map(({ part }) => part * szerokosc)
-  const ja = Math.max(
-    0,
-    lista.findIndex(({ me }) => me),
-  )
-  // Ja stoję dokładnie tam, gdzie jestem, ustępują pozostali.
-  for (let i = ja - 1; i >= 0; i--) x[i] = Math.max(x[i]!, x[i + 1]! + odstep(i, i + 1))
-  for (let i = ja + 1; i < x.length; i++) x[i] = Math.min(x[i]!, x[i - 1]! - odstep(i, i - 1))
-  // Chyba że ktoś wypadłby za pasek.
-  for (let i = 0; i < x.length; i++) x[i] = Math.min(x[i]!, i ? x[i - 1]! - odstep(i, i - 1) : szerokosc - 6)
-  for (let i = x.length - 1; i >= 0; i--) x[i] = Math.max(x[i]!, i < x.length - 1 ? x[i + 1]! + odstep(i, i + 1) : 3)
-  return x
-}
-
 const PAPIERKI = ['#ffc928', '#1f3bff', '#d92b12', '#5dff9b', '#ff3d8b', '#fff']
 /** Ozdoba, więc rozrzut jest na stałe i nie zależy od ziarna gry. */
 const KONFETTI = Array.from({ length: 42 }, (_, i) => {
@@ -264,13 +244,10 @@ function Koniec({ miejsce, ile, czas, reszta, bg, ink }: NonNullable<HudStan['ko
 }
 
 /** Wszystko nad płótnem. Nic tu nie łapie dotyku. */
-export const Hud = memo(function Hud({ ref, ...hud }: HudStan & { ref?: Ref<HudRuch> }) {
+export const Hud = memo(function Hud({ ref, mapa, ...hud }: HudStan & { mapa: Mapa; ref?: Ref<HudRuch> }) {
   const { gracze, miejsce, ile, zmiana, item, losowanie, okrzyk, koniec, rzut } = hud
-  const pasek = useRef<HTMLDivElement>(null)
+  const plan = useRef<HTMLDivElement>(null)
   const babel = useRef<HTMLDivElement>(null)
-  /** Gdzie teraz stoją postacie na pasku, żeby przesuwały się płynnie. */
-  const stoja = useRef(new Map<string, number>())
-  const klatka = useRef(0)
   const spokoj = useRef(false)
 
   useEffect(() => {
@@ -280,22 +257,15 @@ export const Hud = memo(function Hud({ ref, ...hud }: HudStan & { ref?: Ref<HudR
   useImperativeHandle(
     ref,
     () => ({
-      pasek(partById) {
-        const tor = pasek.current
-        if (!tor) return
-        const now = performance.now()
-        const krok = Math.min(1, ((now - klatka.current) / 1000) * 7)
-        klatka.current = now
-        const kolejno = gracze.map(({ id, me }, i) => ({ id, me, i, part: partById[id] ?? 0 })).sort((a, b) => b.part - a.part)
-        rozsun(kolejno, tor.clientWidth).forEach((cel, nr) => {
-          const { id, me, i } = kolejno[nr]!
-          const teraz = stoja.current.get(id) ?? cel
-          const x = teraz + (cel - teraz) * krok
-          stoja.current.set(id, x)
-          const glowa = tor.children[i] as HTMLElement
-          glowa.style.transform = `translateX(${x.toFixed(1)}px)`
-          glowa.style.zIndex = String(me ? 9 : 8 - nr)
-        })
+      mapa(drogi) {
+        const pole = plan.current
+        if (!pole) return
+        for (const glowa of pole.querySelectorAll<HTMLElement>('[data-id]')) {
+          const { x, y, kat } = mapa.gdzie(drogi[glowa.dataset.id!] ?? 0)
+          glowa.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
+          const strzalka = glowa.querySelector<HTMLElement>('i')
+          if (strzalka) strzalka.style.transform = `rotate(${kat.toFixed(2)}rad)`
+        }
       },
       ostrzez(kind, x, y, blisko) {
         const node = babel.current
@@ -306,15 +276,22 @@ export const Hud = memo(function Hud({ ref, ...hud }: HudStan & { ref?: Ref<HudR
         node.style.transform = `translate(${x}px, ${y}px) scale(${0.7 + blisko * 0.45 + puls})`
       },
     }),
-    [gracze],
+    [mapa],
   )
 
   const ja = gracze.find(({ me }) => me)
+  const start = mapa.gdzie(0)
   return (
     <div className={css.hud}>
-      <div className={css.trasa} ref={pasek} aria-hidden="true">
+      <div className={css.mapa} ref={plan} style={{ width: mapa.w, height: mapa.h }} aria-hidden="true">
+        <svg viewBox={`0 0 ${mapa.w} ${mapa.h}`}>
+          <path d={mapa.sciezka} />
+          <path d={mapa.sciezka} />
+          <path d="M-6 0H6" transform={`translate(${start.x} ${start.y}) rotate(${(start.kat * 180) / Math.PI})`} />
+        </svg>
         {gracze.map(({ id, bg, ink, me, mood }) => (
-          <span key={id} className={`${css.glowa} ${me ? css.moja : ''}`}>
+          <span key={id} data-id={id} className={`${css.glowa} ${me ? css.moja : ''}`}>
+            {me && <i />}
             <Postac bg={bg} ink={ink} mood={mood} />
           </span>
         ))}

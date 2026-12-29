@@ -21,7 +21,7 @@ const ZAPAS = 60
 /** Poza ekranem dalej niż tyle nic nie zobaczymy, nawet przy wstrząsie. */
 const BRZEG = 30
 const MGLA = '#3a307a'
-const OBROT_NIEBA = 2.7
+const OBROT_NIEBA = 4.2
 const ZAROWKI = ['#ffe45c', '#ff7a1f', '#ff3d8b', '#2fd3c9'] as const
 /** Wysokość stropu w garażu i miejsce jego ścian. */
 const STROP = 2350
