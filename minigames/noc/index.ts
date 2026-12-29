@@ -6,7 +6,9 @@ export default {
   id: 'noc',
   name: 'Druga w nocy',
   rule: 'Bzdura czy prawda? Potem zgadnij, co myśli reszta stołu.',
-  layouts: ['ffa', 'duel'],
+  layouts: ['ffa'],
+  // We dwoje „reszta stołu” to jedna osoba i nie ma czego zgadywać.
+  minPlayers: 3,
   durationMs: DURATION_MS,
   mode: 'shared',
   View,

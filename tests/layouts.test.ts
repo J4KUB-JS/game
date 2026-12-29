@@ -50,7 +50,7 @@ const drop = (client: Phone) => client.leave(false)
 
 async function table(games: Minigame[], ...names: string[]) {
   const room = await game.createRoom<GameRoom>(ROOM_NAME)
-  Object.assign(room, { wheelMs: 20, countdownMs: 0, graceMs: 0, resultMinMs: 0, games })
+  Object.assign(room, { wheelMs: 20, countdownMs: 0, graceMs: 0, resultMinMs: 0, skipMs: 0, games })
   const phones: Phone[] = []
   for (const name of names) phones.push(await enter(room, name))
   return { room, phones }
@@ -58,7 +58,7 @@ async function table(games: Minigame[], ...names: string[]) {
 const reach = (room: GameRoom, phase: string) => expect.poll(() => room.state.phase, { interval: 5 }).toBe(phase)
 const player = (room: GameRoom, name: string) => [...room.state.players.values()].find((p) => p.name === name)!
 
-async function startPlay(room: GameRoom, phone: Phone, stake: Stake = 'sip') {
+async function startPlay(room: GameRoom, phone: Phone, stake: Stake = 'shot') {
   phone.send('start', null)
   await reach(room, 'play')
   room.state.stake = stake
@@ -102,7 +102,7 @@ describe('1. wspólne pole', () => {
     await expect.poll(() => seen(anna)?.taps).toEqual({ p1: 0, p2: 1 })
     for (let i = 0; i < 2; i++) bartek.send('input', 'tap')
     await reach(room, 'result')
-    expect([player(room, 'Anna').sips, player(room, 'Bartek').gained]).toEqual([1, 1])
+    expect([player(room, 'Anna').shots, player(room, 'Bartek').gained]).toEqual([1, 1])
     expect(room.state.shared).toBe('')
   })
 
@@ -148,11 +148,11 @@ describe('1. wspólne pole', () => {
 
   test('po czasie gra się kończy, a bez wyników nikt nie pije', async () => {
     const byTime: SharedLogic['scores'] = (raw) => ((raw as Taps).time >= 200 ? { p1: 1, p2: 2 } : null)
-    for (const [scores, sips] of [[byTime, [1, 0]], [() => null, [0, 0]]] as const) {
+    for (const [scores, shots] of [[byTime, [1, 0]], [() => null, [0, 0]]] as const) {
       const { room, phones } = await table([shared({ scores }, 200)], 'Anna', 'Bartek')
       await startPlay(room, phones[0]!)
       await reach(room, 'result')
-      expect([...room.state.players.values()].map((p) => p.sips)).toEqual(sips)
+      expect([...room.state.players.values()].map((p) => p.shots)).toEqual(shots)
     }
   })
 
@@ -163,7 +163,7 @@ describe('1. wspólne pole', () => {
     const { room, phones } = await table([shared({ [part]: broken })], 'Anna', 'Bartek')
     phones[0]!.send('start', null)
     await reach(room, 'result')
-    expect([...room.state.players.values()].map((p) => p.sips + p.gained)).toEqual([0, 0])
+    expect([...room.state.players.values()].map((p) => p.shots + p.gained)).toEqual([0, 0])
     phones[0]!.send('next', null)
     await expect.poll(() => room.state.round).toBe(2)
   })
@@ -263,51 +263,51 @@ describe('2. układy', () => {
 
   const side = (team: number, ...scores: (number | null)[]): TeamEntry[] =>
     scores.map((score, i) => ({ id: `${team}${i}`, team, score, noAlcohol: false }))
-  const result = (layout: Layout, entries: TeamEntry[], stake: Stake = 'sip') =>
+  const result = (layout: Layout, entries: TeamEntry[], stake: Stake = 'shot') =>
     [...settleLayout(layout, entries, stake).values()]
-  const field = <K extends 'sips' | 'gained' | 'gives' | 'hasTask'>(verdicts: ReturnType<typeof result>, key: K) =>
+  const field = <K extends 'shots' | 'gained' | 'gives' | 'hasTask'>(verdicts: ReturnType<typeof result>, key: K) =>
     verdicts.map((verdict) => verdict[key])
 
   test('pojedynek: przegrany pije, wygrany ma 2 punkty', () => {
-    const verdicts = result('duel', [...side(0, 1), ...side(1, 5)], 'twoSips')
-    expect([field(verdicts, 'sips'), field(verdicts, 'gained')]).toEqual([[2, 0], [0, 2]])
+    const verdicts = result('duel', [...side(0, 1), ...side(1, 5)], 'shot')
+    expect([field(verdicts, 'shots'), field(verdicts, 'gained')]).toEqual([[1, 0], [0, 2]])
   })
 
   test('2 na 2: liczy się średnia pary, a brak wyniku jest najgorszy', () => {
     const verdicts = result('2v2', [...side(0, 10, 0), ...side(1, 6, 6)])
-    expect([field(verdicts, 'sips'), field(verdicts, 'gained')]).toEqual([[1, 1, 0, 0], [0, 0, 2, 2]])
+    expect([field(verdicts, 'shots'), field(verdicts, 'gained')]).toEqual([[1, 1, 0, 0], [0, 0, 2, 2]])
     expect(field(result('2v2', [...side(0, 100, null), ...side(1, -5, -5)]), 'gained')).toEqual([0, 0, 2, 2])
   })
 
-  test('jeden na resztę: samotny pije podwójnie albo każdy z reszty raz', () => {
-    const lost = result('1vRest', [...side(0, 1), ...side(1, 2, 3)], 'twoSips')
-    expect([field(lost, 'sips'), field(lost, 'gained')]).toEqual([[4, 0, 0], [0, 1, 1]])
+  test('jeden na resztę: samotny pije raz albo każdy z reszty raz', () => {
+    const lost = result('1vRest', [...side(0, 1), ...side(1, 2, 3)], 'shot')
+    expect([field(lost, 'shots'), field(lost, 'gained')]).toEqual([[1, 0, 0], [0, 1, 1]])
     const won = result('1vRest', [...side(0, 9), ...side(1, 2, 3)])
-    expect([field(won, 'sips'), field(won, 'gained')]).toEqual([[0, 1, 1], [3, 0, 0]])
+    expect([field(won, 'shots'), field(won, 'gained')]).toEqual([[0, 1, 1], [3, 0, 0]])
   })
 
   test('pełny remis: przegrywają wszyscy i nikt nie ma punktów', () => {
     for (const layout of ['duel', '2v2'] as const) {
       const tie = result(layout, [...side(0, 4), ...side(1, 4)], 'give')
-      expect([field(tie, 'sips'), field(tie, 'gained'), field(tie, 'gives')]).toEqual([[2, 2], [0, 0], [false, false]])
+      expect([field(tie, 'shots'), field(tie, 'gained'), field(tie, 'gives')]).toEqual([[1, 1], [0, 0], [false, false]])
     }
-    expect(field(result('2v2', [...side(0, null, 5), ...side(1, null, 1)]), 'sips')).toEqual([1, 1, 1, 1])
+    expect(field(result('2v2', [...side(0, null, 5), ...side(1, null, 1)]), 'shots')).toEqual([1, 1, 1, 1])
   })
 
   test('stawki i „bez alkoholu” działają w drużynach', () => {
     const entries = [...side(0, 1, 1), ...side(1, 2, 2)]
     entries[0]!.noAlcohol = true
-    expect(result('2v2', entries).slice(0, 2)).toMatchObject([{ sips: 0, hasTask: true }, { sips: 1, hasTask: false }])
+    expect(result('2v2', entries).slice(0, 2)).toMatchObject([{ shots: 0, hasTask: true }, { shots: 1, hasTask: false }])
     expect(field(result('2v2', entries, 'task'), 'hasTask')).toEqual([true, true, false, false])
     const give = result('2v2', entries, 'give')
-    expect([field(give, 'gives'), field(give, 'sips')]).toEqual([[false, false, true, true], [0, 0, 0, 0]])
+    expect([field(give, 'gives'), field(give, 'shots')]).toEqual([[false, false, true, true], [0, 0, 0, 0]])
     const alone = [...side(0, 1), ...side(1, 2, 2)]
     alone[0]!.noAlcohol = true
-    expect(result('1vRest', alone)[0]).toMatchObject({ sips: 0, hasTask: true })
+    expect(result('1vRest', alone)[0]).toMatchObject({ shots: 0, hasTask: true })
   })
 
   test('bez drugiej strony nikt nie przegrywa', () => {
-    expect(result('2v2', side(0, null, 3))).toMatchObject([{ sips: 0, gained: 0 }, { sips: 0, gained: 0 }])
+    expect(result('2v2', side(0, null, 3))).toMatchObject([{ shots: 0, gained: 0 }, { shots: 0, gained: 0 }])
   })
 
   test('w pojedynkach w pokoju każdy gra po równo, a widz nie odda wyniku', async () => {
@@ -362,7 +362,7 @@ describe('2. układy', () => {
     await startPlay(room, phones[0]!)
     await phones.find((phone) => [...room.state.players.values()].find((p) => p.sessionId === phone.sessionId)!.playing)!.leave()
     await reach(room, 'result')
-    expect([...room.state.players.values()].map((p) => p.sips + p.gained)).toEqual([0, 0])
+    expect([...room.state.players.values()].map((p) => p.shots + p.gained)).toEqual([0, 0])
   })
 
   test('nowy gracz nie nadrabia rund sprzed wejścia', async () => {
@@ -380,7 +380,7 @@ describe('3. obstawianie', () => {
     Object.assign(room, { wheelMs, countdownMs })
     phones[0]!.send('start', null)
     await reach(room, 'wheel')
-    room.state.stake = 'twoSips'
+    room.state.stake = 'shot'
     const seat = (phone: Phone) => [...room.state.players.values()].find((p) => p.sessionId === phone.sessionId)!
     const at = (team: number) => phones.find((phone) => seat(phone).playing && seat(phone).team === team)!
     const viewer = phones.find((phone) => !seat(phone).playing)!
@@ -388,11 +388,11 @@ describe('3. obstawianie', () => {
   }
 
   test.each([
-    ['trafienie to punkt', 0, false, [2, 1], { gained: 1, points: 1, sips: 0, hasTask: false }],
-    ['pudło to jeden łyk mimo wyższej stawki', 1, false, [2, 1], { gained: 0, sips: 1, hasTask: false }],
-    ['pudło bez alkoholu to zadanie', 1, true, [2, 1], { gained: 0, sips: 0, hasTask: true }],
-    ['remis niczego nie zmienia', 1, false, [1, 1], { gained: 0, sips: 0, hasTask: false }],
-    ['bez typu nic się nie dzieje', -1, false, [2, 1], { gained: 0, sips: 0, hasTask: false }],
+    ['trafienie to punkt', 0, false, [2, 1], { gained: 1, points: 1, shots: 0, hasTask: false }],
+    ['pudło to szot', 1, false, [2, 1], { gained: 0, shots: 1, hasTask: false }],
+    ['pudło bez alkoholu to zadanie', 1, true, [2, 1], { gained: 0, shots: 0, hasTask: true }],
+    ['remis niczego nie zmienia', 1, false, [1, 1], { gained: 0, shots: 0, hasTask: false }],
+    ['bez typu nic się nie dzieje', -1, false, [2, 1], { gained: 0, shots: 0, hasTask: false }],
   ] as const)('%s', async (_, bet, noAlcohol, scores, verdict) => {
     const { room, seat, viewer, first, second } = await duel({}, 60)
     seat(viewer).noAlcohol = noAlcohol

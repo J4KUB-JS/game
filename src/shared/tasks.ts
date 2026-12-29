@@ -1,4 +1,4 @@
-/** Zadania zamiast łyków. Krótkie, do zrobienia przy stole, bez rekwizytów i bez ryzyka. */
+/** Zadania zamiast szotów. Krótkie, do zrobienia przy stole, bez rekwizytów i bez ryzyka. */
 export const TASKS = [
   'Mów szeptem do końca następnej rundy.',
   'Powiedz komplement każdej osobie przy stole.',

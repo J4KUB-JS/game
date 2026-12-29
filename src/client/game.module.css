@@ -354,6 +354,20 @@
   color: #fff;
 }
 
+.letGo {
+  min-height: 48px;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: #fff0c2;
+  font-weight: 800;
+}
+
+.letGo[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--blue);
+  color: #fff;
+}
+
 .targets button:disabled,
 .sabotages button:disabled {
   opacity: 0.4;
