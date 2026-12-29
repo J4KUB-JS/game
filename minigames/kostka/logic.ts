@@ -121,7 +121,7 @@ export interface Run {
   /** Jedzie, a nie leży po wywrotce. */
   go: boolean
   best: number
-  /** Kiedy ustawił rekord: przy remisie wygrywa ten, kto był tam pierwszy. */
+  /** Kiedy ustawił rekord: przy co do ułamka równym wygrywa ten, kto był tam pierwszy. */
   bestAt: number
   tries: number
   /** Znak telefonu, który tym steruje. Widz pozna po nim, że nie gra. */
@@ -174,7 +174,7 @@ export const server = {
               go: go === true,
               tries: Math.floor(tries),
               key,
-              ...(Math.floor(spot) > Math.floor(run.best) ? { best: spot, bestAt: state.time } : {}),
+              ...(spot > run.best ? { best: spot, bestAt: state.time } : {}),
             },
       ),
     }
@@ -189,8 +189,9 @@ export const server = {
   scores(raw: unknown): Record<string, number> | null {
     const { time, runs } = raw as State
     if (time < PLAY_MS + FINALE_MS) return null
-    // Pełne kratki decydują, a szybkość rozstrzyga tylko remis.
+    // Liczy się każdy ułamek kratki, a szybkość rozstrzyga tylko zupełny remis.
+    const exact = (team: number) => runs.reduce((sum, run) => sum + (run.team === team ? run.best : 0), 0)
     const early = (team: number) => Math.min(...runs.filter((run) => run.team === team).map(({ bestAt }) => 1 - bestAt / (PLAY_MS * 2)))
-    return Object.fromEntries(runs.map(({ id, team }) => [id, teamBest(runs, team) + (teamBest(runs, team) ? early(team) : 0)]))
+    return Object.fromEntries(runs.map(({ id, team }) => [id, exact(team) + (exact(team) ? early(team) * 0.005 : 0)]))
   },
 } satisfies SharedLogic

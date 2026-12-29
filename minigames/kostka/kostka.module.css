@@ -34,6 +34,7 @@
   flex: none;
   width: calc(100% - 64px);
   height: 40px;
+  margin-top: 10px;
 }
 
 .groove {
@@ -98,6 +99,14 @@
   position: absolute;
   inset: calc(50% + min(100cqw, 96cqh) * 0.52 - 2px) 0 0;
   background: linear-gradient(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.45)) var(--ground);
+}
+
+/* Górne półki rozpływają się w ciemności, zamiast się urywać. */
+.horizon {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 38%);
 }
 
 .parallax {

@@ -284,8 +284,10 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       <div className={css.frame}>
         <div className={css.under} />
         <div ref={table} className={css.table} data-testid="kostka-field">
-          <div ref={far} className={css.parallax}>
-            <Tlo />
+          <div className={css.horizon}>
+            <div ref={far} className={css.parallax}>
+              <Tlo />
+            </div>
           </div>
           <div ref={camera} className={css.camera}>
             {[-1, 0, 1, 2].map((shift) => (
@@ -366,16 +368,16 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         {state.over && (
           <ol className={css.podium} data-testid="kostka-podium" data-mine={mine}>
             {players
-              .map((player) => ({ player, score: teams[player.id] ?? 0 }))
+              .map((player) => ({ player, score: teams[player.id] ?? 0, best: teamBest(runs, player.team) }))
               .sort((a, b) => b.score - a.score || Number(b.player.id === me.id) - Number(a.player.id === me.id))
               .slice(0, partner ? 2 : 3)
-              .map(({ player, score }) => (
+              .map(({ player, best }) => (
                 <li key={player.id}>
                   <Postac bg={player.bg} ink={player.ink} mood="happy" />
                   <Imie bg={player.bg} ink={player.ink} me={player.id === me.id}>
                     {player.id === me.id ? 'Ty' : player.name}
                   </Imie>
-                  <span>{Math.floor(score)} m</span>
+                  <span>{best} m</span>
                 </li>
               ))}
           </ol>

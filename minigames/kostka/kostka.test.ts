@@ -97,10 +97,12 @@ test('wywrotka zeruje przejazd, ale nie rekord, a przy remisie wygrywa pierwszy'
   state = server.input(state, 'p0', at(80))
   state = server.input(server.tick(state, 500), 'p0', at(3, 2))
   expect(state.runs[0]).toMatchObject({ x: 3, best: 80, tries: 2 })
-  state = server.input(server.tick(state, 500), 'p1', at(80.9))
+  state = server.input(server.tick(state, 500), 'p1', at(80))
   const scores = server.scores({ ...state, time: DURATION_MS })!
   expect(scores.p0!).toBeGreaterThan(scores.p1!)
   expect(Math.floor(scores.p0!)).toBe(80)
+  const further = server.scores({ ...server.input(state, 'p1', at(80.4)), time: DURATION_MS })!
+  expect(further.p1!).toBeGreaterThan(further.p0!)
   expect(teamBest(state.runs, 1)).toBe(80)
 })
 

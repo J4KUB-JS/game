@@ -63,7 +63,7 @@ export const Kawalek = memo(function Kawalek({ track, index, handicap }: { track
             <>
               <path className={css.floor} d={`M${x - 0.01} 0h1.02v${BELOW}h-1.02z`} />
               {(from + x) % 2 === 0 && <path className={css.shade} d={`M${x} .25h1v${BELOW}h-1z`} />}
-              <path className={css.edge} d={`M${x} .04h1`} />
+              <path className={css.edge} d={`M${x - 0.02} .04h1.04`} />
               {hole(x - 1) && <path className={css.edge} d={`M${x + 0.04} 0v${BELOW}`} />}
               {hole(x + 1) && <path className={css.edge} d={`M${x + 0.96} 0v${BELOW}`} />}
             </>
@@ -77,7 +77,7 @@ export const Kawalek = memo(function Kawalek({ track, index, handicap }: { track
           {flipped(x) && (
             <>
               <path className={css.floor} d={`M${x - 0.01} ${-ABOVE}h1.02v${ABOVE - TALL}h-1.02z`} />
-              <path className={css.edge} d={`M${x} ${-TALL - 0.04}h1`} />
+              <path className={css.edge} d={`M${x - 0.02} ${-TALL - 0.04}h1.04`} />
             </>
           )}
         </g>
@@ -92,8 +92,8 @@ export const Kawalek = memo(function Kawalek({ track, index, handicap }: { track
               <g key={key}>
                 <path className={css.box} d={`M${x - 0.01} ${top(y) - 0.01}h1.02v1.02h-1.02z`} />
                 <path className={css.plank} d={`M${x + 0.2} ${top(y) + 0.2}h.6v.6h-.6z`} />
-                {open(0, 1) && <path className={css.edge} d={`M${x} ${top(y) + 0.05}h1`} />}
-                {open(0, -1) && y > 0 && <path className={css.edge} d={`M${x} ${top(y) + 0.95}h1`} />}
+                {open(0, 1) && <path className={css.edge} d={`M${x - 0.02} ${top(y) + 0.05}h1.04`} />}
+                {open(0, -1) && y > 0 && <path className={css.edge} d={`M${x - 0.02} ${top(y) + 0.95}h1.04`} />}
                 {open(-1, 0) && <path className={css.edge} d={`M${x + 0.05} ${top(y)}v1`} />}
                 {open(1, 0) && <path className={css.edge} d={`M${x + 0.95} ${top(y)}v1`} />}
               </g>
