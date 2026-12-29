@@ -11,7 +11,7 @@ Gdy rozmowa zaczyna się od przywitania albo samego „lets go” (np. „Czesc 
 2. Przeczytaj `docs/specyfikacja.md`, `src/shared/minigame.ts` i wzorcową minigrę `minigames/nalej/`.
 3. Sprawdź, czyje imię padło, i weź minigry tej osoby. Zrobione są te, które mają już folder w `minigames/`.
    - Konrad: Na zdrowie! (`zdrowie`), Taca (`taca`), Rzut do kubka (`rzut`)
-   - Michał: Wieża z kufli (`wieza`), Przeciąganie liny (`lina`), Barman (`barman`)
+   - Michał: Wieża z kufli (`wieza`), Barman (`barman`)
    - Jakub: Kapsle (`kapsle`) i szkielet
 4. Odpowiedz krótko: jakie gry na tę osobę czekają i którą proponujesz na początek (dla Konrada `zdrowie`, dla Michała `wieza`). Zadaj w jednej wiadomości najwyżej trzy pytania o tę grę: jak się steruje, za co są punkty, co zmienia trudność. Do każdego podaj swoją propozycję, żeby wystarczyło odpisać „ok”.
 5. Po odpowiedzi załóż gałąź `<imię>/<id>` i zbuduj grę. Pokaż ją jak najszybciej na stronie testowej i podaj adres na telefon, potem poprawiaj po uwagach.
@@ -51,6 +51,8 @@ Podział gier to propozycja: gdy ktoś woli inną grę, zgódź się i przypomni
 ## Gdzie co leży
 
 - `src/server/`: serwer Colyseus. `app.ts` opisuje serwer, `GameRoom.ts` pokój, `sharedGame.ts` prowadzi minigrę `shared` (20 kroków na sekundę), `main.ts` start na produkcji.
+- `src/server/baza.ts`: opinie i przebieg rund w Postgresie (`DATABASE_URL`). Zapis idzie w tle, a bez bazy gra działa tak samo. `eksport.ts` i `POST /dev/eksport` oddają je po podaniu kodu `DEV_CODE`. Rundy trybu dev mają w bazie `dev` i eksport domyślnie je pomija. Przy wydaniu podnieś `VERSION` w `src/shared/config.ts`.
+- Tryb dev: pięć szybkich stuknięć w kod pokoju w lobby, potem kod `DEV_CODE`. Panel w `src/client/dev/`, wiadomości w `src/shared/dev.ts`, obsługa w `GameRoom.ts` (`handleDev`). Wybiera następną grę, układ, trudność i sabotaże, przeskakuje fazy i dosadza udawanych graczy. Lokalnie: `DEV_CODE=co-najmniej-12-znakow npm run dev`.
 - `src/client/`: strona w React. `session.ts` pilnuje połączenia i powrotu do gry, `Game.tsx` wybiera ekran fazy (`Wheel`, `Play`, `Result`), `MinigameStage.tsx` prowadzi minigrę, `test/` to strona testowa.
 - `src/shared/minigame.ts`: kontrakt minigry.
 - `minigames/`: minigry, każda w swoim folderze.

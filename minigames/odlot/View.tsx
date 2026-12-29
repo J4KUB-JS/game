@@ -1,32 +1,40 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { Imie, Postac, type Mood } from '../wspolne/Postac.tsx'
 import {
   FULL,
   FRENZY,
+  HEIGHT,
+  RADIUS,
   PLAY_MS,
   RUSH_MS,
   STEP_MS,
   advance,
+  angleOf,
   copy,
   courseOf,
   frenzied,
-  gapOf,
-  gateY,
+  halfOf,
   server,
+  shotAhead,
   stunned,
   teamMetres,
   type Runner,
   type State,
 } from './logic.ts'
-import { Bubble, Obstacle } from './Przeszkoda.tsx'
+import { Kapsel, Korek, Neon, Plecak } from './Przeszkoda.tsx'
 import { sound, unlock } from './sound.ts'
 import { COUNTER, HALL, Lada, Tlo } from './Tlo.tsx'
 import css from './odlot.module.css'
 
 /** Tu na ekranie leci moja postać. */
 const MINE_AT = 17
+/** Tyle trasy widać na szerokość. */
+const WIDE = 62
+/** Kłęby piany z plecaka: ile ich jest i co ile ms leci następny. */
+const PUFFS = 12
+const PUFF_MS = 45
 
 /** Reszta z dzielenia, która jest dodatnia także tuż po starcie, gdy kamera stoi przed zerem. */
 const wrap = (x: number, size: number) => ((x % size) + size) % size
@@ -44,8 +52,12 @@ const at = (x: number, y: number) => `translate(${x}cqh, ${y}cqh)`
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 interface Hud {
-  gate: number
-  bubble: number
+  /** Od którego neonu i kapsla zaczyna się ekran. */
+  zap: number
+  cap: number
+  grabs: number
+  /** Korek: ostrzega, zaraz wyleci albo leci. */
+  shot: '' | 'warn' | 'lock' | 'fly'
   place: number
   metres: number
   meter: number
@@ -77,15 +89,20 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     if (handicap) send({ narrow: handicap })
   }, [])
 
-  /** Moje stuknięcia. Telefon liczy lot sam, od ostatniego stanu z serwera. */
-  const flaps = useRef<number[]>([])
+  /** Moje dotknięcia, których serwer jeszcze nie potwierdził. Telefon liczy lot sam, od ostatniego stanu z serwera. */
+  const keys = useRef<{ n: number; at: number; up: boolean }[]>([])
+  const count = useRef<number | null>(null)
+  const finger = useRef<number | null>(null)
+  const streak = useRef({ n: 0, at: 0 })
   const own = useRef<Runner | null>(null)
   const from = useRef<State | null>(null)
 
   const camera = useRef<HTMLDivElement>(null)
   const hall = useRef<HTMLDivElement>(null)
   const counter = useRef<HTMLDivElement>(null)
-  const gates = useRef(new Map<number, HTMLDivElement>())
+  const zaps = useRef(new Map<number, HTMLDivElement>())
+  const shot = useRef<HTMLDivElement>(null)
+  const puffed = useRef({ at: 0, i: 0 })
   const dolls = useRef(new Map<string, HTMLDivElement>())
   const marks = useRef(new Map<string, HTMLLIElement>())
   const puffs = useRef<HTMLDivElement>(null)
@@ -93,7 +110,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const [note, setNote] = useState<{ n: number; text: string; ton: Ton; big: boolean } | null>(null)
   const [smashed, setSmashed] = useState<number[]>([])
   const [hud, setHud] = useState<Hud>({
-    gate: 0, bubble: 0, place: 1, metres: 0, meter: 0, seconds: PLAY_MS / 1000, mood: 'ok', waiting: true, frenzy: false,
+    zap: 0, cap: 0, grabs: 0, shot: '', place: 1, metres: 0, meter: 0, seconds: PLAY_MS / 1000, mood: 'ok', waiting: true, frenzy: false,
   })
   const shown = useRef(hud)
   const say = (text: string, ton: Ton, big = false) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, ton, big }))
@@ -114,9 +131,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       const before = own.current
       if (!before || from.current !== state) {
         from.current = state
-        flaps.current = flaps.current.filter((flap) => flap >= base.step)
-        own.current = advance(course, { ...base, narrow: handicap, flaps: [...flaps.current] }, step)
-      } else own.current = advance(course, { ...before, flaps: [...flaps.current] }, step)
+        keys.current = keys.current.filter(({ n }) => n > base.heard)
+        const mine = copy(base)
+        for (const { at, up } of keys.current) mine.keys.push([Math.max(mine.step, mine.keys.at(-1)?.[0] ?? 0, at), up])
+        own.current = advance(course, { ...mine, narrow: handicap }, step)
+      } else own.current = advance(course, copy(before), step)
       const self = own.current
       if (before) react(before, self)
 
@@ -130,10 +149,15 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       if (camera.current) camera.current.style.transform = at(-left, 0)
       if (hall.current) hall.current.style.transform = at(-wrap(left * 0.35, HALL), 0)
       if (counter.current) counter.current.style.transform = at(-wrap(left, COUNTER), 0)
-      for (const [i, element] of gates.current) {
-        const gate = course.gates[i]!
-        element.style.transform = at(gate.x, gateY(gate, step))
+      for (const [i, element] of zaps.current) {
+        const zap = course.zaps[i]!
+        if (zap.spin) element.style.transform = `${at(zap.x, zap.y)} rotate(${angleOf(zap, step + part)}deg)`
       }
+      if (shot.current && self.shot) {
+        const ahead = shotAhead({ shot: self.shot, step: step + part })
+        shot.current.style.transform = at(ahead === null ? WIDE - 6 : MINE_AT + ahead, self.shot.y)
+      }
+      puff(self)
 
       const all = state.runners.map((runner) => (runner.id === me.id ? self : advance(course, copy(runner), step)))
       for (const runner of all) {
@@ -149,8 +173,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           y = old.y + (real.y - old.y) * 0.35
           near.set(runner.id, { dx, y })
         }
-        const lean = stunned(runner) ? 200 : runner.waiting ? 0 : Math.max(-22, Math.min(40, runner.v * 45))
+        const lean = stunned(runner) ? 200 : runner.waiting || runner.v === 0 ? 0 : Math.max(-14, Math.min(16, runner.v * 18))
         doll.style.transform = `${at(MINE_AT + dx, y)} rotate(${lean}deg)`
+        doll.classList.toggle(css.run!, runner.y >= HEIGHT - RADIUS - 0.5 && !stunned(runner) && !runner.waiting)
         doll.classList.toggle(css.frenzy!, frenzied(runner))
         doll.classList.toggle(css.safe!, !frenzied(runner) && !stunned(runner) && runner.step < runner.safeUntil)
       }
@@ -167,13 +192,15 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       const teams = [...new Set(all.map(({ team }) => team))]
       const total = teamMetres(all, me.team)
       const next: Hud = {
-        gate: self.gate,
-        bubble: self.bubble,
+        zap: self.zap,
+        cap: Math.max(0, self.cap - 6),
+        grabs: self.grabs,
+        shot: !self.shot ? '' : shotAhead(self) !== null ? 'fly' : step > self.shot.at + 68 ? 'lock' : 'warn',
         place: 1 + teams.filter((team) => teamMetres(all, team) > total).length,
         metres: Math.floor(total / 10) * 10,
         meter: frenzied(self) ? Math.ceil(((self.frenzyUntil - self.step) / FRENZY) * FULL) : self.meter,
         seconds: Math.max(0, Math.ceil((PLAY_MS - time * STEP_MS) / 1000)),
-        mood: stunned(self) ? 'hit' : frenzied(self) ? 'happy' : self.v > 0.75 ? 'scared' : 'ok',
+        mood: stunned(self) ? 'hit' : frenzied(self) ? 'happy' : self.shot ? 'scared' : self.up ? 'effort' : 'ok',
         waiting: self.waiting,
         frenzy: frenzied(self),
       }
@@ -189,7 +216,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   /** Dźwięki i napisy, gdy coś się właśnie stało z moim lotem. */
   function react(before: Runner, now: Runner) {
     if (now.crashes > before.crashes) {
-      say(['Bach!', 'Auć!', 'Brzdęk!'][now.crashes % 3]!, 'bad', true)
+      say(['Bzzzt!', 'Auć!', 'Iskry!'][now.crashes % 3]!, 'bad', true)
       sound.crash()
       navigator.vibrate?.([80, 40, 80])
       if (!calm()) screen.current?.animate?.([0, 9, -8, 5, 0].map((x) => ({ transform: `translateX(${x}px)` })), 260)
@@ -206,32 +233,61 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       sound.frenzy()
       navigator.vibrate?.([30, 30, 60])
     } else if (now.grabs > before.grabs) {
-      say('Bąbelek +2', 'ok')
-      sound.grab()
-    } else if (now.perfects > before.perfects) {
-      say('Idealnie!', 'good')
-      sound.perfect(now.meter)
-      navigator.vibrate?.(15)
-    } else if (now.gate > before.gate && !frenzied(now)) sound.pass(now.meter)
+      // Kapsle z jednego rzędu dzwonią coraz wyżej.
+      const quick = performance.now() - streak.current.at < 450
+      streak.current = { n: quick ? streak.current.n + 1 : 0, at: performance.now() }
+      sound.grab(streak.current.n)
+    }
+    if (now.shot && !before.shot) {
+      sound.warn()
+      navigator.vibrate?.([25, 40, 25])
+    }
+    if (now.dodged > before.dodged) say('Uff!', 'good')
+    if (now.shot && shotAhead(now) !== null && shotAhead(before) === null) sound.shoot()
   }
 
-  function flap() {
-    unlock()
-    const self = own.current
-    if (over || !self || stunned(self) || flaps.current.includes(self.step)) return
-    flaps.current.push(self.step)
-    send({ flap: self.step })
-    sound.flap()
-    if (calm()) return
-    const puff = puffs.current?.children[flaps.current.length % 5]
-    puff?.animate?.(
+  /** Piana z plecaka leci, dopóki trzymam palec. */
+  function puff(self: Runner) {
+    const on = self.up && !stunned(self) && !self.waiting
+    sound.jet(on)
+    const now = performance.now()
+    if (!on || calm() || now - puffed.current.at < PUFF_MS) return
+    const i = (puffed.current.i + 1) % PUFFS
+    puffed.current = { at: now, i }
+    const side = ((i * 7) % 5) - 2
+    puffs.current?.children[i]?.animate?.(
       [
-        { transform: 'translate(-50%, 0) scale(0.6)', opacity: 1 },
-        { transform: `translate(-${120 + (self.step % 60)}%, 11cqh) scale(1.5)`, opacity: 0 },
+        { transform: 'translate(-50%, 0) scale(0.55)', opacity: 1 },
+        { transform: `translate(calc(-50% - ${9 + side}cqh), ${13 + side}cqh) scale(1.3)`, opacity: 0 },
       ],
-      { duration: 420, easing: 'ease-out' },
+      { duration: 380, easing: 'ease-out' },
     )
   }
+
+  function key(up: boolean) {
+    const self = own.current
+    if (over || !self) return
+    count.current = Math.max(count.current ?? 0, latest.current.runners.find(({ id }) => id === me.id)?.heard ?? 0) + 1
+    keys.current.push({ n: count.current, at: self.step, up })
+    own.current = { ...copy(self), keys: [...self.keys, [self.step, up]] }
+    send({ at: self.step, up })
+  }
+  function press(event: PointerEvent) {
+    unlock()
+    if (finger.current !== null) return
+    finger.current = event.pointerId
+    key(true)
+  }
+  function release(event: PointerEvent) {
+    unlock()
+    if (finger.current !== event.pointerId) return
+    finger.current = null
+    key(false)
+  }
+  useEffect(() => {
+    if (over) sound.jet(false)
+    return () => sound.jet(false)
+  }, [over])
 
   const rush = !over && hud.seconds <= RUSH_MS / 1000
   useEffect(() => {
@@ -253,13 +309,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   }, [over])
 
   const partner = players.find((player) => player.id !== me.id && player.team === me.team)
-  const visible = course.gates.map((gate, i) => ({ gate, i })).slice(Math.max(0, hud.gate - 1), hud.gate + 3)
+  const visible = course.zaps.map((zap, i) => ({ zap, i })).slice(hud.zap, hud.zap + 6)
+  const got = own.current?.got ?? []
   const best = Math.max(...teams.map(total))
 
   const rank = (team: number) => 1 + teams.filter((other) => total(other) > total(team)).length
 
   return (
-    <div className={css.game} onPointerDown={flap} onPointerUp={unlock} onPointerCancel={unlock} data-testid="odlot">
+    <div className={css.game} onPointerDown={press} onPointerUp={release} onPointerCancel={release} data-testid="odlot">
       <div ref={screen} className={css.scene}>
         <div className={css.world}>
           <div ref={hall} className={css.hall}>
@@ -273,28 +330,33 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             </p>
           )}
           <div ref={camera} className={css.camera} style={{ transform: at(MINE_AT, 0) }}>
-            {visible.map(({ gate, i }) => (
-              <div
-                key={i}
-                ref={(element) => {
-                  if (element) gates.current.set(i, element)
-                  else gates.current.delete(i)
-                }}
-                className={css.gate}
-                style={{ transform: at(gate.x, gate.y) }}
-              >
-                <Obstacle gap={gapOf(gate, handicap)} broken={smashed.includes(i)} />
+            {course.caps.slice(hud.cap, hud.cap + 26).map(({ x, y }, i) => (
+              <div key={`kapsel-${hud.cap + i}`} className={`${css.spot} ${got.includes(hud.cap + i) ? css.taken : ''}`} style={{ transform: at(x, y) }}>
+                <Kapsel />
               </div>
             ))}
-            {course.bubbles.slice(hud.bubble, hud.bubble + 3).map(({ x, y }) => (
-              <div key={x} className={css.spot} style={{ transform: at(x, y) }}>
-                <Bubble />
+            {visible.map(({ zap, i }) => (
+              <div
+                key={`neon-${i}`}
+                ref={(element) => {
+                  if (element) zaps.current.set(i, element)
+                  else zaps.current.delete(i)
+                }}
+                className={css.gate}
+                style={{ transform: `${at(zap.x, zap.y)} rotate(${zap.angle}deg)` }}
+              >
+                <Neon half={halfOf(zap, handicap)} broken={smashed.includes(i)} />
               </div>
             ))}
           </div>
           <div ref={counter} className={css.counter}>
             <Lada />
           </div>
+          {hud.shot && !over && (
+            <div ref={shot} className={css.gate} style={{ transform: at(WIDE - 6, 50) }} data-testid="odlot-shot" data-shot={hud.shot}>
+              {hud.shot === 'fly' ? <Korek /> : <b className={`${css.alert} ${hud.shot === 'lock' ? css.locked : ''}`}>!</b>}
+            </div>
+          )}
         </div>
 
         <Tabliczka label={over ? 'Koniec' : `${place}. miejsce`}>
@@ -335,11 +397,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                   else dolls.current.delete(player.id)
                 }}
                 className={`${css.doll} ${self ? css.self : player.team === me.team ? css.friend : ''}`}
-                style={{ transform: at(MINE_AT, 45) }}
+                style={{ transform: at(MINE_AT, HEIGHT - RADIUS) }}
               >
                 {self && (
                   <div ref={puffs} className={css.puffs}>
-                    {[0, 1, 2, 3, 4].map((i) => (
+                    {Array.from({ length: PUFFS }, (_, i) => (
                       <i key={i} />
                     ))}
                   </div>
@@ -348,6 +410,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                   <svg className={css.rays} viewBox="-50 -50 100 100" aria-hidden="true">
                     <polygon points={RAYS} />
                   </svg>
+                  <Plecak />
                   <Postac bg={player.bg} ink={player.ink} mood={mood} />
                 </div>
               </div>
@@ -356,8 +419,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         </div>
 
         {hud.waiting && !over && (
-          <div data-testid="odlot-go">
-            <Podpowiedz>Stukaj!</Podpowiedz>
+          <div className={css.go} data-testid="odlot-go">
+            <Podpowiedz>Trzymaj, żeby lecieć</Podpowiedz>
           </div>
         )}
         {note && !over && (

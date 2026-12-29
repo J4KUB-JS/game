@@ -5,7 +5,7 @@ import { View } from './View.tsx'
 export default {
   id: 'odlot',
   name: 'Odlot',
-  rule: 'Stukaj, żeby lecieć. Omijaj kufle i krany. Kto doleci najdalej, wygrywa.',
+  rule: 'Trzymaj palec i leć w górę, puść i spadaj. Zbieraj kapsle, omijaj neony!',
   layouts: ['ffa', 'duel', '2v2'],
   durationMs: DURATION_MS,
   mode: 'shared',

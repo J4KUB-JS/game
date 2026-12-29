@@ -115,6 +115,7 @@ export function OpinionCard({ room, state }: Pick<ScreenProps, 'room' | 'state'>
           e.currentTarget.blur()
         }}
       />
+      <p className={css.info}>Zapisujemy opinię razem z Twoim imieniem, żeby poprawiać grę.</p>
     </section>
   )
 }

@@ -1,4 +1,6 @@
 export const ROOM_NAME = 'game'
+/** Wersja gry przy opiniach w bazie. Podnieś ją przy każdym wydaniu. */
+export const VERSION = '3.5'
 export const MAX_PLAYERS = 8
 export const MAX_NAME_LENGTH = 12
 

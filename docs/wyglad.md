@@ -49,7 +49,6 @@ Jeden bar, jeden wieczór. Każda gra to inne miejsce w tym samym barze albo tu�
 | Barman | żółty margines i pasek narzędzi: lada na cały ekran |
 | Kufelgolf | żółty margines, drobne postacie: pole jako stół w barze |
 | Rzut do kubka | ramka na żółtym: stół na cały ekran, przeciwnik po drugiej stronie |
-| Przeciąganie liny | płaskie pasy i pusta dolna część: podwórko przed barem, publiczność |
 | Ostatni klient | krój szeryfowy i wynik u góry po prawej; scena jest wzorem poziomu |
 | Zamówienie, Na zdrowie!, Taca, Kurczak | poziom dobry: wspólne tabliczki, światło i postacie graczy |
 | Start, lobby, koło, wynik, podium | puste żółte tło i litery w kółkach: postacie, wnętrze baru, ikony gier na kole |
