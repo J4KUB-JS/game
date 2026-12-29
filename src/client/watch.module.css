@@ -52,3 +52,13 @@
   background: #fff;
   font-weight: 800;
 }
+
+.waiting {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}

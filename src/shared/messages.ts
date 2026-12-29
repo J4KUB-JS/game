@@ -22,8 +22,19 @@ export interface ClientMessages {
   input: unknown
   /** Kto nie gra, obstawia drużynę: 0 albo 1. Do końca odliczania typ można zmienić. */
   bet: number
+  /** Podgląd gry `local`: id gracza, którego telefon chce oglądać, albo null. */
+  watch: string | null
+  /** Podgląd gry `local`: obraz grającego jako JSON, do FRAME_MAX_BYTES. */
+  frame: string
   /** „Dalej” po wyniku. */
   next: null
   /** „Rewanż” na podium. */
   rematch: null
+}
+
+/** Wiadomość `frame` od serwera: obraz oglądanego gracza. Dostają ją tylko jego widzowie. */
+export interface FrameMessage {
+  id: string
+  /** JSON z gry, serwer go nie czyta. */
+  frame: string
 }
