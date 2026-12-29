@@ -27,7 +27,7 @@ function tone(from: number, to: number, delay: number, seconds: number, volume: 
   oscillator.stop(start + seconds)
 }
 
-/** Szum przez filtr: świst noża, chlust soku, wybuch. */
+/** Szum przez filtr: świst szabli, piana, tłuczone szkło. */
 function hiss(from: number, to: number, seconds: number, volume: number, type: BiquadFilterType) {
   if (audio?.state !== 'running') return
   if (!noise) {
@@ -55,24 +55,34 @@ const bell = (step: number, delay = 0) => tone(note(step), note(step), delay, 0.
 
 export const sound = {
   swish: () => hiss(1200, 4200, 0.13, 0.12, 'bandpass'),
-  cut(combo: number, bottle: boolean) {
-    hiss(2600, 500, 0.16, 0.3, 'lowpass')
-    tone(420, 130, 0, 0.09, 0.16, 'triangle')
-    if (bottle) [2100, 2900, 3700].forEach((hertz, i) => tone(hertz, hertz * 0.9, i * 0.03, 0.12, 0.06, 'square'))
-    if (combo > 1) bell(Math.min(12, combo))
+  /** Korek: krótkie pyknięcie i syk piany. Im dłuższa seria, tym wyższy dzwonek. */
+  pop(streak: number, clean: boolean) {
+    tone(260, 1100, 0, 0.055, 0.4, 'sine')
+    hiss(5200, 1800, 0.3, 0.16, 'highpass')
+    bell(Math.min(14, streak))
+    if (clean) bell(Math.min(16, streak + 2), 0.05)
   },
   gold: () => [4, 6, 8, 10].forEach((step, i) => bell(step, i * 0.05)),
-  bomb() {
-    hiss(900, 60, 0.6, 0.55, 'lowpass')
-    tone(150, 35, 0, 0.5, 0.35, 'sawtooth')
+  crack() {
+    hiss(6500, 2500, 0.22, 0.4, 'highpass')
+    ;[2100, 3300, 2700, 4100].forEach((hertz, i) => tone(hertz, hertz * 0.85, i * 0.035, 0.12, 0.07, 'square'))
   },
-  storm: () => [0, 2, 4, 5, 7, 9].forEach((step, i) => bell(step, i * 0.05)),
-  melon(hits: number) {
-    hiss(1800, 400, 0.12, 0.28, 'lowpass')
-    bell(Math.min(14, Math.floor(hits / 2)))
+  /** Chlust i obrażona krowa. */
+  milk() {
+    hiss(1500, 200, 0.4, 0.45, 'lowpass')
+    tone(150, 205, 0.08, 0.22, 0.22, 'sawtooth')
+    tone(205, 125, 0.3, 0.55, 0.24, 'sawtooth')
+  },
+  level: () => [5, 7, 9].forEach((step, i) => bell(step, i * 0.06)),
+  /** Fanfara przed salwą. */
+  salvo: () => [0, 0, 0, 3, 5].forEach((step, i) => tone(note(step), note(step), [0, 0.12, 0.24, 0.36, 0.54][i]!, i > 2 ? 0.3 : 0.1, 0.13, 'sawtooth')),
+  shake(count: number) {
+    hiss(2600, 1200, 0.07, 0.22, 'bandpass')
+    bell(Math.min(16, Math.floor(count / 2)))
   },
   burst() {
-    hiss(3000, 120, 0.7, 0.5, 'lowpass')
+    tone(180, 900, 0, 0.09, 0.5, 'sine')
+    hiss(4500, 900, 1.3, 0.4, 'highpass')
     bell(9, 0.1)
   },
   win: () => [2, 4, 5, 7, 10].forEach((step, i) => bell(step, i * 0.08)),

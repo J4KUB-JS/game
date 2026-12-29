@@ -17,6 +17,8 @@
 }
 
 .head {
+  position: relative;
+  z-index: 2;
   flex: none;
   width: 100%;
   min-height: 56px;
@@ -91,36 +93,78 @@
   width: min(100cqw, 96cqh);
   aspect-ratio: 12 / 12.5;
   container-type: size;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
-/* Na wysokim telefonie podłoga ciągnie się do dołu ekranu. */
-.under {
-  position: absolute;
-  inset: calc(50% + min(100cqw, 96cqh) * 0.52 - 2px) 0 0;
-  background: linear-gradient(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.45)) var(--ground);
-}
-
-/* Górne półki rozpływają się w ciemności, zamiast się urywać. */
-.horizon {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  mask-image: linear-gradient(transparent, #000 38%);
-}
-
+/* Zero rysunku to linia podłogi, a góra sięga poza pole, na wysokim telefonie też coś tam jest. */
 .parallax {
   position: absolute;
   left: 0;
-  bottom: 24cqw;
-  width: 200cqw;
-  height: 96cqw;
+  bottom: 25cqw;
+  width: 300cqw;
+  height: 125cqw;
+  will-change: transform;
 }
 
-.far {
+.scenery {
+  display: block;
   width: 100%;
   height: 100%;
-  fill: var(--far);
+}
+
+/* Łuna przy podłodze bije w rytm muzyki. */
+.glow {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: 25cqw;
+  height: 70cqw;
+  background: radial-gradient(50% 100% at 50% 100%, var(--glow), transparent 75%);
+  will-change: opacity;
+}
+
+.shadow {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: -0.6cqw;
+  width: 8.333cqw;
+  height: 1.8cqw;
+  border-radius: 50%;
+  background: #000;
+}
+
+.dust {
+  position: absolute;
+  z-index: 3;
+  left: -0.9cqw;
+  top: -0.9cqw;
+  width: 1.8cqw;
+  height: 1.8cqw;
+  border-radius: 0.4cqw;
+  opacity: 0;
+}
+
+.smile {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.wow {
+  display: none;
+  fill: #5a1420;
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.air .smile {
+  display: none;
+}
+
+.air .wow {
+  display: block;
 }
 
 .camera {
@@ -131,7 +175,7 @@
 
 .slot {
   position: absolute;
-  top: 0;
+  top: calc((9.5 - 15) * 8.333cqw);
   width: 100cqw;
 }
 
@@ -139,15 +183,6 @@
   display: block;
   width: 100%;
   overflow: visible;
-}
-
-.floor {
-  fill: var(--ground);
-}
-
-.shade {
-  fill: #000;
-  opacity: 0.1;
 }
 
 .edge {
@@ -171,21 +206,32 @@
   fill: var(--box);
 }
 
-.plank {
-  fill: #000;
-  opacity: 0.16;
-}
-
 .spike {
-  fill: #17120e;
-  stroke: #fff;
-  stroke-width: 0.09;
+  fill: var(--spike);
+  stroke: var(--ink);
+  stroke-width: 0.1;
   stroke-linejoin: round;
 }
 
-.spikeLight {
-  fill: var(--edge);
-  opacity: 0.55;
+/* Biały obrys oddziela kolec od każdego tła. */
+.aura {
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 0.24;
+  stroke-linejoin: round;
+}
+
+.glint {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.07;
+  stroke-linecap: round;
+}
+
+.lip {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.26;
 }
 
 .pad {
@@ -381,7 +427,7 @@
 
 @keyframes pop {
   from {
-    transform: scale(1.35);
+    transform: scale(1.12);
   }
 }
 

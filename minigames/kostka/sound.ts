@@ -56,6 +56,7 @@ let root = 220
 let beat = 0
 let nextAt = 0
 let sixteenth = 0.1
+let startedAt = 0
 
 export const music = {
   /** Gra od początku. Po każdej wywrotce tak samo, więc można się nauczyć mapy na słuch. */
@@ -69,9 +70,14 @@ export const music = {
     root = base
     beat = 0
     sixteenth = 60 / (138 * pace) / 4
-    nextAt = audio.currentTime + 0.03
+    nextAt = startedAt = audio.currentTime + 0.03
   },
   playing: () => band !== null,
+  /** Od 1 tuż po uderzeniu stopy do 0 przed następnym. Bez dźwięku liczy się zegar. */
+  pulse() {
+    const beats = band && audio ? (audio.currentTime - startedAt) / (sixteenth * 4) : performance.now() / 435
+    return 1 - (((beats % 1) + 1) % 1)
+  },
   /** Wołaj co klatkę: dokłada nuty na najbliższą chwilę. */
   tick() {
     if (!band || audio?.state !== 'running') return

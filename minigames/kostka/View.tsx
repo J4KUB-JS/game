@@ -16,7 +16,7 @@ import {
   type Input,
   type State,
 } from './logic.ts'
-import { ABOVE, CHUNK, Kawalek, Kostka, Tlo } from './Swiat.tsx'
+import { ABOVE, CHUNK, Blizej, Kawalek, Kostka, Tlo } from './Swiat.tsx'
 import { music, sound, unlock } from './sound.ts'
 import css from './kostka.module.css'
 
@@ -25,7 +25,8 @@ const WIDE = 12
 const MINE_AT = 2.3
 const UNIT = 100 / WIDE
 const SEND_MS = 90
-const TRAIL = 6
+const TRAIL = 7
+const DUST = 14
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -44,6 +45,10 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const table = useRef<HTMLDivElement>(null)
   const camera = useRef<HTMLDivElement>(null)
   const far = useRef<HTMLDivElement>(null)
+  const near = useRef<HTMLDivElement>(null)
+  const glow = useRef<HTMLDivElement>(null)
+  const shade = useRef<HTMLDivElement>(null)
+  const dots = useRef<(HTMLElement | null)[]>([])
   const self = useRef<HTMLDivElement>(null)
   const trail = useRef<(HTMLDivElement | null)[]>([])
   const ghosts = useRef(new Map<string, HTMLDivElement>())
@@ -79,6 +84,28 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     let begin = 0
     /** Położenia innych, wygładzone między wiadomościami. */
     const smooth = new Map<string, { x: number; y: number; tries: number; heard: number; from: string }>()
+    let dot = 0
+    /** Ściśnięcie po lądowaniu (ujemne) i wyciągnięcie w skoku. */
+    let squash = 0
+    let airborne = false
+    let skid = 0
+    const slow = calm()
+    /** Okruchy lodu spod kostki. */
+    const puff = (x: number, y: number, many: number, down: number) => {
+      if (slow) return
+      for (let i = 0; i < many; i++) {
+        const element = dots.current[dot++ % DUST]
+        const side = many === 1 ? -1 : i % 2 ? 1 : -1
+        const spot = `translate(${(x + 0.5 + (many === 1 ? -0.4 : side * 0.3)) * UNIT}cqw, ${(ABOVE - y - (down > 0 ? 0.05 : 0.95)) * UNIT}cqw)`
+        element?.animate?.(
+          [
+            { transform: `${spot} scale(1)`, opacity: 1 },
+            { transform: `${spot} translate(${side * (4 + ((dot * 5) % 9))}cqw, ${-down * (2 + ((dot * 7) % 7))}cqw) rotate(200deg) scale(0.2)`, opacity: 0 },
+          ],
+          { duration: 320, easing: 'ease-out' },
+        )
+      }
+    }
     const history: { x: number; y: number; turn: number }[] = []
 
     const tell = (now: number, go: boolean) => {
@@ -152,11 +179,18 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             const event = step(track, body, handicap)
             if (event === 'jump') setHopped(true)
             if (event && event !== 'land' && event !== 'dead') sound[event]()
+            if (event === 'jump' || event === 'pad' || event === 'orb') squash = 0.3
+            if (event === 'land') squash = -0.32
+            if (event === 'jump' || event === 'land') puff(body.x, body.y, 6, body.down)
           }
           if (body.ground) {
             const flat = Math.round(turn / 90) * 90
             turn += (flat - turn) * Math.min(1, gone / 45)
           } else turn += (gone / 1000) * 400 * pace * body.down
+          if (body.ground && !body.dead && now - skid > 90) {
+            skid = now
+            puff(body.x, body.y, 1, body.down)
+          }
           if (Math.floor(body.x) > record) {
             if (!beaten && attempt > 1) {
               beaten = true
@@ -194,8 +228,30 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         if (element) element.style.transform = `translate(${ax * UNIT}cqw, ${(ABOVE - ay - 1) * UNIT}cqw) rotate(${angle}deg) scale(${size})`
       }
       if (camera.current) camera.current.style.transform = `translate3d(${(MINE_AT - x) * UNIT}cqw, 0, 0)`
-      if (far.current) far.current.style.transform = `translate3d(${-((x * 0.22 * UNIT) % 100)}cqw, 0, 0)`
+      if (far.current) far.current.style.transform = `translate3d(${-((x * 0.14 * UNIT) % 200)}cqw, 0, 0)`
+      if (near.current) near.current.style.transform = `translate3d(${-((x * 0.38 * UNIT) % 200)}cqw, 0, 0)`
+      if (glow.current) glow.current.style.opacity = slow ? '0.5' : `${0.25 + music.pulse() ** 2 * 0.6}`
+      squash *= 0.8 ** (gone / 16)
       place(self.current, MINE_AT, y, turn)
+      if (self.current) {
+        self.current.style.transform = self.current.style.transform.replace(' rotate', ` scale(${1 - squash * 0.6}, ${1 + squash}) rotate`)
+        const flies = !watching && !body.ground
+        if (flies !== airborne) {
+          airborne = flies
+          self.current.classList.toggle(css.air!, flies)
+        }
+      }
+      if (shade.current) {
+        // Cień pada na to, co jest pod kostką: podłogę, skrzynię albo sufit.
+        const column = track.cells[Math.floor(x + 0.5) % track.length] ?? ''
+        const upward = !watching && body.down < 0
+        let ground = upward ? track.cells[0]!.length : column[0] === '_' ? -1 : 0
+        if (upward) for (let row = Math.ceil(y); row < column.length; row++) if (column[row] === '#') { ground = row; break }
+        if (!upward) for (let row = Math.min(column.length - 1, Math.floor(y)); row >= 0; row--) if (column[row] === '#') { ground = row + 1; break }
+        const high = upward ? ground - y - 1 : y - ground
+        shade.current.style.opacity = ground < 0 || crashedAt ? '0' : `${Math.max(0, 0.5 - high * 0.12)}`
+        shade.current.style.transform = `translate(${MINE_AT * UNIT}cqw, ${(ABOVE - ground) * UNIT}cqw) scale(${Math.max(0.3, 1 - high * 0.15)})`
+      }
       if (history.length === 0 || x - history[0]!.x > 0.55) history.unshift({ x, y, turn })
       history.length = Math.min(history.length, TRAIL)
       trail.current.forEach((element, i) => {
@@ -254,8 +310,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
 
   const partner = players.find((player) => player.id !== me.id && player.team === me.team)
   const scale = Math.max(track.length, ...runs.map((run) => run.best))
-  const { sky, far: distant, floor, box, edge } = map.look
-  const look = { '--sky': sky, '--far': distant, '--ground': floor, '--box': box, '--edge': edge } as CSSProperties
+  const { sky, far: distant, floor, box, edge, glow: light, spike, style } = map.look
+  const look = { '--glow': light, '--spike': spike, '--sky': sky, '--far': distant, '--ground': floor, '--box': box, '--edge': edge } as CSSProperties
 
   return (
     <div className={css.game} style={look} data-testid="kostka" onPointerDown={press} onPointerUp={release} onPointerCancel={release}>
@@ -282,12 +338,13 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         })}
       </div>
       <div className={css.frame}>
-        <div className={css.under} />
         <div ref={table} className={css.table} data-testid="kostka-field">
-          <div className={css.horizon}>
-            <div ref={far} className={css.parallax}>
-              <Tlo />
-            </div>
+          <div ref={far} className={css.parallax}>
+            <Tlo style={style} />
+          </div>
+          <div ref={glow} className={css.glow} />
+          <div ref={near} className={css.parallax}>
+            <Blizej style={style} />
           </div>
           <div ref={camera} className={css.camera}>
             {[-1, 0, 1, 2].map((shift) => (
@@ -309,6 +366,16 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                 </div>
               )
             })}
+            {Array.from({ length: DUST }, (_, i) => (
+              <i
+                key={`okruch-${i}`}
+                ref={(element) => {
+                  dots.current[i] = element
+                }}
+                className={css.dust}
+                style={{ background: i % 3 ? '#fff' : me.bg }}
+              />
+            ))}
             {crash && (
               <div key={crash.n} className={css.crash} style={{ left: `${(crash.x + 0.5) * UNIT}cqw`, top: `${(ABOVE - crash.y - 0.5) * UNIT}cqw` }}>
                 <i className={css.flash} />
@@ -336,6 +403,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                 <Kostka bg={player.bg} ink={player.ink} />
               </div>
             ))}
+          <div ref={shade} className={css.shadow} />
           {Array.from({ length: TRAIL }, (_, i) => (
             <div
               key={i}
@@ -343,7 +411,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                 trail.current[i] = element
               }}
               className={`${css.body} ${css.trail}`}
-              style={{ background: me.bg, opacity: 0.42 - i * 0.06, visibility: 'hidden' }}
+              style={{ background: me.bg, opacity: 0.5 - i * 0.065, visibility: 'hidden' }}
             />
           ))}
           <div ref={self} className={css.body} style={{ visibility: dead ? 'hidden' : 'visible' }} data-testid="kostka-me">

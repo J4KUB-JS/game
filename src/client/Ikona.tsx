@@ -120,12 +120,13 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M44 20h12L44 32h12" fill="none" />
     </>
   ),
-  ninja: (
+  szabla: (
     <>
-      <path d="M8 30a20 20 0 0 1 36-12Z" fill="var(--bg)" />
-      <path d="M20 46a20 20 0 0 0 36-12Z" fill="var(--bg)" />
-      <path d="M4 48 60 14" stroke="#fff" />
-      <path d="M50 46l6 6M10 10l4 4" />
+      <path d="M26 30h16v5q7 3 7 9v14H19V44q0-6 7-9Z" fill="var(--good)" />
+      <path d="M19 46h30v8H19Z" fill="#fff" />
+      <path d="M28 12h12v8H28Z" fill="var(--bg)" transform="rotate(18 34 16)" />
+      <path d="M4 34Q36 32 60 6" stroke="#fff" />
+      <path d="M4 34Q36 32 60 6" fill="none" strokeWidth="2" />
     </>
   ),
   odlot: (
