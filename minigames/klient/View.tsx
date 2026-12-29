@@ -6,7 +6,7 @@ import * as efekty from './efekty.ts'
 import { FIGHT_MS, LIMIT_MS, ROLL_COST, STEP_MS, act, plan, start, step, type Event, type Fight } from './logic.ts'
 import { NOTHING, changes, pack, unpack, watch, type Extra, type Seen } from './podglad.ts'
 import { blow, clamp } from './ruch.ts'
-import { Tasma } from './tasma.ts'
+import { Tasma } from '../wspolne/zegarWidza.ts'
 import css from './klient.module.css'
 
 /** Powód na ekranie śmierci. */

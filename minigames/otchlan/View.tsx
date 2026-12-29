@@ -7,7 +7,7 @@ import { END_MS, LIMIT_MS, STEP_MS, current, metres, plan, press, release, start
 import { RIM_GONE, draw, type Bubble } from './rysunek.ts'
 import { changes, pack, watch, type Obraz } from './podglad.ts'
 import { Stol } from './Stol.tsx'
-import { Tasma } from './tasma.ts'
+import { Tasma } from '../wspolne/zegarWidza.ts'
 import css from './otchlan.module.css'
 
 /** Po zablokowaniu telefonu gra rusza dalej, zamiast nadrabiać cały czas naraz. */

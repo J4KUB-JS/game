@@ -1,5 +1,5 @@
 // Zegar widza. Obrazy przychodzą kilka razy na sekundę i nierówno, a ruch ma być płynny.
-// Ten sam plik mają `klient`, `korki`, `otchlan` i `zdrowie`, bo minigra nie sięga poza swój folder.
+// Używają go gry, które liczą widzowi własny czas gry: `klient`, `korki`, `otchlan` i `zdrowie`.
 
 /** Widz ogląda grę z takim opóźnieniem. Zwykle ma już wtedy następny obraz i wie, dokąd zmierza ruch. */
 const DELAY_MS = 180

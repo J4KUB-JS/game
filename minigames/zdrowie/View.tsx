@@ -7,7 +7,7 @@ import { HEIGHT, MEET, Marks, Room, Scene, WIDTH } from './Scene.tsx'
 import { FAIL, WIN, burst, buzz, play, rising, shake, unlock } from './efekty.ts'
 import { TOASTS, TRICK_AT, grade, isHit, isOpen, missed, plan, points, streakOf, turned, way, windowMs, type Grade } from './logic.ts'
 import { pack, unpack, type Obraz, type Result } from './podglad.ts'
-import { Tasma } from './tasma.ts'
+import { Tasma } from '../wspolne/zegarWidza.ts'
 import css from './zdrowie.module.css'
 
 const WORDS: Record<Grade, string> = {

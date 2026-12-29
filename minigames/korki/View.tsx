@@ -6,7 +6,7 @@ import { BLEED, Sprites, draw, drawGround, drawRoads, type Effects } from './dra
 import { COLS, END_STEPS, ROWS, STEP_MS, advance, build, buildingNear, connection, create, extend, firstRoute, mateAt, score, trace, type Building } from './logic.ts'
 import { fresh, pack, read, replay, type Obraz } from './podglad.ts'
 import { drawTable } from './stol.ts'
-import { Tasma } from './tasma.ts'
+import { Tasma } from '../wspolne/zegarWidza.ts'
 import css from './korki.module.css'
 
 const END_MS = END_STEPS * STEP_MS
