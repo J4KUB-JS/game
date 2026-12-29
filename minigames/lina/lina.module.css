@@ -283,6 +283,25 @@
   width: 100%;
 }
 
+/* Jak stuknął partner. */
+.report {
+  position: absolute;
+  z-index: 2;
+  bottom: 100%;
+  padding: 1px 8px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: var(--red);
+  color: #fff;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.fine {
+  background: #fff;
+  color: var(--ink);
+}
+
 /* Ręka na linie. */
 .hand {
   position: absolute;

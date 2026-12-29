@@ -28,7 +28,7 @@ test('to, co wystaje, odpada z właściwej strony', () => {
   expect(land(top, 20)).toEqual({ mug: { x: 30, width: 30 }, cut: { x: 20, width: 10 }, perfect: false })
 })
 
-test('równe trafienie nie zwęża kufla, a pudło kończy grę', () => {
+test('równe trafienie nie zwęża kufla, a poza wieżą nic nie stoi', () => {
   const top = { x: 30, width: 40 }
   expect(land(top, 31)).toEqual({ mug: top, cut: null, perfect: true })
   expect(land(top, 71).mug).toBeNull()
@@ -42,23 +42,30 @@ test('seria podbija punkty, a złoty kufel je podwaja', () => {
 
 test('po trzecim idealnym z rzędu kufel odrasta, ale nie ponad beczkę', () => {
   let run = drop(newRun(0), 39, false)
-  expect(run.tower[1]).toEqual({ x: 39, width: 32 })
+  expect(run.tower[1]).toMatchObject({ x: 39, width: 32 })
   for (let i = 0; i < 2; i++) run = drop(run, 39, false)
   expect(run.tower.at(-1)!.width).toBe(32)
   run = drop(run, 39, false)
-  expect(run.tower.at(-1)).toEqual({ x: 37.5, width: 35 })
+  expect(run.tower.at(-1)).toMatchObject({ x: 37.5, width: 35 })
   for (let i = 0; i < 9; i++) run = drop(run, run.tower.at(-1)!.x, false)
   expect(run.tower.at(-1)!.width).toBe(42)
   expect(run.streak).toBe(12)
 })
 
-test('pudło zeruje serię, a punkty i wieża zostają', () => {
-  const run = drop(drop(newRun(0), 29, false), 90, true)
-  expect(run).toMatchObject({ score: 15, streak: 0, last: { mug: null, gained: 0 } })
+test('pudło zeruje serię i zabiera dwa górne kufle z ich punktami, ale nie beczkę', () => {
+  let run = newRun(0)
+  for (const gold of [false, true, false]) run = drop(run, 29, gold)
+  expect(run.score).toBe(15 + 40 + 25)
+  run = drop(run, 90, true)
+  expect(run).toMatchObject({ score: 15, streak: 0, drops: 4, last: { mug: null, gained: -65 } })
   expect(run.tower).toHaveLength(2)
+  expect(run.last!.fallen).toHaveLength(2)
+  run = drop(drop(run, 90, false), 90, false)
+  expect(run).toMatchObject({ score: 0, last: { fallen: [], gained: 0 } })
+  expect(run.tower).toHaveLength(1)
 })
 
-/** Średnia wysokość wieży gracza, który myli się w czasie średnio o kilkadziesiąt ms. */
+/** Średnia liczba kufli do pierwszego pudła gracza, który myli się w czasie średnio o kilkadziesiąt ms. */
 function averageTower(difficulty: number, handicap: number): number {
   const random = seededRandom(1)
   const games = 400

@@ -11,6 +11,7 @@ import {
   covers,
   laneAt,
   menu,
+  mostHit,
   warning,
   type Input,
   type Kind,
@@ -178,9 +179,13 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
   }, [lastHit?.n])
 
   const thrown = state?.thrown ?? 0
-  const next = menu(seed, thrown)
+  const hand = state?.hand ?? [0, 1]
+  /** Co barman ma wybrane: 0 po lewej, 1 po prawej. */
+  const [slot, setSlot] = useState(0)
+  const next = menu(seed, hand[slot]!)
   useEffect(() => {
-    if (thrown > 0) sound.slide(KINDS[menu(seed, thrown - 1)].width > 1)
+    const flying = state?.items.at(-1)
+    if (thrown > 0 && flying) sound.slide(KINDS[flying.kind].width > 1)
   }, [thrown])
 
   const won = !!state && (state.hearts === 0) === iServe
@@ -248,7 +253,7 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
     mark(event, fast ? 'great' : 'good')
     myReady.current = now + cooldown(state.difficulty, next, fast, now) * (1 + handicap * 0.5)
     navigator.vibrate?.(fast ? 25 : 12)
-    act({ throw: held.lane, fast })
+    act({ throw: held.lane, fast, slot })
   }
 
   const rush = !!state && !over && state.time >= PLAY_MS - RUSH_MS
@@ -262,10 +267,13 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
     : rush
       ? 'Ostatnie zamówienia!'
       : iServe
-        ? thrown % 2 && thrown < 8
-          ? 'Pstryknij w górę: szybciej'
-          : 'Zbij wszystkie serca'
+        ? thrown < 2
+          ? 'Wybierz i stuknij tor'
+          : thrown % 2 && thrown < 8
+            ? 'Pstryknij w górę: szybciej'
+            : 'Zbij wszystkie serca'
         : 'Brońcie serc do końca'
+  const victims = mostHit(state?.tally ?? {})
   const barman = players.find((player) => player.team === 0)
   // Mój tor bierzemy z telefonu, pozostałych z ostatniego stanu.
   const standing = (state?.dodgers ?? []).map((dodger) => ({
@@ -317,7 +325,7 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
           <Blat />
           <div className={css.glow} />
           {Array.from({ length: LANES }, (_, i) => (
-            <div key={i} className={`${css.lane} ${aim !== null && covers({ kind: next, lane: aimAt(next, aim, thrown).lane }, i) ? css.aimed : ''}`}>
+            <div key={i} className={`${css.lane} ${aim !== null && covers({ kind: next, lane: aimAt(next, aim, hand[slot]!).lane }, i) ? css.aimed : ''}`}>
               <div ref={(cell) => void (cells.current[i] = cell)} className={css.cell} />
             </div>
           ))}
@@ -386,6 +394,25 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
               </Imie>
             </div>
           )}
+          {over && victims.ids.length > 0 && (
+            <div className={css.victim} data-testid="barman-victim">
+              <p>Najczęściej w głowę</p>
+              <div>
+                {victims.ids.slice(0, 3).map((id) => {
+                  const player = players.find((one) => one.id === id)!
+                  return (
+                    <div key={id}>
+                      <Postac bg={player.bg} ink={player.ink} mood="hit" />
+                      <Imie bg={player.bg} ink={player.ink} me={id === me.id}>
+                        {id === me.id ? 'Ty' : player.name}
+                      </Imie>
+                    </div>
+                  )
+                })}
+              </div>
+              <b>{victims.count}x</b>
+            </div>
+          )}
           {over && won && (
             <div className={css.confetti}>
               {Array.from({ length: 36 }, (_, i) => (
@@ -411,23 +438,32 @@ export function View({ me, players, handicap, seed, state: raw, send }: ViewProp
       <div className={css.controls}>
         {iServe ? (
           <>
-            <div ref={ammo} className={css.ammo}>
-              <div key={thrown} className={css.shell}>
-                <Towar kind={next} maly />
-              </div>
+            <div ref={ammo} className={css.hand}>
+              {hand.map((index, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`${css.ammo} ${i === slot ? css.chosen : ''}`}
+                  aria-pressed={i === slot}
+                  aria-label={GOODS[menu(seed, index)].name}
+                  // Wybór rzeczy nie może przy okazji rzucić jej na tor.
+                  onPointerDown={(event) => {
+                    event.stopPropagation()
+                    unlock()
+                    setSlot(i)
+                  }}
+                >
+                  <div key={index} className={css.shell}>
+                    <Towar kind={menu(seed, index)} maly />
+                  </div>
+                </button>
+              ))}
             </div>
             <p className={css.about}>
               <b>{GOODS[next].name}</b>
               <br />
               {GOODS[next].serve}
             </p>
-            <div className={css.queue} aria-label="Następne">
-              {[1, 2].map((step) => (
-                <div key={step}>
-                  <Towar kind={menu(seed, thrown + step)} maly />
-                </div>
-              ))}
-            </div>
           </>
         ) : (
           <>

@@ -26,7 +26,7 @@ const REACH = RADIUS + WALL
 
 // Gra idzie turami. Najpierw wszyscy celują, a plansza stoi. Potem wszystkie krążki ruszają razem.
 // Wszystkie strzały są znane przed startem, więc każdy telefon sam liczy to samo co serwer.
-// Krążki celowo się nie zderzają: jest spokojniej i nikt nikomu nie blokuje kufla.
+// Krążki zderzają się ze sobą. W pierwszej turze jeszcze nie, bo wszyscy startują z tego samego miejsca.
 export interface Puck {
   id: string
   x: number
@@ -41,10 +41,15 @@ export interface Puck {
   aim: Shot | null
   /** Kiedy, według zegara planszy, wpadł do kufla albo null. */
   doneAt: number | null
+  /** Po ilu ms swojej ostatniej tury wpadł. Rozstrzyga remis. */
+  doneIn: number
   /** Licznik odbić i siła ostatniego, do dźwięku i efektów. */
   hits: number
   force: number
   bumped: boolean
+  /** Ile razy i kto ostatnio trącił ten krążek. */
+  knocks: number
+  knockedBy: string | null
 }
 
 export interface Shot {
@@ -128,70 +133,155 @@ function collide(puck: Puck, px: number, py: number, reach: number, kick = 0, wa
   }
 }
 
-/** Liczy ruch krążka do chwili `until`. Zmienia podany obiekt, więc dostaje zawsze kopię. */
-export function roll(puck: Puck, index: number, difficulty: number, until: number): Puck {
+const isStill = (puck: Puck) => puck.vx === 0 && puck.vy === 0
+
+/** Jeden krok ruchu krążka po planszy, bez pozostałych krążków. */
+function step(puck: Puck, index: number, difficulty: number) {
   const board = BOARDS[index]!
-  const segments = SEGMENTS[index]!
-  const cup = cupOf(difficulty)
   const dt = STEP_MS / 1000
+  puck.t += STEP_MS
+  const speed = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy)
+  if (speed > 0) {
+    const wet = board.puddles.some(({ x, y, r }) => (puck.x - x) ** 2 + (puck.y - y) ** 2 < r * r)
+    const slower = speed - (wet ? 90 + speed * 3 : 38 + speed * 0.95) * dt
+    let factor = slower < 3 ? 0 : slower / speed
+    for (const { x, y, w, h, dx, dy } of board.boosts) {
+      if (puck.x < x || puck.x > x + w || puck.y < y || puck.y > y + h) continue
+      puck.vx += dx * 620 * dt
+      puck.vy += dy * 620 * dt
+      factor = Math.max(factor, 0.99)
+    }
+    const fast = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy) * factor
+    if (fast > MAX_SPEED) factor *= MAX_SPEED / fast
+    puck.vx *= factor
+    puck.vy *= factor
+    puck.x += puck.vx * dt
+    puck.y += puck.vy * dt
+  }
+  for (const tray of board.trays) {
+    if (Math.abs(puck.y - tray.y) > REACH + 1) continue
+    const half = trayHalf(tray, difficulty)
+    const x = trayAt(tray, puck.t, difficulty)
+    const push = (x - trayAt(tray, puck.t - STEP_MS, difficulty)) / dt
+    const near = Math.max(x - half, Math.min(x + half, puck.x))
+    collide(puck, near, tray.y, REACH, 0, push)
+  }
+  if (isStill(puck)) return
+  for (const bumper of board.bumpers) collide(puck, bumper.x, bumper.y, bumper.r + RADIUS, 105)
+  // Bandy na końcu, żeby nic nie wypychało krążka na zewnątrz.
+  bounce(puck, index)
+  const cup = cupOf(difficulty)
+  const cx = puck.x - board.cup[0]
+  const cy = puck.y - board.cup[1]
+  if (cx * cx + cy * cy < cup.radius * cup.radius && puck.vx * puck.vx + puck.vy * puck.vy < cup.speed * cup.speed) {
+    puck.doneAt = puck.t
+    puck.x = board.cup[0]
+    puck.y = board.cup[1]
+    puck.vx = puck.vy = 0
+  }
+}
+
+/** Odbicie od band. Dwa razy, bo w narożniku odpychają dwie. */
+function bounce(puck: Puck, index: number) {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const segment of SEGMENTS[index]!) {
+      const [ax, ay, bx, by] = segment
+      // Szybkie odrzucenie dalekich band, bo to najczęstsze liczenie w grze.
+      if (puck.x < Math.min(ax, bx) - REACH || puck.x > Math.max(ax, bx) + REACH) continue
+      if (puck.y < Math.min(ay, by) - REACH || puck.y > Math.max(ay, by) + REACH) continue
+      const [px, py] = nearest(segment, puck.x, puck.y)
+      collide(puck, px, py, REACH)
+    }
+  }
+}
+
+/** Liczy ruch jednego krążka do chwili `until`, jakby był sam na planszy. Zmienia podany obiekt. */
+export function roll(puck: Puck, index: number, difficulty: number, until: number): Puck {
   while (puck.doneAt === null && puck.t + STEP_MS <= until) {
-    if (puck.vx === 0 && puck.vy === 0 && board.trays.length === 0) {
+    if (isStill(puck) && BOARDS[index]!.trays.length === 0) {
       // Stoi i nic go nie ruszy.
       puck.t += Math.floor((until - puck.t) / STEP_MS) * STEP_MS
       break
     }
-    puck.t += STEP_MS
-    const speed = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy)
-    if (speed > 0) {
-      const wet = board.puddles.some(({ x, y, r }) => (puck.x - x) ** 2 + (puck.y - y) ** 2 < r * r)
-      const slower = speed - (wet ? 90 + speed * 3 : 38 + speed * 0.95) * dt
-      let factor = slower < 3 ? 0 : slower / speed
-      for (const { x, y, w, h, dx, dy } of board.boosts) {
-        if (puck.x < x || puck.x > x + w || puck.y < y || puck.y > y + h) continue
-        puck.vx += dx * 620 * dt
-        puck.vy += dy * 620 * dt
-        factor = Math.max(factor, 0.99)
-      }
-      const fast = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy) * factor
-      if (fast > MAX_SPEED) factor *= MAX_SPEED / fast
-      puck.vx *= factor
-      puck.vy *= factor
-      puck.x += puck.vx * dt
-      puck.y += puck.vy * dt
+    step(puck, index, difficulty)
+  }
+  return puck
+}
+
+/** Tura w toku: krążki i pary, które jeszcze przez siebie przenikają. */
+export interface Turn {
+  t: number
+  pucks: Puck[]
+  passing: Set<string>
+}
+
+const pairKey = (i: number, j: number) => `${i}/${j}`
+const touching = (a: Puck, b: Puck) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < 4 * RADIUS * RADIUS
+
+/** Początek toczenia. Kto stoi na kimś, najpierw musi się rozejść, bo inaczej krążki by się rozstrzeliły. */
+export function startTurn({ pucks, clock }: Pick<State, 'pucks' | 'clock'>): Turn {
+  const passing = new Set<string>()
+  pucks.forEach((a, i) =>
+    pucks.slice(i + 1).forEach((b, k) => {
+      if (touching(a, b)) passing.add(pairKey(i, i + 1 + k))
+    }),
+  )
+  return { t: clock, pucks: pucks.map((puck) => ({ ...puck })), passing }
+}
+
+/** Zderzenie dwóch równie ciężkich krążków: wymieniają się prędkością wzdłuż linii środków. */
+function clash(a: Puck, b: Puck): boolean {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const distance = Math.sqrt(dx * dx + dy * dy)
+  if (distance === 0) return false
+  const nx = dx / distance
+  const ny = dy / distance
+  const gap = (2 * RADIUS - distance) / 2
+  a.x -= nx * gap
+  a.y -= ny * gap
+  b.x += nx * gap
+  b.y += ny * gap
+  const into = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
+  if (into <= 0) return true
+  const swap = (into * (1 + BOUNCE)) / 2
+  a.vx -= swap * nx
+  a.vy -= swap * ny
+  b.vx += swap * nx
+  b.vy += swap * ny
+  if (into > 12) {
+    for (const [one, other] of [[a, b], [b, a]] as const) {
+      one.knocks++
+      one.knockedBy = other.id
+      one.force = Math.round(into)
     }
-    for (const tray of board.trays) {
-      if (Math.abs(puck.y - tray.y) > REACH + 1) continue
-      const half = trayHalf(tray, difficulty)
-      const x = trayAt(tray, puck.t, difficulty)
-      const push = (x - trayAt(tray, puck.t - STEP_MS, difficulty)) / dt
-      const near = Math.max(x - half, Math.min(x + half, puck.x))
-      collide(puck, near, tray.y, REACH, 0, push)
-    }
-    if (puck.vx === 0 && puck.vy === 0) continue
-    for (const bumper of board.bumpers) collide(puck, bumper.x, bumper.y, bumper.r + RADIUS, 105)
-    // Bandy na końcu i dwa razy, bo w narożniku odpychają się dwie. Dzięki temu nic nie wypycha krążka na zewnątrz.
-    for (let pass = 0; pass < 2; pass++) {
-      for (const segment of segments) {
-        const [ax, ay, bx, by] = segment
-        // Szybkie odrzucenie dalekich band, bo to najczęstsze liczenie w grze.
-        if (puck.x < Math.min(ax, bx) - REACH || puck.x > Math.max(ax, bx) + REACH) continue
-        if (puck.y < Math.min(ay, by) - REACH || puck.y > Math.max(ay, by) + REACH) continue
-        const [px, py] = nearest(segment, puck.x, puck.y)
-        collide(puck, px, py, REACH)
-      }
-    }
-    const cx = puck.x - board.cup[0]
-    const cy = puck.y - board.cup[1]
-    if (cx * cx + cy * cy < cup.radius * cup.radius) {
-      if (puck.vx * puck.vx + puck.vy * puck.vy < cup.speed * cup.speed) {
-        puck.doneAt = puck.t
-        puck.x = board.cup[0]
-        puck.y = board.cup[1]
-        puck.vx = puck.vy = 0
+  }
+  return true
+}
+
+/** Liczy ruch wszystkich krążków do chwili `until`, razem ze zderzeniami. Zmienia podany obiekt. */
+export function rollAll(turn: Turn, index: number, difficulty: number, until: number, solo = false): Turn {
+  const { pucks, passing } = turn
+  while (turn.t + STEP_MS <= until) {
+    turn.t += STEP_MS
+    for (const puck of pucks) if (puck.doneAt === null) step(puck, index, difficulty)
+    if (solo) continue
+    for (let i = 0; i < pucks.length; i++) {
+      for (let j = i + 1; j < pucks.length; j++) {
+        const a = pucks[i]!
+        const b = pucks[j]!
+        if (a.doneAt !== null || b.doneAt !== null) continue
+        const close = touching(a, b)
+        if (passing.has(pairKey(i, j))) {
+          if (!close) passing.delete(pairKey(i, j))
+        } else if (close && clash(a, b)) {
+          bounce(a, index)
+          bounce(b, index)
+        }
       }
     }
   }
-  return puck
+  return turn
 }
 
 const CELL = 2
@@ -256,7 +346,7 @@ export function progress(index: number, { x, y }: Pick<Puck, 'x' | 'y'>): number
   return Math.max(0, Math.min(99, Math.round(share * 100)))
 }
 
-const moving = (puck: Puck) => puck.doneAt === null && (puck.vx !== 0 || puck.vy !== 0)
+const moving = (puck: Puck) => puck.doneAt === null && !isStill(puck)
 
 /** Start tury: wszyscy naraz, a z góry wiadomo, kiedy ostatni krążek stanie. */
 function launch(state: State): State {
@@ -265,19 +355,25 @@ function launch(state: State): State {
       ? puck
       : { ...puck, ...(puck.aim ?? { vx: 0, vy: 0 }), t: state.clock, strokes: puck.strokes + 1, aim: null },
   )
-  const ghosts = pucks.map((puck) => ({ ...puck }))
+  const turn = startTurn({ ...state, pucks })
   let rollMs = 0
   do {
     rollMs += 100
-    for (const ghost of ghosts) roll(ghost, state.board, state.difficulty, state.clock + rollMs)
-  } while (rollMs < ROLL_MS && ghosts.some(moving))
+    rollAll(turn, state.board, state.difficulty, state.clock + rollMs, state.round === 1)
+  } while (rollMs < ROLL_MS && turn.pucks.some(moving))
   return { ...state, pucks, launchAt: state.time + READY_MS, rollMs }
 }
 
 /** Koniec tury: krążki stają tam, dokąd dojechały. */
 function settle(state: State): State {
   const clock = state.clock + state.rollMs
-  const pucks = state.pucks.map((puck) => ({ ...roll({ ...puck }, state.board, state.difficulty, clock), vx: 0, vy: 0 }))
+  const turn = rollAll(startTurn(state), state.board, state.difficulty, clock, state.round === 1)
+  const pucks = turn.pucks.map((puck, i) => ({
+    ...puck,
+    vx: 0,
+    vy: 0,
+    doneIn: puck.doneAt !== null && state.pucks[i]!.doneAt === null ? puck.doneAt - state.clock : puck.doneIn,
+  }))
   const left = pucks.filter((puck) => puck.doneAt === null).length
   const round = state.round + 1
   const aimUntil = state.time + aimMs(state.difficulty, round)
@@ -290,11 +386,14 @@ function settle(state: State): State {
   return { ...state, pucks, clock, round: over ? state.round : round, aimUntil, launchAt: null, overAt: over ? state.time : null }
 }
 
+/** Kto wpadł, ma co najmniej 100: po 100 za każde zaoszczędzone uderzenie. Przy tylu samo liczy się, kto wpadł w turze wcześniej. */
+export const cupScore = ({ strokes, doneIn }: Puck) => 100 * (MAX_ROUNDS + 1 - strokes) + 99 - Math.min(99, Math.floor(doneIn / 41))
+
 export const server = {
   init(players, difficulty, seed): State {
     const board = boardOf(seed)
     const [x, y] = BOARDS[board]!.tee
-    const still = { vx: 0, vy: 0, t: 0, strokes: 0, aim: null, doneAt: null, hits: 0, force: 0, bumped: false }
+    const still = { vx: 0, vy: 0, t: 0, strokes: 0, aim: null, doneAt: null, doneIn: 0, hits: 0, force: 0, bumped: false, knocks: 0, knockedBy: null }
     return {
       board,
       difficulty,
@@ -331,15 +430,12 @@ export const server = {
     return everyone || state.time >= state.aimUntil + GRACE_MS ? launch(state) : state
   },
 
-  /** Kto wpadł, ma ponad 100 i tym więcej, im mniej uderzeń. Reszta od 0 do 99 za przebytą drogę. */
+  /** Kto nie wpadł, ma od 0 do 99 za przebytą drogę. */
   scores(raw) {
     const { overAt, time, pucks, board } = raw as State
     if (overAt === null || time < overAt + FINALE_MS) return null
     return Object.fromEntries(
-      pucks.map((puck) => [
-        puck.id,
-        puck.doneAt === null ? progress(board, puck) : 100 + 10 * (MAX_ROUNDS + 1 - puck.strokes),
-      ]),
+      pucks.map((puck) => [puck.id, puck.doneAt === null ? progress(board, puck) : cupScore(puck)]),
     )
   },
 } satisfies SharedLogic

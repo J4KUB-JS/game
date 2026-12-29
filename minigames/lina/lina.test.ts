@@ -85,6 +85,17 @@ test('para sprawna wygrywa z bezczynną przed czasem', () => {
   expect(state.time).toBeLessThan(25_000)
 })
 
+test('para, która przegrywa, ciągnie mocniej', () => {
+  const start = server.tick(server.init(players, 5, 1), 1500)
+  const heave = (rope: number) => {
+    let state: State = { ...start, rope }
+    for (const id of ['p0', 'p2']) state = server.input(state, id, tap(0))
+    return rope - server.tick(state, GRACE_MS).rope
+  }
+  expect(heave(60)).toBeGreaterThan(heave(0) * 1.3)
+  expect(heave(-60)).toBeCloseTo(heave(0))
+})
+
 test('gdy nikt nic nie robi, po czasie jest remis', () => {
   expect(play(5, {}).scores).toEqual({ p0: 0, p1: 0, p2: 0, p3: 0 })
 })

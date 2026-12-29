@@ -247,6 +247,11 @@
   animation: miss 800ms ease-in forwards;
 }
 
+/* Strącone przez pudło. */
+.fallen {
+  animation: fallen 700ms ease-in forwards;
+}
+
 .cut {
   animation: cut 600ms ease-in forwards;
 }
@@ -434,6 +439,15 @@
   }
   to {
     transform: translateY(120cqh) rotate(50deg);
+  }
+}
+
+@keyframes fallen {
+  30% {
+    transform: translate(calc(var(--side) * 8cqw), -6cqw) rotate(calc(var(--side) * 20deg));
+  }
+  to {
+    transform: translate(calc(var(--side) * 45cqw), 110cqh) rotate(calc(var(--side) * 160deg));
   }
 }
 

@@ -1,0 +1,595 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: background 400ms;
+}
+
+.hurry {
+  background: #ffa552;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(100%, 480px);
+  padding: 4px 16px 0;
+}
+
+.title {
+  font: 400 1.5rem / 2rem var(--display);
+  white-space: nowrap;
+  animation: pop 260ms ease-out;
+}
+
+.clock {
+  min-width: 2.5rem;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+  font: 400 1.25rem / 1.6rem var(--display);
+}
+
+.hurry .clock {
+  background: var(--red);
+  color: #fff;
+}
+
+.race {
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  width: min(100%, 480px);
+  padding: 0 12px;
+}
+
+.race li {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-width: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 3px 3px;
+  border: 2.5px solid transparent;
+  border-radius: 10px;
+}
+
+.race .mine {
+  border-color: var(--ink);
+  background: #fff;
+}
+
+.race svg {
+  width: 26px;
+}
+
+.frame {
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 480px);
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+.partner {
+  margin-left: auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.race .mate {
+  border-color: var(--ink);
+  border-style: dashed;
+}
+
+.race span {
+  font: 400 1rem / 1.1 var(--display);
+}
+
+/* Plansza ma stałe proporcje i zawsze mieści się w całości. */
+.table {
+  position: relative;
+  width: min(98cqw, calc(100cqh * 9 / 11));
+  aspect-ratio: 9 / 11;
+  container-type: size;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.floor {
+  fill: #bfe3ff;
+}
+
+.tile {
+  fill: #a5d3fa;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.stool,
+.crate,
+.coin,
+.glass,
+.label {
+  stroke: var(--ink);
+  stroke-width: 0.7;
+}
+
+.stool {
+  fill: #7a4a24;
+}
+
+.cushion {
+  fill: #b97a3f;
+}
+
+.crate {
+  fill: #f0a83c;
+}
+
+.cap {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 0.5;
+}
+
+.shade {
+  fill: var(--ink);
+  opacity: 0.25;
+}
+
+.glass {
+  fill: #1f9d5c;
+}
+
+.label {
+  stroke-width: 0.5;
+}
+
+/* Butelka rośnie do samego wybuchu. */
+.bottle {
+  animation: swell 2s ease-in both;
+}
+
+.shake {
+  animation: shake 130ms linear infinite alternate;
+}
+
+.splash {
+  animation: foam 450ms ease-out forwards;
+}
+
+.foamInk {
+  fill: var(--ink);
+}
+
+.foam {
+  fill: #fff;
+}
+
+.coin {
+  fill: #ffe45c;
+}
+
+.icon {
+  fill: var(--ink);
+}
+
+.prize {
+  animation: hover 500ms ease-in-out infinite alternate;
+}
+
+.red {
+  fill: var(--red);
+  opacity: 0.45;
+}
+
+.soon {
+  fill: #f08a12;
+  animation: soon 300ms ease-in-out infinite alternate;
+}
+
+.beer {
+  fill: #f08a12;
+  stroke: #ffb93f;
+  stroke-width: 0.6;
+}
+
+.doll {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 0;
+  height: 0;
+}
+
+.doll > div {
+  position: absolute;
+  left: -6.2cqw;
+  bottom: -5cqw;
+  width: 12.4cqw;
+}
+
+.self {
+  z-index: 2;
+}
+
+/* Podkładka pod nogami: ja i partner. */
+.base {
+  position: absolute;
+  left: -5cqw;
+  top: 0.6cqw;
+  width: 10cqw;
+  height: 5cqw;
+  border: 2.5px solid #fff;
+  border-radius: 50%;
+  opacity: 0.85;
+}
+
+.pointer {
+  position: absolute;
+  left: -7px;
+  top: -12.5cqw;
+  border: 7px solid transparent;
+  border-top: 10px solid var(--ink);
+  animation: point 350ms ease-in-out infinite alternate;
+}
+
+.ghost {
+  opacity: 0.45;
+}
+
+.dizzy > div {
+  animation: dizzy 300ms linear infinite;
+}
+
+.safe > div {
+  animation: blink 160ms linear infinite alternate;
+}
+
+.loss {
+  position: absolute;
+  z-index: 3;
+  translate: -50% -50%;
+  color: var(--red);
+  -webkit-text-stroke: 5px #fff;
+  paint-order: stroke;
+  font: 400 1.5rem / 1 var(--display);
+  pointer-events: none;
+  animation: loss 900ms ease-out forwards;
+}
+
+.great {
+  --look: #ffe45c;
+}
+
+.bad {
+  --look: #fff;
+}
+
+.note {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 1%;
+  padding: 4px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: var(--look);
+  font: 400 1.125rem / 1.2 var(--display);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: note 1100ms ease-out forwards;
+}
+
+.podium {
+  list-style: none;
+  position: absolute;
+  z-index: 4;
+  left: 4%;
+  right: 4%;
+  top: 34%;
+  margin: 0;
+  padding: 14px 8px;
+  display: flex;
+  justify-content: center;
+  gap: min(12px, 2cqw);
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  font: 400 1.5rem / 1.3 var(--display);
+  animation: pop 260ms ease-out;
+}
+
+.podium li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.podium svg {
+  width: min(56px, 17cqw);
+}
+
+.podium li:first-child svg {
+  width: min(78px, 22cqw);
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  top: -20%;
+  width: 12px;
+  height: 18px;
+  background: var(--blue);
+  animation: confetti 1200ms ease-in both;
+}
+
+.confetti i:nth-child(3n) {
+  background: var(--red);
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: #fff;
+}
+
+.podium li > span:last-child {
+  white-space: nowrap;
+  font-size: 0.9375rem;
+}
+
+/* Krzyżak pod lewym kciukiem. Dotyk łapie całe koło, także między strzałkami. */
+.pad {
+  position: relative;
+  flex: none;
+  width: clamp(116px, 21vh, 160px);
+  aspect-ratio: 1;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  touch-action: none;
+}
+
+.pad i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pad i::before {
+  content: '';
+  position: absolute;
+  left: 34%;
+  top: 5%;
+  width: 32%;
+  height: 28%;
+  background: var(--ink);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.pad .pressed::before {
+  background: var(--red);
+  scale: 1.2;
+}
+
+.goal {
+  fill: rgb(255 255 255 / 0.5);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  stroke-dasharray: 2.2 1.4;
+}
+
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 480px);
+  justify-content: space-between;
+  padding: 4px 12px 10px;
+}
+
+.info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 400 1.25rem / 1 var(--display);
+}
+
+.stat svg {
+  width: 34px;
+}
+
+.fire {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: clamp(92px, 27vw, 118px);
+  height: 92px;
+  touch-action: none;
+  padding: 0;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink);
+  font: 400 1.75rem / 1 var(--display);
+}
+
+.fire svg {
+  width: 46px;
+}
+
+.fire:active {
+  transform: scale(0.94);
+}
+
+.none {
+  opacity: 0.45;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.3);
+  }
+}
+
+@keyframes point {
+  to {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes note {
+  from {
+    transform: translateX(-50%) scale(0.5);
+  }
+  20% {
+    transform: translateX(-50%) scale(1.15);
+  }
+  35%,
+  80% {
+    transform: translateX(-50%);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -20px);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti {
+  to {
+    transform: translateY(150cqh) rotate(540deg);
+  }
+}
+
+@keyframes swell {
+  from {
+    transform: scale(0.75);
+  }
+  to {
+    transform: scale(1.3);
+  }
+}
+
+@keyframes shake {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes foam {
+  from {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes hover {
+  to {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes soon {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 0.8;
+  }
+}
+
+@keyframes dizzy {
+  25% {
+    transform: rotate(-16deg);
+  }
+  75% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@keyframes loss {
+  from {
+    transform: scale(1.6);
+  }
+  to {
+    transform: translateY(-34px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+
+  .shake,
+  .bottle,
+  .prize,
+  .pointer,
+  .title,
+  .dizzy > div {
+    animation: none;
+  }
+
+  .dizzy > div {
+    opacity: 0.5;
+  }
+}

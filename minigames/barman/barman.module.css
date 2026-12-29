@@ -461,16 +461,31 @@
   opacity: 0.3;
 }
 
-/* Tacka barmana napełnia się, aż można rzucić. */
-.ammo {
+/* Dwie rzeczy na tacce barmana. Wybrana napełnia się, aż można rzucić. */
+.hand {
   --wait: 0;
   flex: none;
-  width: 88px;
+  display: flex;
+  gap: 8px;
+}
+
+.ammo {
+  flex: none;
+  width: min(84px, 23vw);
   height: 66px;
+  padding: 0;
+  color: var(--ink);
+  opacity: 0.6;
+  transform: scale(0.88);
   background: linear-gradient(to top, #fff calc((1 - var(--wait)) * 100%), #b9a48c 0);
 }
 
-.ammo.loaded {
+.ammo.chosen {
+  opacity: 1;
+  transform: none;
+}
+
+.loaded .chosen {
   background: #ffe45c;
 }
 
@@ -493,32 +508,42 @@
   line-height: 1.2;
 }
 
-/* Dwa następne rzuty, żeby barman mógł planować. */
-.queue {
-  display: flex;
-  gap: 6px;
-}
-
-.queue > div {
-  width: 44px;
-  height: 44px;
-  border-width: 3px;
-  border-radius: 12px;
-  box-shadow: 0 3px 0 var(--ink);
-}
-
-.queue .towar {
-  width: 28px;
-}
-
-.queue .beczka,
-.queue .taca {
-  width: 33px;
-}
-
-.shell .towar > i,
-.queue .towar > i {
+.shell .towar > i {
   display: none;
+}
+
+/* Po grze: kto oberwał najczęściej. */
+.victim {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  padding: 12px 18px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #fff;
+  color: var(--ink);
+  text-align: center;
+  font-weight: 800;
+  white-space: nowrap;
+  animation: pop 260ms ease-out;
+}
+
+.victim > div {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.victim svg {
+  display: block;
+  width: 64px;
+  margin: 0 auto;
+}
+
+.victim b {
+  font: 400 1.75rem / 1.2 var(--display);
 }
 
 /* Ślad dokładnie tam, gdzie dotknął palec. */

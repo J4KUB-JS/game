@@ -718,3 +718,18 @@
     animation: none;
   }
 }
+
+/* Wycelowany strzał, który czeka na resztę. */
+.ready {
+  opacity: 0.55;
+}
+
+.podium small {
+  font-size: 0.75rem;
+}
+
+.podium li > span:last-of-type {
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 700;
+}

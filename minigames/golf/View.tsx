@@ -8,12 +8,16 @@ import {
   RADIUS,
   boardOf,
   progress,
+  cupScore,
   roll,
+  rollAll,
+  startTurn,
   trayAt,
   trayHalf,
   type Puck,
   type Shot,
   type State,
+  type Turn,
 } from './logic.ts'
 import { sound, unlock } from './sound.ts'
 import css from './golf.module.css'
@@ -68,8 +72,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   latest.current = state
 
   // Wszystkie strzały są znane przed startem, więc telefon sam toczy krążki tymi samymi wzorami co serwer.
-  const bodies = useRef(new Map<string, Puck>())
-  const seen = useRef({ hits: 0, home: false })
+  const turn = useRef<Turn>({ t: 0, pucks: [], passing: new Set() })
+  const seen = useRef({ hits: 0, knocks: 0, home: false })
 
   const say = (text: string, look: Ton) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
   const burst = (x: number, y: number, big: boolean) => {
@@ -90,8 +94,8 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   // Nowa tura albo start krążków: bierzemy ich stan z serwera.
   useEffect(() => {
     if (!state) return
-    bodies.current = new Map(state.pucks.map((puck) => [puck.id, { ...puck }]))
-    const mine = bodies.current.get(me.id)
+    turn.current = startTurn(state)
+    const mine = turn.current.pucks.find((puck) => puck.id === me.id)
     if (rolling) {
       locked.current = null
       aim.current = null
@@ -141,9 +145,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       board.trays.forEach((tray, i) => {
         trays.current[i]?.setAttribute('transform', `translate(${trayAt(tray, at, difficulty)} ${tray.y})`)
       })
-      const mine = bodies.current.get(me.id)
-      for (const [id, body] of bodies.current) {
-        roll(body, index, difficulty, at)
+      // W czasie celowania zegar stoi, więc nic się nie rusza.
+      rollAll(turn.current, index, difficulty, at, latest.current!.round === 1)
+      const mine = turn.current.pucks.find((puck) => puck.id === me.id)
+      for (const body of turn.current.pucks) {
+        const { id } = body
         const element = dots.current.get(id)
         if (!element) continue
         const { x, y } = body
@@ -160,6 +166,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         else sound.knock(mine.force)
         navigator.vibrate?.(mine.bumped ? 25 : 8)
         if (mine.bumped || mine.force > 60) burst(mine.x, mine.y, false)
+      }
+      if (mine.knocks > seen.current.knocks) {
+        seen.current.knocks = mine.knocks
+        sound.clash(mine.force)
+        navigator.vibrate?.([20, 20, 30])
+        burst(mine.x, mine.y, false)
+        const name = players.find((player) => player.id === mine.knockedBy)?.name
+        if (mine.doneAt === null) say(`Bum! ${name}`, 'ok')
       }
       if (mine.doneAt !== null && !seen.current.home) {
         seen.current.home = true
@@ -269,11 +283,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     lock()
   }
 
-  // Kto już siedzi w kuflu, od najmniejszej liczby uderzeń. Przy remisie najpierw ja.
+  // Kto już siedzi w kuflu, w kolejności wyniku. Przy remisie najpierw ja.
   const settled = !!state && !rolling
   const finished = (state?.pucks ?? [])
     .filter((puck) => puck.doneAt !== null)
-    .sort((a, b) => a.strokes - b.strokes || Number(b.id === me.id) - Number(a.id === me.id))
+    .sort((a, b) => cupScore(b) - cupScore(a) || Number(b.id === me.id) - Number(a.id === me.id))
   const rivals = finished.filter((puck) => puck.id !== me.id)
   useEffect(() => {
     // `strokes` w celowaniu to tura, która właśnie się skończyła.
@@ -295,13 +309,13 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   }, [over])
 
   const mineDone = finished.find((puck) => puck.id === me.id)
-  const place = mineDone ? 1 + finished.filter((puck) => puck.strokes < mineDone.strokes).length : 0
+  const place = mineDone ? 1 + finished.filter((puck) => cupScore(puck) > cupScore(mineDone)).length : 0
   const title = over ? (place === 1 ? 'Wygrywasz!' : place ? `Miejsce ${place}.` : 'Koniec gry!') : ''
   const waiting = (state?.pucks ?? []).filter((puck) => puck.doneAt === null && !puck.aim).length
   const hint = home
     ? 'Czekamy na resztę'
     : rolling
-      ? 'Toczy się!'
+      ? round === 2 ? 'Uwaga, zderzenia!' : 'Toczy się!'
       : ready
         ? waiting ? `Czekamy na ${waiting}` : 'Gotowe!'
         : 'Ciągnij: im dalej, tym mocniej'
@@ -443,6 +457,10 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                   {player.id === me.id ? 'Ty' : player.name}
                 </Imie>
                 <span>{puck.strokes} ud.</span>
+                {/* Przy tylu samo uderzeniach widać, kto wpadł szybciej. */}
+                {finished.filter((other) => other.strokes === puck.strokes).length > 1 && (
+                  <small>{(puck.doneIn / 1000).toFixed(1).replace('.', ',')} s</small>
+                )}
               </li>
             )
           })}
