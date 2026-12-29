@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { minigames } from '../../minigames/index.ts'
+import { AUTHORS } from '../shared/autorzy.ts'
 import { playable } from '../shared/layouts.ts'
 import type { Layout } from '../shared/minigame.ts'
 import type { Stake } from '../shared/round.ts'
@@ -50,16 +51,19 @@ export function Wheel(props: ScreenProps) {
       <p className={css.round}>
         Runda {state.round} z {state.rounds}
       </p>
-      <h1 className={css.reel} aria-label={reel.at(-1)?.name}>
-        <span className={css.strip} style={{ '--steps': Math.max(0, reel.length - 1) } as CSSProperties}>
-          {reel.map((game, i) => (
-            <span key={i}>
-              <Ikona id={game.id} />
-              {game.name}
-            </span>
-          ))}
-        </span>
-      </h1>
+      <div className={css.reelBox}>
+        <h1 className={css.reel} aria-label={reel.at(-1)?.name}>
+          <span className={css.strip} style={{ '--steps': Math.max(0, reel.length - 1) } as CSSProperties}>
+            {reel.map((game, i) => (
+              <span key={i}>
+                <Ikona id={game.id} />
+                {game.name}
+              </span>
+            ))}
+          </span>
+        </h1>
+        {AUTHORS[state.gameId] && <p className={css.author}>by {AUTHORS[state.gameId]}</p>}
+      </div>
       <div className={css.wheelBox} aria-hidden>
         <div className={css.pointer} />
         <div className={css.hub} />

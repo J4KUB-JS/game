@@ -38,6 +38,25 @@
   max-width: calc(100% - 8px);
 }
 
+.reelBox {
+  position: relative;
+  width: 100%;
+}
+
+/* Naklejka na rogu bębna. Czeka, aż stanie, i nie zabiera miejsca kołu. */
+.author {
+  position: absolute;
+  right: 6px;
+  bottom: -24px;
+  padding: 2px 12px 3px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  font-weight: 800;
+  rotate: -3deg;
+  animation: reveal 0.3s 2.6s backwards;
+}
+
 .strip {
   display: flex;
   flex-direction: column;
@@ -200,6 +219,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .strip,
+  .author,
   .wheel,
   .stake,
   .lineup {
