@@ -18,6 +18,8 @@ export interface HudStan {
   tabliczkaTon: '' | 'hot' | 'end'
   item: Przedmiot | null
   losowanie: boolean
+  /** Przedmiot, który właśnie leci z przycisku do wózka. Nowe `n` to nowy rzut. */
+  rzut?: { n: number; co: Przedmiot } | null
   podpowiedz: string
   dobrze: boolean
   okrzyk: { n: number; text: string; kolor: string; ms: number } | null
@@ -56,6 +58,10 @@ export function krzywa(o: number) {
 const LUK = { pusty: '#5a628c', start: 0.1, dlugosc: 0.25, krok: 0.275 }
 const DRAZEK = { r: 50, dol: 34 }
 
+/** Kiedy łuk ostatnio przeskoczył na wyższy poziom. */
+const skok = { poziom: 0, kiedy: -Infinity }
+const SKOK_MS = 260
+
 /** Ładunek driftu pod wózkiem i drążek pod kciukiem. Rysuj po świecie, `p` to miejsce wózka na ekranie. */
 export function rysujSter(
   { x: g, W, H, D, calm }: Kamera,
@@ -66,6 +72,8 @@ export function rysujSter(
   demo: boolean,
 ) {
   const lvl = me.drift ? poziom(me.charge) : 0
+  if (lvl > skok.poziom) skok.kiedy = now
+  skok.poziom = lvl
   g.save()
   g.setTransform(D, 0, 0, D, 0, 0)
   g.globalAlpha = 1
@@ -75,21 +83,34 @@ export function rysujSter(
   // Uśmiech pod wózkiem: trzy części to trzy poziomy zrywu.
   if (p && me.drift && me.spin <= 0) {
     const k = W / 360
+    // Świeży poziom: łuk na chwilę rośnie, bieleje i puszcza falę.
+    const minelo = ogranicz((now - skok.kiedy) / SKOK_MS)
+    const puls = calm ? 0 : (1 - minelo) ** 2
     const luk = (od: number, ile: number, grubosc: number, kolor: string) => {
       g.lineWidth = grubosc
       g.strokeStyle = kolor
       g.beginPath()
-      g.ellipse(p.x, p.y - 2 * k, 66 * k, 22 * k, 0, Math.PI * (1 - od), Math.PI * (1 - ile), true)
+      g.ellipse(p.x, p.y - 2 * k, 66 * k * (1 + 0.2 * puls), 22 * k * (1 + 0.3 * puls), 0, Math.PI * (1 - od), Math.PI * (1 - ile), true)
       g.stroke()
     }
-    luk(0.1, 0.9, 17, INK)
+    if (lvl && puls > 0) {
+      g.globalAlpha = puls
+      g.lineWidth = 9 * puls
+      g.strokeStyle = SP[lvl]!
+      g.beginPath()
+      g.ellipse(p.x, p.y - 2 * k, (70 + 50 * minelo) * k, (24 + 20 * minelo) * k, 0, 0, 2 * Math.PI)
+      g.stroke()
+      g.globalAlpha = 1
+    }
+    luk(0.1, 0.9, 19 + 6 * puls, INK)
     for (let i = 0; i < 3; i++) {
       const prog = i ? LEVEL[i - 1]! : 0
       const pelne = ogranicz((me.charge - prog) / (LEVEL[i]! - prog))
       const od = LUK.start + i * LUK.krok
-      luk(od, od + LUK.dlugosc, 9, LUK.pusty)
-      const grubosc = lvl === 3 && !calm ? 10 + 2 * Math.sin(now / 45) : 9
+      luk(od, od + LUK.dlugosc, 11, LUK.pusty)
+      const grubosc = (lvl === 3 && !calm ? 12 + 2 * Math.sin(now / 45) : 11) + 6 * puls
       if (pelne > 0.02) luk(od, miedzy(od, od + LUK.dlugosc, pelne), grubosc, SP[lvl === 3 ? 3 : i + 1]!)
+      if (i < lvl && puls > 0.35) luk(od, od + LUK.dlugosc, 5 + 5 * puls, '#fff')
     }
   }
 
@@ -131,6 +152,8 @@ export function rysujSter(
 
 const NAZWA: Record<Przedmiot, string> = { kebab: 'Kebab', piwo: 'Piwo', kapsel: 'Kapsel', ochrona: 'Ochrona' }
 const PRZEDMIOTY = Object.keys(NAZWA) as Przedmiot[]
+/** Trzy obroty bębna. Zwalnia, ale nie staje, bo wynik wskakuje osobno. */
+const BEBEN = [...PRZEDMIOTY, ...PRZEDMIOTY, ...PRZEDMIOTY, PRZEDMIOTY[0]!]
 
 const ZABKI = Array.from({ length: 24 }, (_, i) => {
   const kat = (i / 24) * 2 * Math.PI
@@ -242,7 +265,7 @@ function Koniec({ miejsce, ile, czas, reszta, bg, ink }: NonNullable<HudStan['ko
 
 /** Wszystko nad płótnem. Nic tu nie łapie dotyku. */
 export const Hud = memo(function Hud({ ref, ...hud }: HudStan & { ref?: Ref<HudRuch> }) {
-  const { gracze, miejsce, ile, zmiana, item, losowanie, okrzyk, koniec } = hud
+  const { gracze, miejsce, ile, zmiana, item, losowanie, okrzyk, koniec, rzut } = hud
   const pasek = useRef<HTMLDivElement>(null)
   const babel = useRef<HTMLDivElement>(null)
   /** Gdzie teraz stoją postacie na pasku, żeby przesuwały się płynnie. */
@@ -341,13 +364,12 @@ export const Hud = memo(function Hud({ ref, ...hud }: HudStan & { ref?: Ref<HudR
 
       {!koniec && ja && (
         <div
-          className={`${css.przycisk} ${losowanie ? css.losuje : item ? css.pelny : ''}`}
+          className={`${css.przycisk} ${losowanie ? css.losuje : item ? css.pelny : rzut ? css.wcisniety : ''}`}
           style={{ width: PRZYCISK.bok, height: PRZYCISK.bok, right: PRZYCISK.prawo, bottom: PRZYCISK.dol }}
         >
           {losowanie ? (
             <div className={css.beben}>
-              {/* Pierwszy rysunek jest też na końcu, żeby pętla się nie zacinała. */}
-              {[...PRZEDMIOTY, PRZEDMIOTY[0]!].map((co, i) => (
+              {BEBEN.map((co, i) => (
                 <Rysunek key={i} co={co} />
               ))}
             </div>
@@ -359,6 +381,22 @@ export const Hud = memo(function Hud({ ref, ...hud }: HudStan & { ref?: Ref<HudR
               </>
             )
           )}
+        </div>
+      )}
+
+      {rzut && !koniec && ja && (
+        <div key={rzut.n} aria-hidden="true">
+          <i className={css.uderzenie} style={{ width: PRZYCISK.bok, height: PRZYCISK.bok, right: PRZYCISK.prawo, bottom: PRZYCISK.dol }} />
+          <div className={css.lotBok}>
+            <div className={css.lotGora}>
+              <span
+                className={css.lot}
+                style={{ width: PRZYCISK.bok, height: PRZYCISK.bok, right: PRZYCISK.prawo, bottom: PRZYCISK.dol }}
+              >
+                <Rysunek co={rzut.co} />
+              </span>
+            </div>
+          </div>
         </div>
       )}
 

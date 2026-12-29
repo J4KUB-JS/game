@@ -9,18 +9,20 @@ export const TUNE = {
   driftIn: 0.66,
   driftHold: 0.08,
   /** Ile prędkości zostaje poza jezdnią. */
-  offV: 0.5,
+  offV: 0.6,
   wall: 1.45,
+  /** Sekundy podskoku na wejściu w drift. */
+  hop: 0.26,
   /** Sekundy lotu nad garbem i bączka po trafieniu. */
   air: 0.6,
-  spin: 0.85,
+  spin: 1,
   /** Tyle sekund po trafieniu nic mnie nie rusza. */
   safe: 3.5,
 }
 /** Sekundy driftu na kolejne poziomy. */
 export const LEVEL: [number, number, number] = [0.5, 1.05, 1.7]
 /** Zryw za poziom driftu: sekundy i prędkość. */
-const ZRYW = { 1: [0.35, 72], 2: [0.65, 75], 3: [1.2, 80] } as const
+const ZRYW = { 1: [0.6, 72], 2: [1, 76], 3: [1.6, 80] } as const
 
 export type EvTyp = 'drift' | 'level' | 'zoom' | 'pad' | 'jump' | 'land' | 'trick' | 'wall' | 'slip' | 'rocket' | 'lap' | 'finish'
 
@@ -140,7 +142,7 @@ function kieruj(k: Kierowca, dt: number, steer: number, c: number, ahead: number
       k.charge = 0
       k.ease = 0
       k.out = 0
-      k.hop = 0.18
+      k.hop = TUNE.hop
       zdarz('drift')
     }
   } else {
@@ -186,7 +188,7 @@ export function jedz(tor: Tor, k: Kierowca, dt: number, steer: number, opcje: { 
   k.hop = Math.max(0, k.hop - dt)
   if (k.air > 0) {
     k.air = Math.max(0, k.air - dt)
-    k.hop = (0.18 * k.air) / TUNE.air
+    k.hop = (TUNE.hop * k.air) / TUNE.air
     if (!k.air) {
       if (k.trick) zryw(k, 0.6, 75)
       zdarz(k.trick ? 'trick' : 'land')
@@ -200,7 +202,7 @@ export function jedz(tor: Tor, k: Kierowca, dt: number, steer: number, opcje: { 
   } else {
     const pace = Math.min(1.15, k.v / VM)
     // Siła wyrzucająca z zakrętu: na średniej trudności jak w prototypie.
-    const push = (c / 4) * TUNE.push * (0.72 + 0.32 * hard + 0.68 * hard ** 2) * (1 + 0.3 * handicap) * pace * pace
+    const push = (c / 4) * TUNE.push * (0.72 + 0.32 * hard + 0.5 * hard ** 2) * (1 + 0.3 * handicap) * pace * pace
     let want = VM
     let side: number
     if (over) {

@@ -2,9 +2,9 @@ import { seededRandom } from '../../src/shared/random.ts'
 import type { Tor } from './typy.ts'
 
 /** Długość odcinka toru w jednostkach świata. */
-export const SEG = 200
+export const SEG = 165
 /** Zwykła prędkość w odcinkach na sekundę. */
-export const VM = 60
+export const VM = 58
 /** Boki, na których w każdym rzędzie leżą torby. */
 export const BOKI = [-0.66, -0.22, 0.22, 0.66]
 

@@ -1,9 +1,17 @@
 import { poziom } from './fizyka.ts'
 import type { Znak } from './siec.ts'
-import type { Scena, Tor } from './typy.ts'
+import type { Przedmiot, Scena, Tor } from './typy.ts'
+
+/** Co robi przedmiot, zanim gracz użyje go pierwszy raz. */
+const CO_ROBI: Record<Przedmiot, string> = {
+  kebab: 'Stuknij: turbo!',
+  piwo: 'Stuknij: rozlej za sobą!',
+  kapsel: 'Stuknij: rzuć w rywala!',
+  ochrona: 'Stuknij: naślij na lidera!',
+}
 
 /** Czego gracz już próbował. Pamięta do odświeżenia strony, żeby w kolejnej rundzie nie uczyć go od nowa. */
-const umie = { skret: false, drift: false, przedmiot: false, skok: false, unik: false }
+const umie = { skret: false, drift: false, przedmiot: new Set<Przedmiot>(), skok: false, unik: false }
 
 /** Nauka przez robienie: jedna podpowiedź naraz, aż do pierwszego dobrego ruchu. */
 export function stworzNauke(tor: Tor) {
@@ -17,12 +25,12 @@ export function stworzNauke(tor: Tor) {
     get demo() {
       return !umie.skret
     },
-    znak(typ: Znak) {
+    znak(typ: Znak, czym?: Przedmiot) {
       if (typ === 'zoom' && !umie.drift) {
         umie.drift = true
         praise = { text: 'Tak się to robi!', till: performance.now() + 900 }
       }
-      if (typ === 'use') umie.przedmiot = true
+      if (typ === 'use' && czym) umie.przedmiot.add(czym)
       if (typ === 'trick') umie.skok = true
       if (typ === 'dodge') umie.unik = true
     },
@@ -48,9 +56,9 @@ export function stworzNauke(tor: Tor) {
         const { c } = tor.at(me.d + 14)
         if (Math.abs(c) > 1.6) return { text: `Mocno w ${c > 0 ? 'prawo' : 'lewo'} i trzymaj!` }
       }
-      if (!umie.przedmiot && me.item) {
+      if (me.item && !umie.przedmiot.has(me.item)) {
         itemFor += dt
-        if (itemFor < 7) return { text: 'Stuknij w żółte kółko!' }
+        if (itemFor < 12) return { text: CO_ROBI[me.item] }
       }
       return null
     },

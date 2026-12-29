@@ -63,6 +63,7 @@ export function stworzWyscig({ me, players, difficulty, handicap, seed, run, now
     box: tor.BOX.flatMap((d) => [-0.66, -0.22, 0.22, 0.66].map((x) => ({ d, x, off: 0 }))),
     shake: 0,
     flash: 0,
+    cios: 0,
     warnTill: 0,
     bits: [],
   }
@@ -160,7 +161,7 @@ export function stworzWyscig({ me, players, difficulty, handicap, seed, run, now
     const moving = state!.ms > 0
     const d = w.d + (moving ? w.v * old : 0)
     const x = clamp(w.x + (moving ? w.vx * old * 0.6 : 0), -1.45, 1.45)
-    if (w.drift && !k.drift && k.air <= 0) k.hop = 0.18
+    if (w.drift && !k.drift && k.air <= 0) k.hop = TUNE.hop
     k.v = w.v
     if (Math.abs(d - k.d) > 25) {
       k.d = d
@@ -181,7 +182,7 @@ export function stworzWyscig({ me, players, difficulty, handicap, seed, run, now
     k.item = w.item
     k.done = w.done
     k.off = Math.abs(k.x) > 1.05 && k.air <= 0
-    k.hop = k.air > 0 ? (0.18 * k.air) / TUNE.air : Math.max(0, k.hop - dt)
+    k.hop = k.air > 0 ? (TUNE.hop * k.air) / TUNE.air : Math.max(0, k.hop - dt)
     const lean = w.drift ? w.drift * (0.75 + 0.35 * clamp(w.steer * w.drift, 0, 1)) : w.steer * 0.45
     k.lean += (lean - k.lean) * Math.min(1, dt * 9)
   }
@@ -220,7 +221,7 @@ export function stworzWyscig({ me, players, difficulty, handicap, seed, run, now
       if (bag.off > 0 || Math.abs(tor.gap(k.d, bag.d)) >= 1.4 || Math.abs(k.x - bag.x) >= 0.27) continue
       bag.off = 1.6
       if (k.item || roll > 0) continue
-      roll = 0.7
+      roll = 0.9
       znak('box')
     }
 

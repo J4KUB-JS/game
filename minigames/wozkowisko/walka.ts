@@ -120,7 +120,7 @@ export function strzel(state: State, k: Wozek, kind: Strzal['kind'], to: Wozek |
   const gap = to ? Math.max(0, to.d - k.d) : 0
   const human = to && !to.bot
   // Człowiek dostaje czas na unik, a gdy cel jest daleko, strzał i tak ma zdążyć przed metą.
-  const eta = !to ? 0 : human ? clamp(gap / 45, mix(1.5, 1.15, hardOf(state)), 4) : clamp(gap / (kind === 'kapsel' ? 60 : 75), 0.35, 4)
+  const eta = !to ? 0 : human ? clamp(gap / 45, mix(1.5, 1.15, hardOf(state)), 4) : clamp(gap / (kind === 'kapsel' ? 45 : 55), 1.1, 4)
   state.shots.push({ id: state.nr++, kind, by: k.id, to: to?.id ?? '', d: k.d + 2, x: k.x, t: 0, eta })
   oglos(state, { typ: 'strzal', id: to?.id ?? '', by: k.id, czym: kind })
   // Boty nie dokładają się do strzału, który już leci.

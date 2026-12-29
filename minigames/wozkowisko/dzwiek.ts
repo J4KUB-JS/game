@@ -1,6 +1,6 @@
 // Dźwięk i wibracje Wózkowiska. Wszystko liczy na żywo WebAudio, bez plików, a melodia jest własna.
 
-import { poziom, type EvTyp } from './fizyka.ts'
+import { poziom, TUNE, type EvTyp } from './fizyka.ts'
 import { VM } from './tor.ts'
 import type { Aktor } from './typy.ts'
 
@@ -106,9 +106,10 @@ const OSTATNIE_OKRAZENIE: Fanfara = [
 
 /** Wibracje w milisekundach. iPhone ich nie ma, więc to tylko dodatek. */
 const WIBRACJE: Partial<Record<Efekt, (n: number) => number | number[]>> = {
-  drift: () => 10,
-  level: (n) => 8 + n * 5,
-  zoom: (n) => 15 * n,
+  // Drugie stuknięcie wypada w chwili lądowania.
+  drift: () => [10, Math.round(TUNE.hop * 1000) - 10, 24],
+  level: (n) => (n === 1 ? 16 : n === 2 ? [18, 35, 24] : [20, 30, 24, 30, 55]),
+  zoom: (n) => 25 + 25 * n,
   pad: () => 14,
   jump: () => 12,
   land: () => 25,
@@ -118,16 +119,18 @@ const WIBRACJE: Partial<Record<Efekt, (n: number) => number | number[]>> = {
   lap: () => [20, 40, 20],
   finish: (n) => (n < 4 ? [40, 40, 40, 40, 120] : 60),
   box: () => 10,
-  got: () => 12,
-  use_kebab: () => [20, 20, 50],
-  use_piwo: () => 12,
-  use_kapsel: () => 12,
-  use_ochrona: () => 12,
+  got: () => [12, 25, 28],
+  use_kebab: () => [20, 60, 90],
+  use_piwo: () => [14, 80, 35],
+  use_kapsel: () => [14, 80, 45],
+  use_ochrona: () => [30, 60, 30, 60, 40],
   aim: () => [30, 40, 30],
   shield: () => 20,
-  spin: () => [60, 30, 90],
+  spin: () => [110, 50, 60, 70, 40],
   bump: () => 8,
   start: () => 12,
+  // Tylko mój celny rzut, cudze trafienia ręki nie ruszają.
+  hitfar: (v) => (v === 1 ? [25, 30, 60] : 0),
 }
 
 function wibruj(nazwa: Efekt, n: number) {
@@ -434,6 +437,15 @@ export function stworzDzwiek(): Dzwiek {
     gain.setTargetAtTime(1, od + t, 0.16)
   }
 
+  /** Uderzenie: szybki zjazd w dół. Zaczyna wysoko, bo głośnik telefonu samego basu nie zagra. */
+  function kop(v: number, po = 0, f = 260) {
+    ton(f, { t: 0.2, typ: 'sine', v, do: 48, po })
+    szum(0.045, v * 0.55, { od: 1300, do: 350, filtr: 'lowpass', po })
+  }
+
+  /** Świst zamachu przed rzutem. */
+  const zamach = () => szum(0.14, 0.2, { od: 500, do: 2600, q: 2 })
+
   function ladowanie() {
     szum(0.12, 0.4, { od: 420, do: 180, filtr: 'lowpass' })
     ton(110, { t: 0.14, typ: 'sine', v: 0.35, do: 50 })
@@ -442,17 +454,24 @@ export function stworzDzwiek(): Dzwiek {
 
   const EFEKTY: Record<Efekt, (n: number) => void> = {
     drift() {
-      szum(0.12, 0.22, { od: 900, do: 1500, q: 3 })
-      ton(190, { t: 0.09, v: 0.2, do: 320 })
+      ton(210, { t: 0.13, v: 0.22, do: 430 })
+      szum(0.1, 0.14, { od: 700, do: 1700, q: 2 })
+      // Lądowanie: łup, zadarcie opon i brzęk koszyka.
+      kop(0.3, TUNE.hop, 230)
+      szum(0.2, 0.3, { od: 1500, do: 900, q: 4, po: TUNE.hop })
+      nuty([1730, 2480], 0.03, { t: 0.08, v: 0.045, po: TUNE.hop })
     },
     level(n) {
-      const f = [784, 988, 1319][n - 1] ?? 784
-      ton(f, { t: 0.1, typ: 'square', v: 0.07 })
-      ton(f * 1.5, { t: 0.22, v: 0.13, po: 0.05 })
-      if (n === 3) ton(f * 2, { t: 0.3, v: 0.1, po: 0.11 })
+      // Jedna nuta, dwie, a na końcu cały akord z iskrami.
+      const kolejne = [[784], [880, 1319], [988, 1480, 1976]][n - 1] ?? [784]
+      kop(0.14 + 0.08 * n)
+      nuty(kolejne, 0.06, { t: 0.14, typ: 'square', v: 0.075 })
+      nuty(kolejne, 0.06, { t: 0.2 + 0.08 * n, v: 0.13 })
+      if (n === 3) szum(0.35, 0.13, { od: 7000, do: 4500, filtr: 'highpass', po: 0.12 })
     },
     zoom(n) {
-      przycisz(0.5, 0.3)
+      przycisz(0.35, 0.25 + 0.15 * n)
+      kop(0.3 + 0.1 * n, 0, 300)
       ton(170, { t: 0.3 + 0.12 * n, typ: 'sawtooth', v: 0.13, do: 480 + 260 * n })
       szum(0.35 + 0.15 * n, 0.16 + 0.05 * n, { od: 500, do: 3600 })
       if (n === 3) trabka(1047, 0.22, 0.05, 0.05)
@@ -503,29 +522,46 @@ export function stworzDzwiek(): Dzwiek {
       szum(0.13, 0.3, { od: 1100, do: 420, q: 0.8 })
       ton(240, { t: 0.08, typ: 'square', v: 0.12, do: 90 })
       ton(1568, { t: 0.12, v: 0.08, po: 0.05 })
-      for (let i = 1; i < 9; i++) ton(620 + Math.random() * 420, { t: 0.035, typ: 'square', v: 0.05, po: i * 0.077 })
+      // Losowanie trwa 0,9 s, a bęben zwalnia, więc stuknięcia się rozchodzą.
+      for (let i = 1; i < 11; i++)
+        ton(620 + Math.random() * 420, { t: 0.035, typ: 'square', v: 0.05, po: 0.84 * (0.45 * (i / 10) + 0.55 * (i / 10) ** 2) })
     },
     got() {
+      kop(0.3)
       nuty([784, 1175, 1568], 0.06, { t: 0.24, v: 0.15 })
     },
     use_kebab() {
       przycisz(0.4, 0.6)
-      szum(0.9, 0.3, { od: 300, do: 4500 })
+      zamach()
+      kop(0.36, 0.12, 320)
+      szum(0.9, 0.3, { od: 300, do: 4500, po: 0.08 })
       ton(90, { t: 0.8, typ: 'sawtooth', v: 0.17, do: 520 })
       ton(1100, { t: 0.5, v: 0.06, do: 1900, po: 0.08 })
     },
     use_piwo() {
+      przycisz(0.5, 0.4)
+      zamach()
       szum(0.16, 0.22, { od: 5200, do: 3000, filtr: 'highpass' })
-      ;[420, 340, 280, 360].forEach((f, i) => ton(f, { t: 0.09, typ: 'sine', v: 0.24, do: f * 0.6, po: 0.12 + i * 0.09 }))
+      // Chlust o asfalt i bulgotanie.
+      kop(0.22, 0.26, 200)
+      szum(0.3, 0.32, { od: 1600, do: 500, q: 0.7, po: 0.26 })
+      ;[420, 340, 280, 360].forEach((f, i) => ton(f, { t: 0.09, typ: 'sine', v: 0.24, do: f * 0.6, po: 0.32 + i * 0.09 }))
     },
     use_kapsel() {
-      szum(0.05, 0.35, { od: 2400, do: 900 })
-      ton(900, { t: 0.07, typ: 'sine', v: 0.3, do: 300 })
-      ton(2637, { t: 0.35, v: 0.09, do: 2400, po: 0.04 })
+      przycisz(0.5, 0.4)
+      zamach()
+      // Wystrzał kapsla, a potem dzwoni w locie.
+      kop(0.28, 0.18, 340)
+      szum(0.06, 0.38, { od: 2600, do: 900, po: 0.18 })
+      ton(900, { t: 0.08, typ: 'sine', v: 0.3, do: 300, po: 0.18 })
+      ton(2637, { t: 0.5, v: 0.1, do: 1900, po: 0.22 })
     },
     // Dwa gwizdki ochroniarza, każdy z terkoczącą kulką.
     use_ochrona() {
+      przycisz(0.35, 0.6)
       for (const po of [0, 0.32]) nuty([2090, 2350, 2090, 2350, 2090], 0.05, { t: 0.055, typ: 'square', v: 0.11, po })
+      // I ciężkie buty ruszają w pogoń.
+      for (const po of [0.24, 0.42, 0.56]) kop(0.2, po, 190)
     },
     aim() {
       przycisz(0.4, 0.4)
@@ -543,12 +579,13 @@ export function stworzDzwiek(): Dzwiek {
       nuty([1900, 2700, 3300], 0.03, { t: 0.2, v: 0.07 })
     },
     spin() {
-      przycisz(0.2, 0.8)
-      szum(0.22, 0.5, { od: 900, do: 250, q: 0.6 })
-      ton(140, { t: 0.2, typ: 'square', v: 0.2, do: 50 })
-      ton(1250, { t: 0.95, v: 0.18, do: 170, po: 0.05 })
-      // Butelki w koszyku jeszcze dzwonią.
-      nuty([1900, 1500, 2200, 1300], 0.17, { t: 0.09, v: 0.08, po: 0.2 })
+      przycisz(0.12, 1)
+      kop(0.6, 0, 340)
+      szum(0.26, 0.45, { od: 900, do: 250, q: 0.6 })
+      ton(1250, { t: 1.05, v: 0.17, do: 150, po: 0.06 })
+      // Opony piszczą na każdym obrocie, a butelki w koszyku jeszcze dzwonią.
+      for (const po of [0.12, 0.42, 0.74]) szum(0.22, 0.2, { od: 1500, do: 800, q: 6, po })
+      nuty([1900, 1500, 2200, 1300], 0.2, { t: 0.09, v: 0.08, po: 0.24 })
     },
     bump() {
       for (const f of [1130, 1710, 2590]) ton(f, { t: 0.14, v: 0.035, do: f * 0.97 })
@@ -572,7 +609,13 @@ export function stworzDzwiek(): Dzwiek {
       ton(170, { t: 0.08, typ: 'square', v: 0.1, do: 130 })
     },
     hitfar(v) {
-      ton(900, { t: 0.45, v: 0.09 * v, do: 220 })
+      if (v < 1) return ton(900, { t: 0.45, v: 0.09 * v, do: 220 })
+      // Mój rzut doszedł: uderzenie, brzęk i dwie nuty w górę.
+      przycisz(0.4, 0.5)
+      kop(0.45, 0, 300)
+      szum(0.12, 0.3, { od: 2800, do: 900 })
+      ton(1900, { t: 0.3, v: 0.08, do: 1500 })
+      nuty([988, 1480], 0.09, { t: 0.24, typ: 'square', v: 0.075, po: 0.08 })
     },
   }
 
@@ -691,7 +734,7 @@ export function stworzDzwiek(): Dzwiek {
       ustaw(stol.grzechotJasnosc.gain, -9 + Math.min(1.3, pred) * 8)
       ustaw(stol.piskGlosnosc.gain, pred > 0.05 ? 0.035 * (drift ? 0.3 : 1) : 0)
       ustaw(stol.pisk.playbackRate, 0.55 + pred * 0.55)
-      ustaw(stol.oponyGlosnosc.gain, drift ? 0.075 + lvl * 0.02 : 0, 0.035)
+      ustaw(stol.oponyGlosnosc.gain, drift && me.hop <= 0 ? 0.1 + lvl * 0.028 : 0, 0.035)
       ustaw(stol.oponyTon.frequency, 620 + lvl * 165, 0.05)
       ustaw(stol.oponyFiltr.frequency, 900 + lvl * 230, 0.05)
     },

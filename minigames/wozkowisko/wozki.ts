@@ -1,5 +1,5 @@
 import type { Mood } from '../wspolne/Postac.tsx'
-import { poziom } from './fizyka.ts'
+import { poziom, TUNE } from './fizyka.ts'
 import {
   INK,
   KROJ,
@@ -17,9 +17,9 @@ import {
   type Punkt,
 } from './pedzel.ts'
 import { kolorGracza, malujCialo, malujTwarz, rysopis } from './postacie.ts'
-import { LUPY, malujKaluze, malujKapsel, malujOchroniarza, malujTorbe } from './przedmioty.ts'
+import { LUPY, malujDoReki, malujKaluze, malujKapsel, malujOchroniarza, malujTorbe } from './przedmioty.ts'
 import { SEG, VM } from './tor.ts'
-import type { Aktor, Kamera, RysunkiWozkow, Scena } from './typy.ts'
+import type { Aktor, Kamera, Przedmiot, RysunkiWozkow, Scena } from './typy.ts'
 
 /** Kolor poziomu driftu: brak, pierwszy, drugi, trzeci. */
 export const SP = ['#9fe8ff', '#9fe8ff', '#ffc928', '#ff3d8b']
@@ -31,8 +31,11 @@ const DRUT = '#d3dcee'
 const SKALA_WOZKA = 4.5
 /** Wielkość postaci w koszu względem rysunku z Postac.tsx. */
 const SKALA_POSTACI = 0.74
-/** Najwięcej, ile trwa podskok; `hop` spada stąd do zera. */
-const PODSKOK_S = 0.18
+/** Rzut w milisekundach: do kiedy przedmiot wyskakuje nad głowę, kiedy rusza z ręki i kiedy znika. */
+export const RZUT = { gora: 130, start: 240, koniec: 660 }
+/** Tyle ms po wypuszczeniu z ręki dalej leci już prawdziwy strzał. */
+const PRZEJECIE_MS = 120
+const BUM_MS = 420
 
 // Wózek stoi w (0,0). Bryła w układzie: X w prawo, Y w górę, Z do przodu.
 type Punkt3 = readonly [x: number, y: number, z: number]
@@ -100,6 +103,8 @@ interface Pamiec {
   przysiad: number
   hop: number
   ladowanie: number
+  /** `t0` ostatniego rzutu, który już ugiął wózek. */
+  rzut: number
   /** W którą stronę patrzy postać: 0 tyłem, π przodem do kamery. */
   obrot: number
   imie: { widac: number; ma: boolean; t: number; d: number; x: number; y: number; w: number; h: number }
@@ -133,6 +138,8 @@ interface Poza {
   podskok: number
   przysiad: number
   mina: Mood
+  /** Użyty przedmiot i milisekundy od chwili użycia. */
+  rzuca: { co: Przedmiot; ms: number } | null
   /** Obrót wózka i postaci. */
   kat: number
   cos: number
@@ -163,7 +170,7 @@ function spodKol(p: Poza) {
   if (k.drift && !p.spin && p.wychAbs > 0.4) {
     const drga = calm ? 1 : 0.85 + Math.random() * 0.3
     const kolor = POSWIATA[p.poziom]! + (p.poziom ? '70' : '38')
-    for (const [x, y] of kola.slice(0, 2)) elipsa(g, x, y, (16 + p.poziom * 8) * drga, (7 + p.poziom * 3) * drga, kolor, false)
+    for (const [x, y] of kola.slice(0, 2)) elipsa(g, x, y, (18 + p.poziom * 13) * drga, (8 + p.poziom * 5) * drga, kolor, false)
   }
   const kurzy = k.off || (k.drift && !p.poziom) || p.spin
   if (!p.dokladnosc || calm || p.v <= 0.15 || !kurzy) return
@@ -388,9 +395,9 @@ function postawa(p: Poza) {
     else if (odpycha) kolysanie = Math.abs(Math.sin(now / 150 + i)) * 5 * odpycha
     else kolysanie = Math.sin(now / 170 + i) * 1.2
   }
-  const [x, y, s] = p.rzut(wych * 13 * drift + wych * 3, 62 - p.przysiad * 2 + kolysanie + p.podskok * 9, -2 + p.przysiad * 8)
+  const [x, y, s] = p.rzut(wych * 20 * drift + wych * 3, 62 - p.przysiad * 2 + kolysanie + p.podskok * 9, -2 + p.przysiad * 8)
   const drzy = p.mina === 'scared' && !calm ? Math.sin(now / 22) * 2 : 0
-  let przechyl = wych * (0.12 + 0.26 * drift)
+  let przechyl = wych * (0.12 + 0.34 * drift)
   if (!calm) {
     if (p.spin) przechyl += Math.sin(now / 75) * 0.22
     if (meta) przechyl += Math.sin(now / 200 + i) * 0.12
@@ -468,7 +475,15 @@ function rece(p: Poza, s: Postawa, zaPostacia: boolean) {
     let dlon: Punkt = [p.cos < 0 ? -hx : hx, hy]
     if (meta) dlon = s.punkt(50 + e * 62, bark - 46 + (calm ? 0 : Math.sin(now / 95 + e) * 9))
     else if (spin && !calm) dlon = s.punkt(50 + e * 68, bark - 8 + Math.sin(now / 48 + e * 2) * 30)
-    else if (mina === 'scared') dlon = s.punkt(50 + e * 56, bark - 44 + (calm ? 0 : Math.sin(now / 40 + e) * 4))
+    else if (e > 0 && p.rzuca && p.rzuca.ms < RZUT.start + 160) {
+      // Ręka trzyma przedmiot nad głową, a potem idzie za rzutem
+      const { co, ms } = p.rzuca
+      const wGorze = s.punkt(50 + 30, bark - 74)
+      const po = co === 'kebab' ? s.punkt(66, 62) : co === 'piwo' ? s.punkt(50 + 74, bark - 4) : s.punkt(50 + 22, bark - 92)
+      const wznies = ogranicz(ms / 110)
+      const macha = ogranicz((ms - RZUT.start) / 90)
+      dlon = [0, 1].map((o) => miedzy(miedzy(dlon[o]!, wGorze[o]!, wznies), po[o]!, macha)) as unknown as Punkt
+    } else if (mina === 'scared') dlon = s.punkt(50 + e * 56, bark - 44 + (calm ? 0 : Math.sin(now / 40 + e) * 4))
     else if (drift > 0.3 && e * wych < 0) {
       const wGorze = s.punkt(50 + e * 66, bark - 40 + (calm ? 0 : Math.sin(now / 100) * 6))
       dlon = [miedzy(dlon[0], wGorze[0], drift), miedzy(dlon[1], wGorze[1], drift)]
@@ -513,19 +528,191 @@ function kosz(p: Poza, s: Postawa) {
   noga(p)
 }
 
-/** Iskry spod kół, tym większe, im wyższy poziom driftu. */
-function iskry({ g, k, calm, kola, poziom: n, spin, dokladnosc }: Poza) {
+const ISKRA = 'M0-26L5-8 22-14 10 0 26 8 7 8 4 26-4 9-20 16-10 2-26-6-8-7Z'
+
+/** Snop iskier spod tylnych kół: im wyższy poziom driftu, tym dłuższy i grubszy. */
+function iskry({ g, k, now, calm, kola, poziom: n, spin, dokladnosc }: Poza) {
   if (!k.drift || !n || spin || !dokladnosc) return
-  for (const [x, y] of kola.slice(0, 2)) {
+  const kolor = SP[n]!
+  kola.slice(0, 2).forEach(([x, y], nr) => {
+    const drga = calm ? 0 : (Math.random() - 0.5) * (n > 2 ? 9 : 3)
     g.save()
-    g.translate(x, y - 4)
+    g.translate(x + drga, y - 6)
+    // Iskry lecą na zewnątrz zakrętu i do kamery
+    const smugi: number[][] = []
+    for (let j = 0; j < 2 + n * 2; j++) {
+      const t = calm ? 0.55 : (now / (230 - n * 25) + j * 0.618 + nr * 0.31) % 1
+      const kat = 0.75 + (j % 5) * 0.28
+      const dal = (16 + t * (34 + n * 22)) * (0.75 + (j % 3) * 0.2)
+      const ogon = (10 + n * 7) * (1 - t * 0.6)
+      const c = -k.drift * Math.cos(kat)
+      const s = Math.sin(kat) * 0.62 - 0.35 + t * 0.35
+      smugi.push([c * dal, s * dal, c * (dal + ogon), s * (dal + ogon)])
+    }
+    if (dokladnosc > 1) linie(g, INK, 6 + n * 2.2, smugi)
+    linie(g, kolor, 3 + n * 1.7, smugi)
+    if (dokladnosc > 1) linie(g, '#fff', 1 + n * 0.6, smugi)
     g.rotate(calm ? 0 : Math.random() * 6)
-    const q = (0.4 + n * 0.18) * (calm ? 1 : 0.8 + Math.random() * 0.4)
+    const q = (0.5 + n * 0.3) * (calm ? 1 : 0.8 + Math.random() * 0.4)
     g.scale(q, q)
-    figura(g, 'M0-26L5-8 22-14 10 0 26 8 7 8 4 26-4 9-20 16-10 2-26-6-8-7Z', POSWIATA[n]!, false)
-    kolo(g, 0, 0, 8, '#fff', false)
+    tusz(g, 5)
+    figura(g, ISKRA, kolor, dokladnosc > 1)
+    kolo(g, 0, 0, 9, '#fff', false)
+    g.restore()
+  })
+}
+
+/** Użyty przedmiot: wyskakuje duży nad głowę, zawisa w ręce i rusza tam, gdzie działa. */
+function rzucany({ g, k, i, rzuca, now, calm }: Poza, s: Postawa) {
+  if (!rzuca) return
+  const { co, ms } = rzuca
+  const wyskok = ogranicz(ms / RZUT.gora)
+  const strzal = co === 'kapsel' || co === 'ochrona'
+  const lot = ogranicz((ms - RZUT.start) / (strzal ? PRZEJECIE_MS : RZUT.koniec - RZUT.start))
+  // Sprężyna: na chwilę większy, niż ma zostać
+  let q = calm ? 1 : 1 - (1 - wyskok) ** 3 + Math.sin(wyskok * Math.PI) * 0.35
+  let [x, y] = s.punkt(74, -56)
+  let obrot = calm || lot ? 0 : Math.sin(ms / 45) * 0.08
+  let krycie = 1
+  if (co === 'kebab') {
+    // Trzy gryzy i nie ma
+    const [ux, uy] = s.punkt(58, 58)
+    const w = ogranicz(lot * 3)
+    x = miedzy(x, ux, w)
+    y = miedzy(y, uy, w)
+    q *= lot ? Math.max(0, 1 - Math.ceil(lot * 3) * 0.24 - lot * 0.2) : 1
+    obrot -= w * 0.5
+  } else if (co === 'piwo') {
+    x += lot * 34
+    y += lot * lot * 215 - Math.sin(lot * Math.PI) * 26
+    q *= 1 - lot * 0.15
+    obrot += lot * 2.3
+    krycie = ogranicz((1 - lot) * 5)
+  } else {
+    // Do przodu, czyli w górę ekranu i coraz mniejszy
+    x -= lot * 24
+    y += lot * (co === 'ochrona' ? 30 : -34) - Math.sin(lot * Math.PI) * 38
+    q *= 1 - lot * 0.78
+    obrot += co === 'kapsel' && !calm ? lot * 11 : 0
+    krycie = ogranicz((1 - lot) * 4)
+  }
+  if (lot >= 1) return
+  g.save()
+  // Mruganie po trafieniu nie może ukryć tego, co właśnie rzucam
+  g.globalAlpha = (k.me ? 1 : g.globalAlpha) * krycie
+  if (!lot) {
+    g.save()
+    g.translate(x, y)
+    g.rotate(calm ? 0 : now / 500)
+    g.scale(2.6 * q, 2.6 * q)
+    figura(g, ISKRA, '#fff2a8aa', false)
     g.restore()
   }
+  if (co === 'piwo' && lot > 0.1) {
+    // Piwo chlapie z kufla po łuku
+    for (let j = 0; j < 7; j++) {
+      const t = lot - 0.05 - j * 0.045
+      if (t <= 0) continue
+      tusz(g, 4)
+      kolo(g, x + 26 + j * 5 - (j % 2) * 16, y - 12 + j * 9 * lot - t * 14, 11 - j, j % 3 ? '#f29a1f' : '#fff')
+    }
+  } else if (lot > 0.05 && co !== 'kebab') {
+    const [px, py] = s.punkt(74, -56)
+    linie(g, '#ffffffaa', 9 * (1 - lot), [[miedzy(px, x, 0.2), miedzy(py, y, 0.2), miedzy(px, x, 0.8), miedzy(py, y, 0.8)]])
+  }
+  g.save()
+  g.translate(x, y)
+  g.rotate(obrot)
+  g.scale(1.15 * q, 1.15 * q)
+  if (q > 0.02) malujDoReki(g, co)
+  g.restore()
+  if (co === 'kebab' && lot > 0.1) {
+    const [ux, uy] = s.punkt(50, 62)
+    for (let j = 0; j < 9; j++) {
+      const t = ogranicz(lot * 1.3 - (j % 3) * 0.13)
+      if (!t || t >= 1) continue
+      const kat = j * 2.4 + i
+      tusz(g, 3)
+      kolo(g, ux + Math.cos(kat) * t * 78, uy - 26 * Math.sin(t * 3.1) + t * t * 62 + Math.sin(kat) * 24 * t, 7 * (1 - t * 0.5), ['#e8b45c', '#1e9c4d', '#a8481c'][j % 3]!)
+    }
+  }
+  g.restore()
+}
+
+/** Komiksowy wybuch na wózku: gwiazda, a z niej pierścień. */
+function wybuch({ g, k, now, calm, dokladnosc }: Poza) {
+  if (!k.bum) return
+  const t = (now - k.bum.t0) / BUM_MS
+  if (t < 0 || t >= 1) return
+  const { kolor, sila } = k.bum
+  const r = 45 + 62 * sila
+  const rosnie = 1 - (1 - t) ** 3
+  g.save()
+  g.translate(0, -62)
+  if (sila > 0.4 && t < 0.62) {
+    g.save()
+    g.globalAlpha *= ogranicz((0.62 - t) * 6)
+    g.rotate(calm ? 0.2 : 0.2 + t * 0.5)
+    for (const [q, barwa] of [
+      [1, kolor],
+      [0.62, '#fff'],
+    ] as const) {
+      g.beginPath()
+      for (let j = 0; j < 22; j++) {
+        const promien = r * q * (0.45 + 0.75 * rosnie) * (j % 2 ? 0.62 : j % 4 ? 0.9 : 1.12)
+        g.lineTo(Math.cos((j / 11) * Math.PI) * promien, Math.sin((j / 11) * Math.PI) * promien)
+      }
+      g.closePath()
+      g.fillStyle = barwa
+      g.fill()
+      if (q === 1) {
+        tusz(g, 6)
+        g.stroke()
+      }
+    }
+    g.restore()
+  }
+  g.globalAlpha *= 1 - t * t
+  const pierscien = r * (0.55 + 0.85 * rosnie)
+  const obwod = (kolorObwodu: string, grubosc: number) => {
+    g.strokeStyle = kolorObwodu
+    g.lineWidth = grubosc
+    g.beginPath()
+    g.ellipse(0, 0, pierscien, pierscien * 0.86, 0, 0, 7)
+    g.stroke()
+  }
+  const gruby = 16 * (1 - t) + 2
+  if (dokladnosc) obwod(INK, gruby + 7)
+  obwod(kolor, gruby)
+  obwod('#fff', gruby * 0.35)
+  g.restore()
+}
+
+/** Celownik na wózku, w który leci mój strzał. Z daleka rośnie, żeby dało się go zauważyć. */
+function celownik({ g, now, calm, skala }: Poza) {
+  const q = Math.max(1, 0.3 / skala) * (calm ? 1 : 1 + Math.sin(now / 75) * 0.09)
+  g.save()
+  g.translate(0, -78)
+  g.scale(q, q)
+  g.rotate(calm ? 0 : now / 420)
+  for (const [kolor, grubosc] of [
+    [INK, 21],
+    ['#fff', 14],
+    ['#ff2f14', 8],
+  ] as const) {
+    g.strokeStyle = kolor
+    g.lineWidth = grubosc
+    g.beginPath()
+    g.arc(0, 0, 80, 0, 7)
+    for (let j = 0; j < 4; j++) {
+      const c = Math.cos((j * Math.PI) / 2)
+      const z = Math.sin((j * Math.PI) / 2)
+      g.moveTo(c * 58, z * 58)
+      g.lineTo(c * 104, z * 104)
+    }
+    g.stroke()
+  }
+  g.restore()
 }
 
 /** Gwiazdki nad głową po trafieniu. */
@@ -660,13 +847,15 @@ export function stworzWozki(kamera: Kamera): RysunkiWozkow {
     const n = k.drift ? poziom(k.charge) : 0
     const meta = k.done > 0 && !spin
     const odpycha = !zryw && !meta && !spin && !drift && v > 0.02 ? ogranicz((0.62 - v) * 4) : 0
+    const ms = k.rzuca ? now - k.rzuca.t0 : -1
+    const rzuca = k.rzuca && !spin && ms >= 0 && ms < RZUT.koniec ? { co: k.rzuca.co, ms } : null
     let mina: Mood = 'ok'
     if (spin) mina = 'hit'
     else if (scena.shots.some((s) => s.to === k.id)) mina = 'scared'
-    else if (meta || zryw) mina = 'happy'
+    else if (meta || zryw || rzuca) mina = 'happy'
     else if (drift > 0.3 || odpycha > 0.3) mina = 'effort'
 
-    let kat = wych * (0.4 + 0.24 * wychAbs) + obrotDrogi(k.d, ekran.e / D)
+    let kat = wych * (0.45 + 0.34 * wychAbs) + obrotDrogi(k.d, ekran.e / D)
     if (spin) kat += 4 * Math.PI * (1 - k.spin ** 1.6)
     else if (n && !calm) kat += Math.sin(now / 45) * 0.02 * n
     const cos = Math.cos(kat)
@@ -687,6 +876,7 @@ export function stworzWozki(kamera: Kamera): RysunkiWozkow {
         przysiad: 0,
         hop: 0,
         ladowanie: -Infinity,
+        rzut: 0,
         obrot: obrotCel,
         imie: { widac: 1, ma: false, t: 0, d: 0, x: 0, y: 0, w: 0, h: 0 },
       }
@@ -698,8 +888,13 @@ export function stworzWozki(kamera: Kamera): RysunkiWozkow {
     pam.obrot += (obrotCel - pam.obrot) * Math.min(1, dt * 11)
     if (pam.hop > 0 && k.hop <= 0) pam.ladowanie = now
     pam.hop = k.hop
-    const podskok = k.hop > 0 ? Math.sin((k.hop / PODSKOK_S) * Math.PI) : 0
-    const poLadowaniu = ogranicz((now - pam.ladowanie) / 190)
+    // Odrzut w chwili, gdy przedmiot wychodzi z ręki
+    if (rzuca && ms >= RZUT.start && pam.rzut !== k.rzuca!.t0) {
+      pam.rzut = k.rzuca!.t0
+      pam.ladowanie = now
+    }
+    const podskok = k.hop > 0 ? Math.sin(ogranicz(k.hop / TUNE.hop) * Math.PI) : 0
+    const poLadowaniu = ogranicz((now - pam.ladowanie) / 240)
     const ugiecie = calm ? 0 : (1 - poLadowaniu) * Math.sin(poLadowaniu * Math.PI) * 1.6
 
     const rzut: Rzut = (X, Y, Z) => {
@@ -728,6 +923,7 @@ export function stworzWozki(kamera: Kamera): RysunkiWozkow {
       podskok,
       przysiad: pam.przysiad,
       mina,
+      rzuca,
       kat,
       cos,
       sin,
@@ -748,9 +944,9 @@ export function stworzWozki(kamera: Kamera): RysunkiWozkow {
     cienWozka(p)
     spodKol(p)
     const telepie = calm || !dokladnosc ? 0 : Math.sin(now / 27 + i) * 1.3 * v + (k.off ? Math.sin(now / 19 + i) * 2.4 * v : 0)
-    g.translate(0, -podskok * 19 + telepie)
-    g.rotate(-wych * 0.07 * drift + (spin && !calm ? Math.sin(now / 60) * 0.05 : 0))
-    g.scale(1 - podskok * 0.05 + ugiecie * 0.13, 1 + podskok * 0.09 - ugiecie * 0.2)
+    g.translate(0, -podskok * 31 + telepie)
+    g.rotate(-wych * 0.1 * drift + (spin && !calm ? Math.sin(now / 60) * 0.05 : 0))
+    g.scale(1 - podskok * 0.07 + ugiecie * 0.17, 1 + podskok * 0.12 - ugiecie * 0.26)
 
     const s = postawa(p)
     if (cos < 0) {
@@ -771,16 +967,25 @@ export function stworzWozki(kamera: Kamera): RysunkiWozkow {
     }
     iskry(p)
     gwiazdki(p, s)
+    rzucany(p, s)
     g.restore()
+    wybuch(p)
+    if (!k.me && scena.shots.some((strzal) => strzal.by === scena.me.id && strzal.to === k.id)) celownik(p)
 
     imie(k, pam.imie, now, skala, ekran, scena.me, dt, mijany)
+  }
+
+  /** To, co leci, ma być widać z daleka. */
+  const powieksz = (q: number, rysuj: () => void) => {
+    kamera.x.scale(q, q)
+    rysuj()
   }
 
   return {
     kart,
     crate: (now) => malujTorbe(kamera.x, now, kamera.calm, skalaRysunku() > 0.3),
     mud: () => malujKaluze(kamera.x, skalaRysunku() > 0.3),
-    cap: (now) => malujKapsel(kamera.x, now, kamera.calm),
-    guard: (now) => malujOchroniarza(kamera.x, now, kamera.calm, skalaRysunku() > 0.3),
+    cap: (now) => powieksz(1.45, () => malujKapsel(kamera.x, now, kamera.calm)),
+    guard: (now) => powieksz(1.2, () => malujOchroniarza(kamera.x, now, kamera.calm, skalaRysunku() > 0.3)),
   }
 }

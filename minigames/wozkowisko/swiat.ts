@@ -2,15 +2,20 @@
 // Układ: `d` to odcinek toru, `x` bok jezdni, `s` skala w danym miejscu (piksele na jednostkę świata).
 
 import { NIEBO, stworzDekoracje } from './dekoracje.ts'
+import { poziom } from './fizyka.ts'
 import { INK, PLOTY, STREFY, zaplanuj, type Ozdoba, type Punkt } from './plan.ts'
+import { SEG } from './tor.ts'
 import type { Kamera, RysunkiWozkow, Scena, Swiat, Tor } from './typy.ts'
+import { SP } from './wozki.ts'
 
 /** Połowa szerokości drogi i długość odcinka w jednostkach świata. */
 const DROGA = 1000
-const ODCINEK = 200
+const ODCINEK = SEG
 /** Ile odcinków widać i jak daleko za wózkiem jest kamera. */
 const ZASIEG = 150
-const ZA_WOZKIEM = 7
+const ZA_WOZKIEM = 8.5
+/** Długość jednego pasa krawężnika i płotu. Krótsze migotałyby przy pełnej prędkości. */
+const PAS = 4
 /** Na tyle zachodzi rysunek poza brzegi, żeby wstrząs i przechył nie pokazały pustego. */
 const ZAPAS = 60
 /** Poza ekranem dalej niż tyle nic nie zobaczymy, nawet przy wstrząsie. */
@@ -21,6 +26,8 @@ const ZAROWKI = ['#ffe45c', '#ff7a1f', '#ff3d8b', '#2fd3c9'] as const
 /** Wysokość stropu w garażu i miejsce jego ścian. */
 const STROP = 2350
 const SCIANA = 1.8
+/** O tyle radianów kamera skręca w drifcie do środka zakrętu. */
+const PATRZY = 0.09
 
 const cl = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -79,7 +86,7 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
   const CL = new Float64Array(ZASIEG + 3)
   const TF = new Float64Array(ZASIEG + 3)
   for (let n = 0; n < TF.length; n++) TF[n] = cl((n - 9) / (ZASIEG - 14)) ** 1.15
-  const wygiecie = Float64Array.from(tor.T, ({ c }) => c * (0.75 + 0.13 * Math.abs(c)) * 4.4)
+  const wygiecie = Float64Array.from(tor.T, ({ c }) => c * (0.75 + 0.13 * Math.abs(c)) * 3.4)
 
   let { W, H, D, F, camD, base } = kamera
   let camX = 0
@@ -87,7 +94,11 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
   let cx = 0
   let horyzont = 0
   let zryw = 0
+  /** Jak głęboko kamera weszła w zakręt za driftem, od -1 do 1, i jej przechył. */
+  let wejscie = 0
+  let przechyl = 0
   let poprzednio = 0
+  const slady = new Map<string, Odcisk[]>()
 
   const fit = () => {
     D = kamera.D = Math.min(2, devicePixelRatio || 1)
@@ -126,15 +137,21 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
     ctx.fill()
   }
 
-  function ustawKamere({ me }: Scena, now: number) {
+  function ustawKamere({ me, cios }: Scena, now: number) {
     // Płynne ruchy kamery w tym samym tempie na ekranie 60 i 120 Hz; pierwsza klatka staje od razu na miejscu
     const klatki = poprzednio ? cl(((now - poprzednio) / 1000) * 60, 0, 6) : Infinity
     poprzednio = now
-    zryw += ((me.boost > 0 ? 1 : 0) - zryw) * (klatki === Infinity ? 0 : 1 - 0.88 ** klatki)
-    camX += (me.x * DROGA * 0.82 - camX) * (1 - 0.75 ** klatki)
+    const pedzi = me.boost > 0
+    if (klatki !== Infinity) {
+      // Zryw wciska w fotel od razu, a odpuszcza powoli
+      zryw += ((pedzi ? 1 : 0) - zryw) * (1 - (pedzi ? 0.8 : 0.955) ** klatki)
+      wejscie += ((me.drift && me.spin <= 0 ? me.drift : 0) - wejscie) * (1 - 0.92 ** klatki)
+    }
+    // W drifcie kamera wchodzi do środka zakrętu, więc wózek jedzie po zewnętrznej stronie ekranu
+    camX += ((me.x * 0.82 + wejscie * 0.24) * DROGA - camX) * (1 - 0.75 ** klatki)
 
     const zaWozkiem = ZA_WOZKIEM - zryw * 1.5
-    F = kamera.F = ((W * 0.5 * ZA_WOZKIEM * ODCINEK) / DROGA) * (1 - 0.27 * zryw)
+    F = kamera.F = ((W * 0.5 * ZA_WOZKIEM * ODCINEK) / DROGA) * (1 - 0.27 * zryw) * (1 + (calm ? 0 : 0.07 * cl(cios)))
     camD = kamera.camD = me.d - zaWozkiem
     base = kamera.base = Math.floor(camD)
     cx = W / 2
@@ -162,7 +179,7 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
       X_[n] = X
       const c = wygiecie[I_[n]!]!
       X = X * 0.985 + dx + c / 2
-      dx = cl(dx * 0.985 + c, -330, 330)
+      dx = cl(dx * 0.985 + c, -270, 270)
     }
     dx = -c0 * mf
     X = (-dx * mf) / 2
@@ -172,6 +189,8 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
       X += -dx + c / 2
       dx -= c
     }
+    // i zagląda w głąb zakrętu
+    for (let n = 0; n <= ZASIEG + 2; n++) X_[n]! -= wejscie * PATRZY * (n - m0 - mf) * ODCINEK
   }
 
   // Niebo i miasto obracają się razem z torem. Po okrążeniu mają wrócić na miejsce, więc reszta obrotu rozkłada się po całym torze.
@@ -186,7 +205,7 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
     const i = Math.floor(w)
     const kat = mix(kierunek[i]!, kierunek[i + 1]!, w - i)
     // Każde okrążenie obraca niebo o pełną wielokrotność szerokości obrazka, więc wystarczy miejsce na torze
-    const przesun = kat * OBROT_NIEBA + (dopelnienie * w) / N
+    const przesun = kat * OBROT_NIEBA + (dopelnienie * w) / N + wejscie * PATRZY * F
     const dol = horyzont + 16
     const pas = (plotno: HTMLCanvasElement, o: number, y: number, h: number) => {
       for (let X = -(((o % NIEBO) + NIEBO) % NIEBO) - ZAPAS; X < W + ZAPAS; X += NIEBO)
@@ -214,8 +233,8 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
       const z = (d - camD) * ODCINEK
       CL[n] = maxy
       if (z < 150) continue
-      // Daleko wystarczy co trzeci odcinek, bo pasy i tak mają po trzy
-      if (n > 30 && n < ZASIEG && I_[n]! % 3) continue
+      // Daleko wystarczy co czwarty odcinek, bo pasy i tak mają po cztery
+      if (n > 30 && n < ZASIEG && I_[n]! % PAS) continue
       const przekroj = (X: number, Y: number, s: number): Przekroj => ({
         x: cx + (X - camX) * s,
         y: horyzont - (Y - camY) * s,
@@ -248,7 +267,7 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
 
   function rysujPas(p: Przekroj, q: Przekroj, n: number, i: number) {
     const strefa = strefy[i]!
-    const ciemny = Math.floor(i / 3) % 2 === 1
+    const ciemny = Math.floor(i / PAS) % 2 === 1
     const odcien = ciemny && n < 60 ? 1 : 0
     const t = TF[n]!
     const dy = 1 / Math.max(1.5, p.y - q.y)
@@ -278,11 +297,11 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
 
     ctx.fillStyle = mgla(strefa.g[odcien]!, t)
     ctx.fillRect(-ZAPAS, q.y, W + 2 * ZAPAS, p.y - q.y + 0.9)
-    if (strefa === STREFY.parking && i % 6 < 1 && n < 80) {
+    if (strefa === STREFY.parking && i % 8 === 7 && n < 80) {
       pas(-3, -1.85, mgla('#aab0dc', t))
       pas(1.85, 3, mgla('#aab0dc', t))
-    } else if (strefa === STREFY.plac && n < 60 && i % 3 === 0) pas(-9, 9, mgla('#453d74', t), 0.9)
-    else if ((strefa === STREFY.osiedle || strefa === STREFY.park) && n < 50 && i % 4 === 0)
+    } else if (strefa === STREFY.plac && n < 60 && i % 4 === 3) pas(-9, 9, mgla('#453d74', t), 0.9)
+    else if ((strefa === STREFY.osiedle || strefa === STREFY.park) && n < 50 && i % 4 === 3)
       for (const l of [-2.3, -1.5, 1.45, 2.2]) pas(l, l + 0.16, mgla('#4a9a68', t))
 
     // Krawężnik w pasy z obrysem i cieniem, potem jezdnia
@@ -370,6 +389,113 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
         ctx.strokeStyle = slad.c
         ctx.lineWidth = Math.max(0.6, slad.w * s)
         ctx.stroke()
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** Zapisuje, gdzie tylne kółka trą o asfalt. */
+  function zostawSlady({ k: wozki }: Scena, now: number) {
+    for (const k of wozki) {
+      let lista = slady.get(k.id)
+      if (!lista) slady.set(k.id, (lista = []))
+      while (lista.length && (lista[0]!.d < camD - 1 || lista.length > ODCISKOW)) lista.shift()
+      const ogien = k.boost > 0 && k.top > 80
+      const trze = (k.drift !== 0 || ogien) && k.hop <= 0 && k.air <= 0 && k.spin <= 0
+      const ostatni = lista.at(-1)
+      if (!trze) {
+        if (ostatni) ostatni.koniec = true
+        continue
+      }
+      // Kosz stoi w poślizgu bokiem, więc tył wychodzi na zewnątrz
+      const d = k.d - 0.9
+      if (d < camD || d > camD + 90) continue
+      const x = k.x - k.lean * 0.09
+      if (ostatni && !ostatni.koniec && d - ostatni.d < 0.7) continue
+      if (ostatni && d - ostatni.d > 9) ostatni.koniec = true
+      lista.push({ d, x, t: now, poziom: k.drift ? poziom(k.charge) : 0, ogien, koniec: false })
+    }
+  }
+
+  /** Dwa ślady opon za każdym wózkiem: ciemna guma, a świeży kawałek żarzy się kolorem driftu. */
+  function rysujSlady(now: number) {
+    const kreska = (a: Odcisk, b: Odcisk, w: number) => {
+      for (const e of [-0.15, 0.15]) {
+        const p = pt(Math.max(a.d, camD + 0.8), a.x + e)
+        const q = pt(b.d, b.x + e)
+        if (!p || !q || q.y >= p.y || zaslonieta(p) || zaslonieta(q)) continue
+        const wp = w * p.s
+        const wq = w * q.s
+        // Zakładka, żeby między kawałkami nie było szpar
+        ctx.moveTo(p.x - wp, p.y + 0.25)
+        ctx.lineTo(p.x + wp, p.y + 0.25)
+        ctx.lineTo(q.x + wq, q.y)
+        ctx.lineTo(q.x - wq, q.y)
+      }
+    }
+    const pary = (lista: Odcisk[], fn: (a: Odcisk, b: Odcisk) => void) => {
+      for (let j = 1; j < lista.length; j++) {
+        const a = lista[j - 1]!
+        const b = lista[j]!
+        if (!a.koniec && b.d > camD + 1) fn(a, b)
+      }
+    }
+    ctx.fillStyle = '#17132ecc'
+    ctx.beginPath()
+    for (const lista of slady.values()) pary(lista, (a, b) => kreska(a, b, 27))
+    ctx.fill()
+    for (const lista of slady.values())
+      pary(lista, (a, b) => {
+        const swieci = 1 - (now - b.t) / (b.ogien ? 900 : 420)
+        if (swieci <= 0 || (!b.ogien && !b.poziom)) return
+        for (const [w, kolor, al] of b.ogien
+          ? ([
+              [44, '#ff5a1f', 0.75],
+              [17, '#ffe45c', 1],
+            ] as const)
+          : ([
+              [40, SP[b.poziom]!, 0.45],
+              [14, SP[b.poziom]!, 1],
+            ] as const)) {
+          ctx.globalAlpha = al * cl(swieci)
+          ctx.fillStyle = kolor
+          ctx.beginPath()
+          kreska(a, b, w)
+          ctx.fill()
+        }
+      })
+    ctx.globalAlpha = 1
+  }
+
+  /** Smugi za kapslem i ochroną. Także z daleka mają kilka pikseli, żeby było widać, że coś leci. */
+  function rysujSmugi({ shots }: Scena, now: number) {
+    for (const s of shots) {
+      const kapsel = s.kind === 'kapsel'
+      const zmiana = calm ? 0 : Math.floor(now / 110) % 2
+      const kawalek = (od: number, ile: number, w: number, al: number, kolor: string, bok = 0) => {
+        const p = pt(Math.max(camD + 0.9, s.d - od), s.x + bok)
+        const q = pt(s.d - ile, s.x + bok)
+        if (!p || !q || q.n >= ZASIEG || zaslonieta(q) || s.d - ile <= camD + 0.9) return
+        const wp = Math.max(w * p.s, w / 32) * (1 - od / (SMUGA + 2))
+        const wq = Math.max(w * q.s, w / 32) * (1 - ile / (SMUGA + 2))
+        const yp = p.y - 190 * p.s
+        const yq = q.y - 190 * q.s
+        ctx.globalAlpha = al
+        czworokat(p.x - wp, yp + 0.5, p.x + wp, yp + 0.5, q.x + wq, yq, q.x - wq, yq, kolor)
+      }
+      for (let j = SMUGA / 3 - 1; j >= 0; j--) {
+        const od = (j + 1) * 3
+        const al = 1 - (od / (SMUGA + 3)) ** 2
+        if (kapsel) {
+          kawalek(od, j * 3, 230, al * 0.7, '#ff7a1f')
+          kawalek(od, j * 3, 130, al, '#ffc928')
+          kawalek(od, j * 3, 50, al, '#fff')
+        } else
+          for (const e of [-1, 1]) {
+            const kolor = (e > 0) !== (zmiana > 0) ? '#ff3b30' : '#3d7bff'
+            kawalek(od, j * 3, 170, al * 0.5, kolor, e * 0.12)
+            kawalek(od, j * 3, 95, al, kolor, e * 0.12)
+          }
       }
     }
     ctx.globalAlpha = 1
@@ -483,7 +609,7 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
     if (!a || !b) return
     if ((a.x < -BRZEG && b.x < -BRZEG) || (a.x > W + BRZEG && b.x > W + BRZEG)) return
     const t = TF[n]!
-    const o = (i >> 1) % 2
+    const o = Math.floor(i / PAS) % 2
     const granica = CL[n]! + 1
     const goraA = a.y - plot.h * a.s
     const goraB = b.y - plot.h * b.s
@@ -550,7 +676,7 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
     const t = TF[n]! * 0.6
     const stropA = a0.y - STROP * a0.s
     const stropB = b0.y - STROP * b0.s
-    const o = (i >> 1) % 2
+    const o = Math.floor(i / PAS) % 2
     const granica = CL[n]! + 1
     if (Math.max(stropA, stropB) > -ZAPAS)
       czworokat(a0.x - 2, stropA, a1.x + 2, stropA, b1.x + 2, stropB, b0.x - 2, stropB, mgla(o ? '#332c62' : '#2d2758', t))
@@ -738,7 +864,9 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
       const { shake, me } = scena
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake)
       ctx.translate(W / 2, H)
-      ctx.rotate(-me.lean * 0.022)
+      const cel = me.lean * (me.drift && me.spin <= 0 ? 0.046 : 0.022)
+      przechyl += (cel - przechyl) * (1 - 0.88 ** cl(((now - poprzednio) / 1000) * 60, 0, 6))
+      ctx.rotate(-przechyl)
       ctx.translate(-W / 2, -H)
     }
     ustawKamere(scena, now)
@@ -747,12 +875,30 @@ export function stworzSwiat(canvas: HTMLCanvasElement, tor: Tor, wozki: (kamera:
     rysujAsfalt()
     rysujSwiatla(now)
     rysujPolaZrywu(now)
+    zostawSlady(scena, now)
+    rysujSlady(now)
+    rysujSmugi(scena, now)
     rysujPobocza(scena, now)
     rysujNakladki(scena, now)
     dorysuj()
   }
 
   return { kamera, fit, draw, pt }
+}
+
+/** Tyle odcisków opon pamiętamy na wózek i tyle odcinków ma smuga za strzałem. */
+const ODCISKOW = 90
+const SMUGA = 18
+
+/** Miejsce, w którym kółka tarły o asfalt. */
+interface Odcisk {
+  d: number
+  x: number
+  t: number
+  poziom: number
+  ogien: boolean
+  /** Tu ślad się urywa. */
+  koniec: boolean
 }
 
 /** Wózek albo przedmiot na drodze: miejsce, wielkość i rysunek. */

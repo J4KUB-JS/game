@@ -121,7 +121,7 @@ export function zaplanuj(tor: Tor): Plan {
     const c = zakret(i)
     kierunek[i + 1] = kierunek[i]! + at(i).c
     // Łagodne pagórki zostają w rysunku, fizyka ich nie zna
-    wys[i] = at(i).y * 2.9 + 120 * Math.sin((i / N) * 6.28318 * fale)
+    wys[i] = at(i).y * 2.4 + 100 * Math.sin((i / N) * 6.28318 * fale)
     const s = Math.abs(c) < 0.6 ? 0 : Math.sign(c)
     const ostatni = kawalki.at(-1)
     if (ostatni?.s === s) {

@@ -72,7 +72,7 @@ export interface Aktor extends Wozek {
   name: string
   /** Wózek, który prowadzi albo ogląda ten telefon. */
   me: boolean
-  /** Wychylenie wózka i podskok (sekundy, najwyżej 0,18). */
+  /** Wychylenie wózka i podskok (sekundy, najwyżej `TUNE.hop`). */
   lean: number
   hop: number
   /** Poza jezdnią. */
@@ -81,6 +81,10 @@ export interface Aktor extends Wozek {
   place: number
   /** W powietrzu machnął kciukiem. */
   trick: number
+  /** Właśnie użyty przedmiot i chwila (`performance.now()`), od której postać go pokazuje i rzuca. */
+  rzuca?: { co: Przedmiot; t0: number }
+  /** Wybuch na wózku: trafienie albo nowy poziom driftu. `sila` od 0 do 1. */
+  bum?: { t0: number; kolor: string; sila: number }
 }
 
 /** Jedna klatka gry do narysowania. */
@@ -97,6 +101,8 @@ export interface Scena {
   /** Wstrząs w pikselach, błysk od 0 do 1 i chwila (`performance.now()`), do której coś nas goni. */
   shake: number
   flash: number
+  /** Krótkie zbliżenie kamery po mocnym zdarzeniu, od 1 do 0. */
+  cios: number
   warnTill: number
   bits: Iskra[]
 }

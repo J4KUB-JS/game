@@ -1,4 +1,5 @@
 import { INK, KROJ, elipsa, figura, kolo, linie, tusz, type Plotno } from './pedzel.ts'
+import type { Przedmiot } from './typy.ts'
 
 // Rzeczy na torze stoją w punkcie (0,0) na ziemi i rosną do góry. `drobne` to szczegóły, których z daleka i tak nie widać.
 
@@ -187,6 +188,56 @@ export function malujOchroniarza(g: Plotno, now: number, calm: boolean, drobne: 
   figura(g, 'M7-150L23-145', null)
   figura(g, 'M-24-150Q-30-178 0-178 24-178 24-156L42-152Q42-146 34-146L-22-148Z', MUNDUR)
   figura(g, 'M-4-174L6-172 5-162H-2L-7-168Z', '#ffc928', drobne)
+}
+
+/** Przedmiot w ręce w chwili użycia, środkiem w (0,0), wysoki na około 90. */
+export function malujDoReki(g: Plotno, co: Przedmiot) {
+  g.lineJoin = g.lineCap = 'round'
+  // Biała obwódka odcina go od nieba
+  const brzeg = (d: string) => {
+    g.strokeStyle = '#fff'
+    g.lineWidth = 17
+    figura(g, d, null)
+    tusz(g, 5)
+  }
+  if (co === 'kapsel') {
+    kolo(g, 0, 0, 52, '#fff', false)
+    tusz(g, 5)
+    brzegKapsla(g, 46, 1, 0, 0)
+    g.fillStyle = '#ff3b1f'
+    g.fill()
+    g.stroke()
+    kolo(g, 0, 0, 29, '#ffe45c')
+    figura(g, 'M0-22L6-7 21-6 9 4 13 18 0 10-13 18-9 4-21-6-6-7Z', '#d92b12', false)
+    linie(g, '#fff', 5, [[-31, -12, -24, -23, -14, -30]])
+  } else if (co === 'ochrona') {
+    g.scale(0.58, 0.58)
+    g.translate(0, 95)
+    malujOchroniarza(g, 0, true, true)
+  } else if (co === 'piwo') {
+    brzeg('M-28-32H20V42H-28ZM20-18H38Q46-18 46-8V16Q46 26 38 26H20')
+    tusz(g, 13)
+    figura(g, 'M20-16H36Q43-16 43-8V14Q43 22 36 22H20', null)
+    g.lineWidth = 5
+    g.strokeStyle = '#dfe9ff'
+    figura(g, 'M20-16H36Q43-16 43-8V14Q43 22 36 22H20', null)
+    tusz(g, 5)
+    figura(g, 'M-28-30H20V36Q20 42 14 42H-22Q-28 42-28 36Z', '#f29a1f')
+    linie(g, '#ffd76a', 6, [
+      [-15, -8, -15, 26],
+      [2, -8, 2, 26],
+    ])
+    tusz(g, 5)
+    figura(g, 'M-34-26Q-40-42-24-44-16-56-2-49 14-56 20-43 32-38 25-25 16-16 8-22-2-12-12-21-24-14-34-26Z', '#fff')
+  } else {
+    brzeg('M-22-22L22-30 28 4 4 48Z')
+    figura(g, 'M-20-16Q-24-38-8-38-4-52 8-46 24-50 20-26Z', '#1e9c4d')
+    figura(g, 'M-14-18Q0-34 16-26L10-12-10-8Z', '#a8481c')
+    kolo(g, 4, -34, 7, '#d92b12')
+    figura(g, 'M-21-16L21-26 28 4 4 48Z', '#e8b45c')
+    g.lineWidth = 4
+    figura(g, 'M-14 2L24-8M-6 20L18 13', null)
+  }
 }
 
 /** Łup w koszu, po jednym na postać. Zero na dnie, szerokość około 80. */
