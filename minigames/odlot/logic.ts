@@ -18,21 +18,20 @@ export const HEIGHT = 100
 export const RADIUS = 3
 /** Połowa grubości neonu. */
 export const THICK = 1.5
-const SLOT = 42
-const FIRST_SLOT = 70
+const FIRST = 62
 const CAP_REACH = 6
 
 /** Trzymany palec pcha w górę tak samo mocno, jak puszczony ciągnie w dół. */
 const LIFT = 0.032
 const MAX_V = 0.85
-const RUSH = 1.2
+const RUSH = 1.12
 /** O tyle szybciej leci się pod koniec niż na starcie. */
-const FASTER = 0.25
+const FASTER = 0.2
 export const FRENZY_SPEED = 1.8
 
 /** Kroki. */
 const STUN = 75
-const SAFE = 90
+const SAFE = 110
 export const FRENZY = 180
 /** Korek: tyle ostrzega, a w tej chwili ostrzeżenia przestaje celować. */
 export const WARN = 100
@@ -57,9 +56,16 @@ export interface Cap {
   x: number
   y: number
 }
+export interface Wall {
+  from: number
+  to: number
+  free: [top: number, bottom: number][]
+}
 export interface Course {
   speed: number
   zaps: Zap[]
+  /** Neony stojące razem: skąd dokąd sięgają i którędy da się przelecieć. */
+  walls: Wall[]
   caps: Cap[]
   /** Miejsca trasy, w których ktoś odpala we mnie korek. */
   rockets: number[]
@@ -115,17 +121,39 @@ export type Input = { at: number; up: boolean } | { narrow: number }
 
 const PLAY_STEPS = PLAY_MS / STEP_MS
 
+/** Tyle kroków ma gracz na zauważenie neonu i nabranie prędkości, zanim zacznie się liczyć droga. */
+const reaction = (difficulty: number) => 95 - difficulty * 3.8
+/** Taki zapas od krawędzi przejścia zakładam, żeby nie trzeba było lecieć na styk. */
+const MARGIN = 9
+
+/** Ile najwyżej trzeba się przesunąć w pionie, żeby z dowolnego miejsca za jedną ścianą trafić w przejście następnej. */
+function detour(before: Wall['free'], after: Wall['free']): number {
+  // Wąska szpara się nie liczy jako przejście, ale ktoś mógł się nią przecisnąć i też musi zdążyć dalej.
+  const wide = after.filter(([top, bottom]) => bottom - top >= 2 * MARGIN)
+  const away = (y: number) => Math.min(...wide.map(([top, bottom]) => Math.max(0, top + MARGIN - y, y - bottom + MARGIN)))
+  let worst = 0
+  for (const [top, bottom] of before) for (let y = top + RADIUS; y <= bottom - RADIUS; y += 2) worst = Math.max(worst, away(y))
+  return worst
+}
+
+/**
+ * Układa neony tak, żeby każdy dało się ominąć z każdej wysokości, na jakiej można minąć poprzedni.
+ * Liczy najszybszy lot bez szału i neony wydłużone tak jak u lidera.
+ */
 export function makeCourse(difficulty: number, seed: number): Course {
   const random = seededRandom(seed)
   const level = difficulty - 1
+  const speed = (26 + level * 1.1) / 100
+  const fastest = speed * (1 + FASTER) * RUSH
   const zaps: Zap[] = []
+  const walls: Wall[] = []
   const caps: Cap[] = []
   const rockets: number[] = []
   const between = (low: number, high: number) => low + random() * (high - low)
 
   /** Kapsle układają się w linię, falę albo łuk. */
-  function row(x: number, y: number, count: number) {
-    const shape = Math.floor(random() * 3)
+  function row(x: number, y: number, count: number, bent: boolean) {
+    const shape = bent ? Math.floor(random() * 3) : 0
     const tilt = random() < 0.5 ? -1 : 1
     for (let i = 0; i < count; i++) {
       const part = i / (count - 1)
@@ -134,48 +162,72 @@ export function makeCourse(difficulty: number, seed: number): Course {
     }
   }
 
-  let slot = 0
+  let end = FIRST
+  let free: Wall['free'] = [[0, HEIGHT]]
   let calm = 3 + Math.floor(random() * 2)
   /** Raz zasłonięta podłoga, raz sufit: nie da się przelecieć gry bez ruchu. */
   let low = true
-  while (slot < 72) {
-    const x = FIRST_SLOT + slot * SLOT
+  const length = speed * (1 + FASTER) * RUSH * FRENZY_SPEED * PLAY_STEPS
+  while (end < length) {
     if (calm-- === 0) {
       // Korek dostaje pusty kawałek trasy, żeby dało się go zobaczyć i ominąć.
-      rockets.push(x - 34)
-      row(x, between(25, 75), 9)
-      slot += 2
+      rockets.push(end + 2)
+      row(end + 14, between(25, 75), 9, true)
+      end += fastest * (WARN + 65)
+      free = [[0, HEIGHT]]
       calm = 3 + Math.floor(random() * (difficulty > 5 ? 2 : 3))
       continue
     }
     const kind = random()
-    const half = 13 + level * 0.75
+    const half = 9 + level * 0.8
+    const group: Zap[] = []
     if (kind < 0.45) {
       // Pionowy albo ukośny neon przy podłodze lub suficie.
       const lean = random() < 0.35 ? (random() < 0.5 ? -35 : 35) : 0
       const reach = half + 5
       const tall = lean ? reach * 0.82 : reach
-      zaps.push({ x, y: low ? HEIGHT - 5 - tall : 5 + tall, half: reach, angle: 90 + lean, spin: 0 })
-      row(x - 8, low ? between(14, 40) : between(60, 86), 5)
+      group.push({ x: 0, y: low ? HEIGHT - 4 - tall : 4 + tall, half: reach, angle: 90 + lean, spin: 0 })
       low = !low
     } else if (kind < 0.65) {
-      zaps.push({ x, y: between(28, 74), half, angle: random() < 0.5 ? 0 : random() < 0.5 ? 40 : -40, spin: 0 })
-      if (random() < 0.6) row(x + SLOT / 2 - 9, between(15, 88), 5)
+      group.push({ x: 0, y: between(32, 70), half, angle: random() < 0.5 ? 0 : random() < 0.5 ? 40 : -40, spin: 0 })
     } else if (kind < 0.82 && difficulty >= 3) {
       // Kręci się na środku, więc zostają przejścia górą i dołem.
-      zaps.push({ x, y: between(42, 58), half: half + 1, angle: between(0, 180), spin: (random() < 0.5 ? -1 : 1) * (0.7 + level * 0.06) })
+      group.push({ x: 0, y: between(47, 53), half, angle: between(0, 180), spin: (random() < 0.5 ? -1 : 1) * (0.7 + level * 0.06) })
     } else {
       // Brama z dwóch neonów.
-      const gap = 50 - level * 1.7
+      const gap = 56 - level * 1.8
       const middle = between(gap / 2 + 14, HEIGHT - gap / 2 - 14)
       const top = middle - gap / 2
       const bottom = HEIGHT - middle - gap / 2
-      zaps.push({ x, y: top / 2, half: top / 2 - 2, angle: 90, spin: 0 }, { x, y: HEIGHT - bottom / 2, half: bottom / 2 - 2, angle: 90, spin: 0 })
-      row(x - 9, middle, 5)
+      group.push({ x: 0, y: top / 2, half: top / 2 - 2, angle: 90, spin: 0 }, { x: 0, y: HEIGHT - bottom / 2, half: bottom / 2 - 2, angle: 90, spin: 0 })
     }
-    slot++
+
+    const wide = Math.max(...group.map((zap) => halfOf(zap, 1) * (zap.spin ? 1 : Math.abs(wave(zap.angle + 90))))) + THICK
+    const next = gaps(group)
+    const x = end + fastest * (reaction(difficulty) + detour(free, next) / (MAX_V * 0.9)) + wide
+    for (const zap of group) zaps.push({ ...zap, x })
+    walls.push({ from: x - wide, to: x + wide, free: next })
+    // Kapsle pokazują bezpieczną drogę.
+    const roomy = next.filter(([top, bottom]) => bottom - top >= 2 * MARGIN)
+    const [top, bottom] = roomy[Math.floor(random() * roomy.length)]!
+    if (random() < 0.8) row(x - 9, between(top + MARGIN, bottom - MARGIN), 5, false)
+    end = x + wide
+    free = next
   }
-  return { speed: (27 + level * 1.2) / 100, zaps, caps: caps.sort((a, b) => a.x - b.x), rockets }
+  return { speed, zaps, walls, caps: caps.sort((a, b) => a.x - b.x), rockets }
+}
+
+/** Wolne miejsca nad neonami, między nimi i pod nimi. */
+function gaps(group: Zap[]): Wall['free'] {
+  const free: Wall['free'] = []
+  let top = 0
+  for (const zap of [...group].sort((a, b) => a.y - b.y)) {
+    const tall = halfOf(zap, 1) * (zap.spin ? 1 : Math.abs(wave(zap.angle))) + THICK
+    if (zap.y - tall - top >= 2 * RADIUS) free.push([top, zap.y - tall])
+    top = zap.y + tall
+  }
+  if (HEIGHT - top >= 2 * RADIUS) free.push([top, HEIGHT])
+  return free
 }
 
 const courses = new Map<string, Course>()

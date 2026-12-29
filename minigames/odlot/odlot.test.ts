@@ -15,18 +15,18 @@ import {
   copy,
   courseOf,
   frenzied,
-  halfOf,
   makeCourse,
   metres,
   server,
   teamMetres,
+  type Course,
   type Runner,
   type State,
 } from './logic.ts'
 
 const players = (count: number, team = (i: number) => i): MinigamePlayer[] =>
   Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `G${i}`, bg: '#000', ink: '#fff', team: team(i) }))
-const EMPTY = { speed: 0.3, zaps: [], caps: [], rockets: [] }
+const EMPTY = { speed: 0.3, zaps: [], walls: [], caps: [], rockets: [] }
 const fresh = (more: Partial<Runner> = {}): Runner => ({ ...server.init(players(1), 3, 1).runners[0]!, waiting: false, ...more })
 
 const run = (state: State, ms: number, dt = 50) => {
@@ -45,23 +45,46 @@ const play = (count: number, difficulty: number, seed: number, slip: number, tea
 }
 const KEYS: [number, boolean][] = [[0, true], [40, false], [75, true], [130, false], [160, true], [175, false], [260, true], [330, false]]
 
-test('trasa jest ta sama z tego samego ziarna, a nad albo pod neonem zawsze jest miejsce', () => {
+test('trasa jest ta sama z tego samego ziarna, a kapsle są w zasięgu', () => {
   expect(makeCourse(5, 7)).toEqual(makeCourse(5, 7))
   expect(makeCourse(5, 7)).not.toEqual(makeCourse(5, 8))
   for (let difficulty = 1; difficulty <= 10; difficulty++) {
-    for (let seed = 0; seed < 20; seed++) {
-      const { zaps, caps } = makeCourse(difficulty, seed)
-      const free = new Map<number, [number, number][]>()
-      for (const zap of zaps) {
-        const half = halfOf(zap, 1) * (zap.spin ? 1 : Math.abs(Math.sin((zap.angle * Math.PI) / 180)))
-        free.set(zap.x, [...(free.get(zap.x) ?? []), [zap.y - half, zap.y + half]])
+    for (const { y } of makeCourse(difficulty, 3).caps) expect(y > RADIUS && y < HEIGHT).toBe(true)
+  }
+})
+
+/** Czy z tego miejsca da się dolecieć za `to`, zmieniając palec najwyżej co 120 ms. */
+function canPass(course: Course, start: Runner, to: number): boolean {
+  let level = [start]
+  for (let i = 0; i < 60 && level.length; i++) {
+    const seen = new Map<string, Runner>()
+    for (const from of level) {
+      for (const up of [true, false]) {
+        const next = advance(course, { ...copy(from), up }, from.step + 12)
+        if (next.crashes) continue
+        if (next.x > to) return true
+        seen.set(`${Math.round(next.y / 2)}/${Math.round(next.v * 5)}`, next)
       }
-      for (const spans of free.values()) {
-        const edges = [0, ...spans.sort((a, b) => a[0] - b[0]).flat(), HEIGHT]
-        const gaps = edges.flatMap((edge, i) => (i % 2 ? [edge - edges[i - 1]!] : []))
-        expect(Math.max(...gaps)).toBeGreaterThan(4 * RADIUS + 8)
+    }
+    level = [...seen.values()]
+  }
+  return false
+}
+
+test('każdy neon da się ominąć z każdej wysokości, także w końcówce i u lidera', () => {
+  for (const difficulty of [1, 5, 10]) {
+    for (const seed of [1, 2]) {
+      const course = { ...makeCourse(difficulty, seed), rockets: [], caps: [] }
+      for (let i = 0; i < 20; i++) {
+        const [wall, next] = [course.walls[i]!, course.walls[i + 1]!]
+        const near = { ...course, zaps: course.zaps.filter(({ x }) => x > wall.to && x < next.to) }
+        for (const [top, bottom] of wall.free) {
+          for (let y = top + RADIUS; y <= bottom - RADIUS; y += 12) {
+            const start = fresh({ x: wall.to + RADIUS, y, step: 2250 + i, narrow: 1 })
+            expect(canPass(near, start, next.to + RADIUS), `trudność ${difficulty}, ziarno ${seed}, neon ${i + 1}, wysokość ${y}`).toBe(true)
+          }
+        }
       }
-      for (const { y } of caps) expect(y > RADIUS && y < HEIGHT).toBe(true)
     }
   }
 })
@@ -150,7 +173,7 @@ test('w parach liczy się suma, a wynik jest gotowy przed końcem czasu', () => 
 
 test('trudniejszy poziom częściej poraża, a trasy starcza do końca', () => {
   const crashes = (difficulty: number) =>
-    [1, 2, 3].flatMap((seed) => play(4, difficulty, seed, 0.3).runners).reduce((sum, runner) => sum + runner.crashes, 0)
+    [1, 2, 3, 4, 5, 6].flatMap((seed) => play(4, difficulty, seed, 0.35).runners).reduce((sum, runner) => sum + runner.crashes, 0)
   expect(crashes(10)).toBeGreaterThan(crashes(1) * 1.3)
   const course = courseOf(10, 5)
   const wild = advance(course, fresh({ frenzyUntil: 9999, up: true }), 3000)
