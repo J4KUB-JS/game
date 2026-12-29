@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { MinigamePlayer, ViewProps } from '../../src/shared/minigame.ts'
+import { Okrzyk, Tabliczka, wstrzas, type Ton } from '../wspolne/Klocki.tsx'
+import { Imie, Postac, type Mood as Mina } from '../wspolne/Postac.tsx'
 import { buzz, chord, tone, unlock } from './dzwiek.ts'
 import { Filozof, type Mood } from './Filozof.tsx'
 import { BULL, ROUNDS, loner, restOf, times, verdict, worth, type Move, type State, type Verdict } from './logic.ts'
 import { TAKES } from './mysli.ts'
+import { Tlo } from './Tlo.tsx'
 import css from './noc.module.css'
 
 /** Kolejność odkrycia: bębny, twarze od lewej, werdykt stołu, a na końcu mój strzał. */
@@ -19,18 +22,18 @@ const SEND_MS = 100
 /** Margines linii po obu stronach pola dotyku, w pikselach. Ten sam jest w CSS. */
 const EDGE = 26
 
-const SHOUTS: Record<Verdict, { text: string; mood: Mood; color: string; notes: number[] }> = {
-  split: { text: 'Stół pękł na pół!', mood: 'wow', color: '#ff8a73', notes: [392, 494, 698] },
-  same: { text: 'Jednomyślnie!', mood: 'glad', color: '#8dffcf', notes: [392, 494, 587] },
-  true: { text: 'To jest prawda.', mood: 'glad', color: '#8dffcf', notes: [392, 494, 587] },
-  false: { text: 'Bzdura!', mood: 'sad', color: '#ff8a73', notes: [392, 330, 294] },
-  depends: { text: 'To zależy…', mood: 'think', color: '#ffc928', notes: [392, 440, 494] },
-  silent: { text: 'Cisza przy stole.', mood: 'sad', color: '#ffc928', notes: [330, 294] },
+const SHOUTS: Record<Verdict, { text: string; mood: Mood; ton: Ton; notes: number[] }> = {
+  split: { text: 'Stół pękł na pół!', mood: 'wow', ton: 'bad', notes: [392, 494, 698] },
+  same: { text: 'Jednomyślnie!', mood: 'glad', ton: 'good', notes: [392, 494, 587] },
+  true: { text: 'To jest prawda.', mood: 'glad', ton: 'good', notes: [392, 494, 587] },
+  false: { text: 'Bzdura!', mood: 'sad', ton: 'bad', notes: [392, 330, 294] },
+  depends: { text: 'To zależy…', mood: 'think', ton: 'ok', notes: [392, 440, 494] },
+  silent: { text: 'Cisza przy stole.', mood: 'sad', ton: 'ok', notes: [330, 294] },
 }
 
 export function View({ me, players, handicap, state, send }: ViewProps) {
   // Szkielet może narysować grę, zanim przyjdzie pierwszy stan.
-  return state ? <Table me={me} players={players} handicap={handicap} state={state as State} send={send} /> : <div className={css.game} />
+  return state ? <Table me={me} players={players} handicap={handicap} state={state as State} send={send} /> : <div className={css.game}><Tlo /></div>
 }
 
 function Table({ me, players, handicap, state, send }: Omit<ViewProps, 'finish' | 'seed' | 'difficulty' | 'state'> & { state: State }) {
@@ -50,15 +53,21 @@ function Table({ me, players, handicap, state, send }: Omit<ViewProps, 'finish' 
     return () => clearInterval(timer)
   }, [talking])
 
+  const rest = restOf(state, me.id)
+  const guess = state.guess[me.id]
+  const share = rest === null || guess === undefined ? 0 : worth(Math.abs(rest - guess), state.difficulty)
+  const got = state.got[me.id] ?? 0
+  const ton: Ton = got === 0 ? 'bad' : share >= 60 ? 'good' : share >= 25 || rest === null ? 'ok' : 'bad'
+  const pointed = show && ms >= POINTS_AT
+
   return (
     <div className={css.game} data-testid="noc" data-phase={phase} data-round={round}>
-      <div className={css.top}>
-        <div className={css.score}>
-          <span>Punkty</span>
-          <b data-testid="noc-suma">{shownSum}</b>
-        </div>
-        <p className={last ? css.gold : css.round}>{last ? 'Ostatnia myśl ×2' : `Myśl ${round + 1} z ${ROUNDS}`}</p>
-      </div>
+      {/* Tło na osobnej warstwie: ruch filozofa nie każe rysować go od nowa. */}
+      <Tlo />
+      <Tabliczka label="Punkty">
+        <span data-testid="noc-suma">{shownSum}</span>
+      </Tabliczka>
+      <p className={`${css.round} ${last ? css.gold : ''}`}>{last ? 'Ostatnia myśl ×2' : `Myśl ${round + 1} z ${ROUNDS}`}</p>
       <p key={round} className={css.take}>
         {words.map((word, i) => (
           <span key={i} style={{ animationDelay: `${i * WORD_MS}ms` }}>
@@ -66,13 +75,22 @@ function Table({ me, players, handicap, state, send }: Omit<ViewProps, 'finish' 
           </span>
         ))}
       </p>
-      <Filozof mood={mood} />
-      {show && ms >= SHOUT_AT && ms < MINE_AT + 300 && (
-        <p className={css.shout} style={{ color: result.color }}>
-          {result.text}
-        </p>
-      )}
-      <div className={css.panel}>
+      <div className={css.scene}>
+        <Filozof mood={mood} />
+        <div className={`${css.okrzyk} ${pointed ? css.mniejszy : ''}`}>
+          {show && ms >= SHOUT_AT && ms < MINE_AT + 300 && (
+            <Okrzyk key="stol" ton={result.ton}>
+              <b className={css.napis}>{result.text}</b>
+            </Okrzyk>
+          )}
+          {pointed && (
+            <Okrzyk key="moje" ton={ton}>
+              +{got}
+            </Okrzyk>
+          )}
+        </div>
+      </div>
+      <div className={`${css.panel} ${pointed && ton === 'bad' ? wstrzas : ''}`}>
         {show ? (
           <Reveal state={state} me={me} players={players} pair={pair} notes={result.notes} />
         ) : (
@@ -185,10 +203,10 @@ function Choice({ state, me, players, pair, handicap, send }: ChoiceProps) {
       <p className={css.sub}>{hint}</p>
       <div className={css.touch} onPointerDown={press} onPointerMove={drag} onPointerUp={release} onPointerCancel={release} data-testid="noc-linia">
         <Line>
-          {!own && mine !== undefined && <Pin at={mine} faded><Face player={me} me /></Pin>}
+          {!own && mine !== undefined && <Pin at={mine} faded><Face player={me} /></Pin>}
           {x !== null && (
             <Pin at={x} drop>
-              {own ? <Face player={me} me /> : <Eye />}
+              {own ? <Face player={me} mood={locked ? 'happy' : 'ok'} /> : <Eye />}
             </Pin>
           )}
         </Line>
@@ -260,13 +278,15 @@ function Reveal({ state, me, players, pair, notes }: RevealProps) {
   const top = Math.max(0, ...Object.values(state.got))
   const best = top === 0 ? [] : players.filter(({ id }) => state.got[id] === top).map(({ id, name }) => (id === me.id ? 'TY' : name))
   const lonely = wolf === null ? '' : wolf === me.id ? 'Samotny wilk: TY' : `Samotny wilk: ${players.find(({ id }) => id === wolf)?.name ?? ''}`
+  const split = shouted && verdict(state) === 'split'
+  const moodOf = (id: string): Mina => {
+    if (!pointed) return split ? 'scared' : 'ok'
+    const points = state.got[id] ?? 0
+    return points === 0 ? 'hit' : points === top ? 'happy' : 'ok'
+  }
   return (
     <>
-      <h2 className={css.ask}>{title}</h2>
-      <p className={css.sub} data-testid="noc-wynik">
-        {pointed && [`+${got} pkt`, lonely].filter(Boolean).join(' · ')}
-      </p>
-      <div className={css.touch}>
+      <div className={`${css.touch} ${css.higher}`}>
         <Line>
           {ms >= MINE_AT && goal !== null && (
             <div className={css.goal} style={{ left: `${goal * 100}%` }}>
@@ -278,7 +298,7 @@ function Reveal({ state, me, players, pair, notes }: RevealProps) {
             return (
               player && (
                 <Pin key={id} at={at} up={up * lift} order={9 - up} small={spots.length > 5} drop>
-                  <Face player={player} me={id === me.id} />
+                  <Face player={player} mood={moodOf(id)} label={id === me.id ? 'TY' : player.name} />
                 </Pin>
               )
             )
@@ -291,7 +311,13 @@ function Reveal({ state, me, players, pair, notes }: RevealProps) {
           )}
         </Line>
       </div>
-      {pointed && best.length > 0 && <p className={css.best}>Najbliżej: {best.length > 2 ? `remis ${best.length} osób,` : best.join(' i ')} +{top}</p>}
+      <div className={css.under}>
+        <h2 className={css.verdict}>{title}</h2>
+        <p className={css.lone} data-testid="noc-wynik">
+          {pointed && [`+${got} pkt`, lonely].filter(Boolean).join(' · ')}
+        </p>
+        {pointed && best.length > 0 && <p className={css.best}>Najbliżej: {best.length > 2 ? `remis ${best.length} osób,` : best.join(' i ')} +{top}</p>}
+      </div>
     </>
   )
 }
@@ -305,15 +331,22 @@ function stack(own: Record<string, number>) {
     placed.push({ id, at, up })
   }
   const high = Math.max(1, ...placed.map(({ up }) => up))
-  return placed.map((spot) => ({ ...spot, lift: Math.min(31, 84 / high) }))
+  return placed.map((spot) => ({ ...spot, lift: Math.min(28, 48 / high) }))
 }
 
 const Line = ({ children }: { children: ReactNode }) => (
-  <>
-    <div className={css.line}>{children}</div>
-    <span className={css.nonsense}>Bzdura</span>
-    <span className={css.truth}>Prawda</span>
-  </>
+  <div className={css.line}>
+    <div className={css.bar}>
+      <i />
+      <i />
+      <i />
+      <i />
+      <i />
+      <span>Bzdura</span>
+      <span>Prawda</span>
+    </div>
+    {children}
+  </div>
 )
 
 interface PinProps {
@@ -327,29 +360,37 @@ interface PinProps {
 }
 
 const Pin = ({ at, up = 0, order = 1, small, faded, drop, children }: PinProps) => (
-  <div className={`${css.pin} ${small ? css.small : ''} ${faded ? css.faded : ''}`} style={{ left: `${at * 100}%`, marginTop: -up, zIndex: order }}>
+  <div className={`${css.pin} ${small ? css.small : ''} ${faded ? css.faded : ''}`} style={{ left: `${at * 100}%`, marginBottom: up, zIndex: order }}>
     <div className={drop ? css.drop : ''}>{children}</div>
   </div>
 )
 
-const Face = ({ player, me }: { player: MinigamePlayer; me?: boolean }) => {
-  const label = me ? 'TY' : Array.from(player.name).slice(0, 2).join('')
-  return (
-    <svg viewBox="-25 -25 50 50" stroke="#17120e" strokeWidth="4" aria-label={player.name}>
-      <circle r="21" fill={player.bg} />
-      {me && <circle r="21" fill="none" stroke="#fff" strokeWidth="2.5" />}
-      <text y="6" textAnchor="middle" fontSize={17} fill={player.ink} stroke="none" className={css.letter}>
-        {label}
-      </text>
-    </svg>
-  )
-}
+const Face = ({ player, mood, label }: { player: MinigamePlayer; mood?: Mina; label?: string }) => (
+  <>
+    {label && (
+      <div className={css.name}>
+        <Imie bg={player.bg} ink={player.ink}>
+          {label}
+        </Imie>
+      </div>
+    )}
+    <Postac bg={player.bg} ink={player.ink} mood={mood} />
+  </>
+)
 
 const Eye = () => (
-  <svg viewBox="-25 -25 50 50" stroke="#17120e" strokeWidth="4" strokeLinejoin="round" aria-hidden="true">
-    <path d="M0 25L-10 11H10Z" fill="#fff" />
-    <circle cy="-6" r="20" fill="#fff" />
-    <path d="M-14-6Q0-20 14-6 0 8-14-6Z" fill="#ffc928" />
-    <circle cy="-6" r="4.5" fill="#17120e" />
+  <svg viewBox="-27 -34 54 62" aria-hidden="true">
+    <g stroke="#fff" strokeWidth="11" strokeLinejoin="round" fill="#fff">
+      <path d="M0 24L-10 9H10Z" />
+      <circle cy="-8" r="20" />
+    </g>
+    <g className={css.kontur}>
+      <path d="M0 24L-10 9H10Z" fill="var(--bg)" />
+      <circle cy="-8" r="20" fill="var(--bg)" />
+      <path d="M8-25A18 18 0 0 1-4 9 24 24 0 0 0 8-25Z" fill="var(--beer-dark)" stroke="none" />
+      <path d="M-14-8Q0-23 14-8 0 7-14-8Z" fill="#fff" strokeWidth="4" />
+    </g>
+    <circle cy="-8" r="4.8" fill="var(--ink)" />
+    <circle cx="-1.8" cy="-10" r="1.6" fill="#fff" />
   </svg>
 )
