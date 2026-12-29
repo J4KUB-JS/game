@@ -1,5 +1,7 @@
 // Własne dźwięki liczone w przeglądarce, bez plików. Na telefonie ruszają dopiero po dotknięciu.
 let audio: AudioContext | null = null
+let hiss: GainNode | null = null
+let jetting = false
 
 /** Wołaj przy dotknięciu i puszczeniu: iPhone włącza dźwięk dopiero po puszczeniu palca. */
 export function unlock() {
@@ -35,14 +37,35 @@ const bell = (step: number, delay = 0) => {
 }
 
 export const sound = {
-  flap: () => tone(260, 520, 0, 0.09, 0.12, 'triangle'),
-  /** Im pełniejszy pasek, tym wyższy ton. */
-  pass: (meter: number) => bell(Math.min(12, meter)),
-  perfect(meter: number) {
-    bell(Math.min(12, meter))
-    bell(Math.min(14, meter + 2), 0.06)
+  /** Szum plecaka, dopóki trzyma się palec. */
+  jet(on: boolean) {
+    if (on === jetting || (on && audio?.state !== 'running')) return
+    jetting = on
+    if (!audio) return
+    if (!hiss) {
+      const noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate)
+      const data = noise.getChannelData(0)
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+      const source = audio.createBufferSource()
+      const filter = audio.createBiquadFilter()
+      hiss = audio.createGain()
+      hiss.gain.value = 0
+      source.buffer = noise
+      source.loop = true
+      filter.type = 'bandpass'
+      filter.frequency.value = 700
+      source.connect(filter).connect(hiss).connect(audio.destination)
+      source.start()
+    }
+    hiss.gain.setTargetAtTime(on ? 0.12 : 0, audio.currentTime, 0.04)
   },
-  grab: () => tone(700, 1700, 0, 0.12, 0.16, 'sine'),
+  /** Kolejny kapsel z rzędu dzwoni wyżej. */
+  grab: (nth: number) => bell(Math.min(12, 3 + nth)),
+  warn: () => [0, 0.16, 0.32].forEach((delay) => tone(880, 880, delay, 0.09, 0.12, 'square')),
+  shoot() {
+    tone(220, 900, 0, 0.09, 0.24, 'triangle')
+    tone(1600, 300, 0.05, 0.4, 0.07, 'sawtooth')
+  },
   frenzy: () => [2, 4, 5, 7, 9, 10].forEach((step, i) => bell(step, i * 0.05)),
   smash() {
     tone(2200, 700, 0, 0.16, 0.1, 'square')
