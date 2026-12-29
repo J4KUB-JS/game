@@ -83,14 +83,6 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M20 38q8 10 17 0" fill="none" />
     </>
   ),
-  lina: (
-    <>
-      <path d="M3 32h58" stroke="var(--ink)" strokeWidth="15" />
-      <path d="M3 32h58" stroke="var(--wood)" strokeWidth="8" />
-      <path d="m12 28 6 8M46 28l6 8" strokeWidth="3" />
-      <path d="M25 22h14v26l-7-6-7 6Z" fill="var(--red)" />
-    </>
-  ),
   nalej: (
     <>
       <path d="M12 14h40l-5 44H17Z" fill="#fff" />
