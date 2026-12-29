@@ -3,10 +3,11 @@ import { ColyseusTestServer } from '@colyseus/testing'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { server } from '../src/server/app.ts'
 import type { GameRoom } from '../src/server/GameRoom.ts'
-import { ROOM_NAME, ROUNDS } from '../src/shared/config.ts'
+import { ROOM_NAME } from '../src/shared/config.ts'
 import { handicapOf } from '../src/shared/handicap.ts'
 import type { Minigame } from '../src/shared/minigame.ts'
 import { settle } from '../src/shared/round.ts'
+import { DEFAULT_SETTINGS } from '../src/shared/settings.ts'
 import { canHit, winnersOf, type Hit } from '../src/shared/sabotage.ts'
 
 let game: ColyseusTestServer
@@ -49,7 +50,7 @@ type Phone = Awaited<ReturnType<typeof enter>>
 /** Gracze dostają id p1, p2, … w kolejności wejścia. */
 async function table(count: number) {
   const room = await game.createRoom<GameRoom>(ROOM_NAME)
-  Object.assign(room, { wheelMs: 20, countdownMs: 0, graceMs: 0, resultMinMs: 0, games: [fake('a'), fake('b')] })
+  Object.assign(room, { wheelMs: 20, countdownMs: 0, graceMs: 0, resultMinMs: 0, skipMs: 0, games: [fake('a'), fake('b')] })
   const phones: Phone[] = []
   for (let i = 0; i < count; i++) phones.push(await enter(room, `Gracz${i + 1}`))
   return { room, phones }
@@ -75,7 +76,7 @@ const expectHits = (room: GameRoom, expected: Record<string, string>) =>
 
 describe('zasady sabotażu', () => {
   const winners = (...scores: (number | null)[]) =>
-    winnersOf(settle(scores.map((score, i) => ({ id: `p${i + 1}`, score, noAlcohol: false })), 'sip'))
+    winnersOf(settle(scores.map((score, i) => ({ id: `p${i + 1}`, score, noAlcohol: false })), 'shot'))
 
   test('zwycięzcy to wszyscy z najlepszym wynikiem, a gdy remisują wszyscy, nie ma nikogo', () => {
     expect(winners(1, 3, 2)).toEqual(['p2'])
@@ -159,7 +160,7 @@ describe('sabotaż w pokoju', () => {
     const { room, phones } = await table(2)
     phones[0]!.send('start', null)
     await reach(room, 'play')
-    room.state.round = ROUNDS
+    room.state.round = DEFAULT_SETTINGS.rounds
     await finish(room, phones, 2, 1)
     phones[0]!.send('sabotage', { target: 'p2', sabotage: 'lustro' })
     await sleep(40)
@@ -246,7 +247,7 @@ describe('utrudnienie lidera', () => {
     await reach(room, 'play')
     expect(handicaps()).toEqual([0, 0, 0])
 
-    room.state.round = ROUNDS
+    room.state.round = DEFAULT_SETTINGS.rounds
     await finish(room, phones, 3, 2, 1)
     phones[0]!.send('next', null)
     await reach(room, 'podium')

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { minigames } from '../../minigames/index.ts'
 import { hasBets, roundPlayers } from '../shared/layouts.ts'
+import { getsTask } from '../shared/settings.ts'
 import { Avatar, type ScreenProps } from './Game.tsx'
 import css from './game.module.css'
 import { Ikona } from './Ikona.tsx'
@@ -75,7 +76,7 @@ export function Play(props: ScreenProps) {
         <h1 className="title">{betting ? 'Kto wygra?' : LAYOUT_NAMES[state.layout]}</h1>
         <p className="rule">
           {betting
-            ? `Trafienie to punkt, pudło to ${me.noAlcohol ? 'zadanie' : 'łyk'}.`
+            ? `Trafienie to punkt, pudło to ${getsTask(state.shots, me.noAlcohol, me.justDrank) ? 'zadanie' : 'szot'}.`
             : me.bet >= 0
               ? `Stawiasz na: ${teamNames(state, me.bet)}.`
               : hasBets(state.layout)

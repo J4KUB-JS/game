@@ -1,0 +1,68 @@
+.penalty {
+  flex-wrap: wrap;
+}
+
+.settled {
+  background: var(--good);
+  color: #fff;
+}
+
+.act {
+  min-height: 48px;
+  padding: 4px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 800;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.act:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.stamp {
+  padding: 3px 12px 4px;
+  border: 3px solid currentcolor;
+  border-radius: 12px;
+  transform: rotate(-5deg);
+}
+
+.wait {
+  max-width: 45%;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  text-align: right;
+}
+
+.waiting {
+  padding: 12px 16px;
+  border: 3px dashed var(--ink);
+  border-radius: 20px;
+  background: #fff;
+}
+
+.waiting h2 {
+  font-size: 1rem;
+}
+
+.waiting ul {
+  list-style: none;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.me {
+  color: var(--blue);
+}
+
+.skip {
+  width: 100%;
+  min-height: 48px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: #fff0c2;
+  font-weight: 800;
+}

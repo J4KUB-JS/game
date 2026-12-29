@@ -42,12 +42,13 @@ export function HitList({ state, except }: { state: GameView; except?: string })
 /** Zwycięzca wybiera ofiarę i sabotaż na następną rundę, reszta widzi, co wybrał. */
 export function SabotagePicker({ state, myId, room }: Pick<ScreenProps, 'state' | 'myId' | 'room'>) {
   const hits = Object.entries(state.hits)
+  const letGo = state.players[myId]?.picked === true && !state.hits[myId]
   const own = state.hits[myId]
   const [chosen, setChosen] = useState(own?.target)
   const target = chosen !== undefined && state.players[chosen] ? chosen : undefined
 
   if (!state.players[myId]?.won) {
-    const waiting = Object.entries(state.players).filter(([id, p]) => p.won && p.sessionId && !state.hits[id])
+    const waiting = Object.entries(state.players).filter(([, p]) => p.won && p.sessionId && !p.picked)
     if (waiting.length === 0 && hits.length === 0) return null
     return (
       <section className={css.picker}>
@@ -106,6 +107,9 @@ export function SabotagePicker({ state, myId, room }: Pick<ScreenProps, 'state' 
           )
         })}
       </div>
+      <button type="button" className={css.letGo} aria-pressed={letGo} onClick={() => send(room, 'sabotage', 'skip')}>
+        Odpuszczam
+      </button>
       <HitList state={state} />
     </section>
   )

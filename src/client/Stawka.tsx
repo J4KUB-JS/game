@@ -1,11 +1,16 @@
 import type { Stake } from '../shared/round.ts'
 import css from './game.module.css'
-import { Mug } from './Result.tsx'
+import { ShotGlass } from './ShotGlass.tsx'
 
 /** Rysunek stawki na polu koła. */
 export function Stawka({ stake }: { stake: Stake }) {
-  if (stake === 'sip') return <Icons count={1} />
-  if (stake === 'twoSips') return <Icons count={2} />
+  if (stake === 'shot') {
+    return (
+      <span className={css.stakeMugs}>
+        <ShotGlass />
+      </span>
+    )
+  }
   return (
     <svg className={css.stakeIcon} viewBox="0 0 34 34" aria-hidden="true" stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
       {stake === 'task' ? (
@@ -23,11 +28,3 @@ export function Stawka({ stake }: { stake: Stake }) {
     </svg>
   )
 }
-
-const Icons = ({ count }: { count: number }) => (
-  <span className={css.stakeMugs}>
-    {Array.from({ length: count }, (_, i) => (
-      <Mug key={i} />
-    ))}
-  </span>
-)

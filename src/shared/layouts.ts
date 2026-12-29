@@ -9,11 +9,46 @@ const minPlayers = (layout: Layout) => (layout === 'ffa' ? 2 : SIDES[layout][0] 
 
 /** Układy tej gry, na które starczy osób. */
 export const layoutsFor = (game: Minigame, count: number) =>
-  game.layouts.filter((layout) => minPlayers(layout) <= count)
+  game.layouts.filter((layout) => Math.max(minPlayers(layout), game.minPlayers ?? 0) <= count)
 
 /** Minigry, w które może zagrać tyle osób. */
 export const playable = (games: Minigame[], count: number) =>
   games.filter((game) => layoutsFor(game, count).length > 0)
+
+/** Po pojedynku co najmniej tyle rund dla całego stołu. */
+export const DUEL_GAP = 3
+
+interface Evening {
+  /** Gry, które już były, od najstarszej. */
+  played: readonly string[]
+  /** Ile rund minęło od pojedynku. */
+  sinceDuel: number
+  /** Ustawienie pokoju. We dwoje pojedynki są zawsze. */
+  duels: boolean
+}
+
+/**
+ * Losuje grę i układ. Gra wraca dopiero, gdy przejdą wszystkie, wtedy `again` każe zacząć listę od nowa.
+ * null: nie ma gry dla tylu osób.
+ */
+export function drawGame(games: Minigame[], count: number, { played, sinceDuel, duels }: Evening, random = Math.random) {
+  const pool = playable(games, count)
+  if (!pool.length) return null
+  const duelNow = count === 2 || (duels && sinceDuel >= DUEL_GAP)
+  const group = (game: Minigame) => layoutsFor(game, count).filter((layout) => layout !== 'duel')
+  const fits = (list: Minigame[]) => list.filter((game) => duelNow || group(game).length)
+
+  const left = fits(pool.filter(({ id }) => !played.includes(id)))
+  // Ostatnia gra nie wraca od razu, a gdy zostały same pojedynki, przerwa między nimi musi ustąpić.
+  const others = pool.filter(({ id }) => id !== played.at(-1))
+  const choices = [left, fits(others), others, pool].find((list) => list.length)!
+  const game = shuffle(choices, random)[0]!
+  // Pojedynek należy się najpierw grze, która przy tylu osobach innego układu nie ma.
+  const keepDuel = count > 2 && choices.some((other) => other !== game && !group(other).length)
+  const layouts = duelNow && !keepDuel ? layoutsFor(game, count) : group(game)
+  const layout = shuffle(layouts.length ? layouts : layoutsFor(game, count), random)[0]!
+  return { game, layout, again: choices !== left }
+}
 
 /** Czy obecni wystarczą, żeby zagrać. `teams` to drużyna każdego z nich. */
 export const isLineupReady = (layout: Layout, teams: number[]) =>
@@ -78,10 +113,10 @@ export function settleLayout(layout: Layout, entries: TeamEntry[], stake: Stake)
     entries.map(({ id, team, noAlcohol }) => {
       const side = verdicts.get(String(team))!
       const solo = layout === '1vRest' && team === 0
-      const hasTask = side.hasTask || (side.sips > 0 && noAlcohol)
+      const hasTask = side.hasTask || (side.shots > 0 && noAlcohol)
       return [id, {
         gained: side.gained === 0 ? 0 : layout !== '1vRest' ? 2 : solo ? 3 : 1,
-        sips: hasTask ? 0 : side.sips * (solo ? 2 : 1),
+        shots: hasTask ? 0 : side.shots,
         hasTask,
         gives: side.gives,
       }]
@@ -92,12 +127,12 @@ export function settleLayout(layout: Layout, entries: TeamEntry[], stake: Stake)
 /** Obstawia się tam, gdzie część stołu tylko patrzy. */
 export const hasBets = (layout: Layout) => layout === 'duel' || layout === '2v2'
 
-/** Trafienie to punkt, pudło to jeden łyk bez względu na stawkę. Bez typu albo przy remisie nic. */
+/** Trafienie to punkt, pudło to szot bez względu na stawkę. Bez typu albo przy remisie nic. */
 export function settleBet(bet: number, winner: number | undefined, noAlcohol: boolean): Verdict {
   const missed = bet >= 0 && winner !== undefined && bet !== winner
   return {
     gained: bet >= 0 && bet === winner ? 1 : 0,
-    sips: missed && !noAlcohol ? 1 : 0,
+    shots: missed && !noAlcohol ? 1 : 0,
     hasTask: missed && noAlcohol,
     gives: false,
   }

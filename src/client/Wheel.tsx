@@ -1,9 +1,9 @@
 import { useState, type CSSProperties } from 'react'
 import { minigames } from '../../minigames/index.ts'
-import { ROUNDS } from '../shared/config.ts'
 import { playable } from '../shared/layouts.ts'
 import type { Layout } from '../shared/minigame.ts'
-import { STAKES, type Stake } from '../shared/round.ts'
+import type { Stake } from '../shared/round.ts'
+import { wheelFor } from '../shared/settings.ts'
 import type { ScreenProps } from './Game.tsx'
 import css from './game.module.css'
 import { Ikona } from './Ikona.tsx'
@@ -11,34 +11,20 @@ import { HitList, HitNotice } from './SabotagePicker.tsx'
 import { Stawka } from './Stawka.tsx'
 import { canBet, LAYOUT_NAMES, Sides } from './Sides.tsx'
 
-const FIELDS: Record<Stake, string> = { sip: 'łyk', twoSips: '2 łyki', task: 'zadanie', give: 'rozdaj 2' }
-const LABELS: Record<Layout, Record<Stake, string>> = {
-  ffa: {
-    sip: 'Ostatni pije łyk',
-    twoSips: 'Ostatni pije dwa łyki',
-    task: 'Ostatni robi zadanie',
-    give: 'Zwycięzca rozdaje dwa łyki',
-  },
-  duel: {
-    sip: 'Przegrany pije łyk',
-    twoSips: 'Przegrany pije dwa łyki',
-    task: 'Przegrany robi zadanie',
-    give: 'Zwycięzca rozdaje dwa łyki',
-  },
-  '2v2': {
-    sip: 'Przegrana para pije po łyku',
-    twoSips: 'Przegrana para pije po dwa łyki',
-    task: 'Przegrana para robi zadanie',
-    give: 'Zwycięska para rozdaje dwa łyki',
-  },
-  '1vRest': {
-    sip: 'Samotny pije dwa łyki albo reszta po łyku',
-    twoSips: 'Samotny pije cztery łyki albo reszta po dwa',
-    task: 'Przegrani robią zadanie',
-    give: 'Zwycięzcy rozdają dwa łyki',
-  },
+const FIELDS: Record<Stake, string> = { shot: 'szot', task: 'zadanie', give: 'rozdaj' }
+const LABELS: Record<Layout, Record<Exclude<Stake, 'give'>, string>> = {
+  ffa: { shot: 'Ostatni pije szota', task: 'Ostatni robi zadanie' },
+  duel: { shot: 'Przegrany pije szota', task: 'Przegrany robi zadanie' },
+  '2v2': { shot: 'Przegrana para pije po szocie', task: 'Przegrana para robi zadanie' },
+  '1vRest': { shot: 'Przegrani piją po szocie', task: 'Przegrani robią zadanie' },
 }
-const FIELD = 360 / STAKES.length
+const GIVERS: Record<Layout, string> = {
+  ffa: 'Zwycięzca daje komuś',
+  duel: 'Zwycięzca daje komuś',
+  '2v2': 'Zwycięska para daje komuś',
+  '1vRest': 'Zwycięzcy dają komuś',
+}
+const FIELD = 90
 const REEL_LENGTH = 14
 
 /** Wynik zna już serwer. Koło i bęben z nazwami tylko się na nim zatrzymują. */
@@ -54,12 +40,15 @@ export function Wheel(props: ScreenProps) {
     return Array.from({ length: REEL_LENGTH }, (_, i) => pool[(at + REEL_LENGTH - 1 - i) % pool.length]!)
   })
   const me = state.players[myId]
-  const turn = 5 * 360 - (STAKES.indexOf(state.stake) + 0.5) * FIELD
+  const fields = wheelFor(state.shots)
+  // Pola się powtarzają. Które z dwóch takich samych, rozstrzyga ziarno, więc każdy telefon pokazuje to samo.
+  const same = fields.flatMap((stake, i) => (stake === state.stake ? [i] : []))
+  const turn = 5 * 360 - ((same[state.seed % same.length] ?? 0) + 0.5) * FIELD
 
   return (
     <main className={css.wheelScreen} data-layout={state.layout}>
       <p className={css.round}>
-        Runda {state.round} z {ROUNDS}
+        Runda {state.round} z {state.rounds}
       </p>
       <h1 className={css.reel} aria-label={reel.at(-1)?.name}>
         <span className={css.strip} style={{ '--steps': Math.max(0, reel.length - 1) } as CSSProperties}>
@@ -75,15 +64,15 @@ export function Wheel(props: ScreenProps) {
         <div className={css.pointer} />
         <div className={css.hub} />
         <div className={css.wheel} style={{ '--turn': `${turn}deg` } as CSSProperties}>
-          {STAKES.map((stake, i) => (
-            <span key={stake} className={css.field} style={{ transform: `rotate(${(i + 0.5) * FIELD}deg)` }}>
+          {fields.map((stake, i) => (
+            <span key={i} className={css.field} style={{ transform: `rotate(${(i + 0.5) * FIELD}deg)` }}>
               <span className={css.fieldName}>{FIELDS[stake]}</span>
               <Stawka stake={stake} />
             </span>
           ))}
         </div>
       </div>
-      <p className={css.stake}>{LABELS[state.layout][state.stake]}</p>
+      <p className={css.stake}>{state.stake === 'give' ? `${GIVERS[state.layout]} ${state.shots === 'none' ? 'zadanie' : 'szota'}` : LABELS[state.layout][state.stake]}</p>
       <div className={css.hardships}>
         <HitNotice state={state} myId={myId} />
         {me?.playing && me.handicap > 0 && <p className={css.note}>Prowadzisz, więc masz trudniej.</p>}

@@ -1,104 +1,98 @@
 import { useEffect, useState } from 'react'
-import { COLORS, MIN_PLAYERS, RESULT_MIN_MS, ROUNDS } from '../shared/config.ts'
+import { COLORS, MIN_PLAYERS, RESULT_MIN_MS, SKIP_MS } from '../shared/config.ts'
 import { Avatar, type GameView, type PlayerView, type ScreenProps } from './Game.tsx'
+import { hasPenalty } from '../shared/actions.ts'
 import { taskSeconds } from '../shared/tasks.ts'
 import { TaskTimer } from './TaskTimer.tsx'
 import css from './game.module.css'
+import { Czekamy, Kary, Prezent, todosIn } from './PoRundzie.tsx'
+import own from './porundzie.module.css'
+import { OpinionCard, OpinionSummary } from './Opinie.tsx'
 import { SabotagePicker } from './SabotagePicker.tsx'
 import { leaveRoom, send } from './session.ts'
 import { listNames } from './Sides.tsx'
-
-/** Cztery łyki pije samotny, gdy przegra z resztą przy stawce dwóch. */
-const sipsText = (sips: number) => (sips === 1 ? 'pije łyk' : sips === 2 ? 'pije dwa łyki' : 'pije cztery łyki')
 
 /** Kto wygrał w układzie z drużynami. W każdym na każdego widać to w tabeli. */
 function winnersText(state: GameView): string | null {
   const playing = Object.values(state.players).filter((p) => p.playing)
   if (state.layout === 'ffa' || !playing.length) return null
   const names = playing.filter((p) => p.gained > 0).map((p) => p.name)
-  if (!names.length) return playing.some((p) => p.sips || p.hasTask) ? 'Remis, przegrywają wszyscy.' : null
+  if (!names.length) return playing.some(hasPenalty) ? 'Remis, przegrywają wszyscy.' : null
   return `${names.length > 1 ? 'Wygrywają' : 'Wygrywa'} ${listNames(names)}.`
 }
 
 const guessed = (player: PlayerView) => player.bet >= 0 && player.gained > 0
 
-function hitText(player: PlayerView, together: boolean): string {
-  if (player.gives) return together ? 'rozdaje razem z drużyną' : 'rozdaje dwa łyki'
-  const text = player.hasTask ? 'robi zadanie' : sipsText(player.sips)
-  return player.bet >= 0 ? `pudło, ${text}` : text
-}
-
 function headline(me: PlayerView | undefined, players: PlayerView[]): string {
   if (me?.gives) return 'Rozdajesz!'
-  if (me?.sips) return 'Pijesz!'
+  if (me?.shots) return 'Pijesz!'
   if (me?.hasTask) return 'Masz zadanie!'
   if (me && guessed(me)) return 'Trafiasz!'
+  if (players.some(hasPenalty)) return me?.playing ? 'Uff, nie ty' : 'Koniec rundy'
   if (players.some((p) => p.gives)) return 'Uważaj!'
-  if (players.some((p) => p.sips || p.hasTask)) return me?.playing ? 'Uff, nie ty' : 'Koniec rundy'
   return 'Nikt nie pije'
 }
 
 /** Kolor szyldu: czerwony, gdy coś mnie czeka, niebieski, gdy rozdaję, zielony, gdy mam spokój. */
-const tone = (me: PlayerView | undefined) => (me?.gives ? css.star : me?.sips || me?.hasTask ? '' : css.good)
+const tone = (me: PlayerView | undefined) => (me?.gives ? css.star : me && hasPenalty(me) ? '' : css.good)
 
-/** Kto pije i ile, pod spodem tabela wieczoru. */
-export function Result({ room, state, myId }: ScreenProps) {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setReady(true), RESULT_MIN_MS)
-    return () => clearTimeout(timer)
-  }, [])
+/** Kto pije i kto to potwierdza, sabotaż na następną rundę, a pod spodem tabela wieczoru. */
+export function Result(props: ScreenProps) {
+  const { room, state, myId } = props
+  const ready = useAfter(RESULT_MIN_MS)
+  const canSkip = useAfter(SKIP_MS)
 
   const players = Object.values(state.players)
   const me = state.players[myId]
-  const hit = Object.entries(state.players).filter(([, p]) => p.sips || p.hasTask || p.gives)
-  // Rozdane łyki mogą trafić na kogoś bez alkoholu, wtedy też należy się zadanie.
-  const giveaway = players.some((p) => p.gives)
-  // Drużyna rozdaje dwa łyki razem, a nie każdy po dwa.
-  const together = (state.layout === '2v2' || state.layout === '1vRest') && players.filter((p) => p.gives).length > 1
   const winners = winnersText(state)
-  const showTask = players.some((p) => p.hasTask) || (giveaway && players.some((p) => p.noAlcohol))
+  const slow = [...new Set(todosIn(state).map(({ id }) => id))]
+  const waiting = slow.length > 0
+  const isLast = state.round >= state.rounds
+  const next = () => send(room, 'next', null)
 
   return (
     <main>
       <h1 className={`title ${tone(me)}`}>{headline(me, players)}</h1>
       {winners && <p className="rule">{winners}</p>}
       {me && guessed(me) && <p className="rule">Dobry typ, masz punkt.</p>}
-      {me?.gives && (
-        <p className="rule">{together ? 'Rozdajcie razem dwa łyki, komu chcecie.' : 'Rozdaj dwa łyki, komu chcesz.'}</p>
-      )}
-      {hit.length > 0 && (
-        <ul className={css.rows}>
-          {hit.map(([id, player]) => (
-            <li key={id} className={player.gives ? css.gives : css.drinks}>
-              <Avatar player={player} mood={player.gives ? 'happy' : player.hasTask ? 'scared' : 'hit'} />
-              <span className={css.name}>
-                {player.name}
-                <span className={css.fate}>
-                  {hitText(player, together)}
-                  {Array.from({ length: player.gives ? 2 : player.sips }, (_, i) => (
-                    <Mug key={i} />
-                  ))}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {showTask && (
+      <Prezent {...props} />
+      <Kary {...props} />
+      {players.some((p) => p.hasTask) && (
         <div className="result card">
-          {giveaway ? 'Bez alkoholu? Zamiast łyków: ' : 'Zadanie: '}
-          {state.task}
+          Zadanie: {state.task}
           {taskSeconds(state.task) && <TaskTimer seconds={taskSeconds(state.task)!} />}
         </div>
       )}
-      {state.round < ROUNDS && <SabotagePicker room={room} state={state} myId={myId} />}
+      {!isLast && <SabotagePicker room={room} state={state} myId={myId} />}
+      <Czekamy state={state} myId={myId} />
+      {waiting && canSkip && (
+        <button type="button" className={own.skip} onClick={next}>
+          Nie czekamy, grajmy dalej
+        </button>
+      )}
+      <OpinionCard room={room} state={state} />
       <Table state={state} myId={myId} gains />
-      <Advance state={state} ready={ready} onClick={() => send(room, 'next', null)}>
-        {state.round >= ROUNDS ? 'Na podium' : 'Dalej'}
+      <Advance state={state} ready={ready && !waiting} onClick={next}>
+        {waiting ? waitingText(slow, state, myId) : isLast ? 'Na podium' : 'Dalej'}
       </Advance>
     </main>
   )
+}
+
+/** Napis na zablokowanym przycisku: najpierw „Ty”, bo to jedyna osoba, którą ten telefon może pogonić. */
+function waitingText(ids: string[], state: GameView, myId: string) {
+  if (ids.includes(myId)) return 'Teraz ty'
+  const more = ids.length > 1 ? ` +${ids.length - 1}` : ''
+  return `Czekamy: ${state.players[ids[0]!]!.name}${more}`
+}
+
+function useAfter(ms: number) {
+  const [passed, setPassed] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setPassed(true), ms)
+    return () => clearTimeout(timer)
+  }, [ms])
+  return passed
 }
 
 export function Podium({ room, state, myId }: ScreenProps) {
@@ -127,6 +121,7 @@ export function Podium({ room, state, myId }: ScreenProps) {
         ))}
       </div>
       <Table state={state} myId={myId} />
+      <OpinionSummary room={room} />
       <Advance state={state} ready onClick={() => send(room, 'rematch', null)}>
         Rewanż
       </Advance>
@@ -146,7 +141,7 @@ function Table({ state, myId, gains = false }: { state: GameView; myId: string; 
   return (
     <section className={css.table}>
       <h2>
-        Tabela wieczoru{gains && `, runda ${state.round} z ${ROUNDS}`}
+        Tabela wieczoru{gains && `, runda ${state.round} z ${state.rounds}`}
       </h2>
       <ol>
         {ranking(state).map(({ id, player, place }) => (
@@ -162,16 +157,6 @@ function Table({ state, myId, gains = false }: { state: GameView; myId: string; 
         ))}
       </ol>
     </section>
-  )
-}
-
-export function Mug() {
-  return (
-    <svg className={css.mug} viewBox="0 0 34 34" aria-hidden="true" stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round">
-      <path d="M23 14h4q4 0 4 4v4q0 4-4 4h-4" fill="none" />
-      <path d="M5 11h18v20H5Z" fill="#f29a1f" />
-      <path d="M3 12q-1-6 5-6 3-5 8-2 7-1 8 4 3 4-1 6-5 3-9 0-6 3-11-2Z" fill="#fff" />
-    </svg>
   )
 }
 
