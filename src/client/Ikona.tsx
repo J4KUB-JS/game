@@ -125,6 +125,15 @@ const ICONS: Record<string, ReactNode> = {
       <g transform="translate(8 -6) scale(.8)">{MUG}</g>
     </>
   ),
+  skrzynki: (
+    <>
+      <path d="M8 42h23v15H8ZM33 42h23v15H33Z" fill="var(--beer)" />
+      <path d="M8 25h23v15H8Z" fill="var(--red)" />
+      <path d="M36 21l22-5 3 14-22 5Z" fill="var(--good)" />
+      <path d="M15 48h9M40 48h9M15 31h9M44 26l9-2" />
+      <path d="M22 8q9-5 18 1M36 4l5 5-6 4" fill="none" />
+    </>
+  ),
   wieza: (
     <>
       <path d="M47 38h5q5 0 5 5v4q0 5-5 5h-5M43 15h5q5 0 5 5v3q0 5-5 5h-5" fill="none" />

@@ -392,7 +392,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           </svg>
           {hold && !over && (
             <div
-              key={`${state.turn}${hold.row}${hold.col}`}
+              key={`skrzynka-${state.turn}-${hold.row}-${hold.col}`}
               ref={doll}
               className={`${css.held} ${held && fast ? css.fast : ''}`}
               style={{ transform: `translate(${crateX(hold.col)}cqw, ${(crateY(hold.row) / HEIGHT) * 100}cqh)` }}
@@ -409,18 +409,18 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             </div>
           )}
           {state.last && !over && (
-            <b key={state.last.turn} className={css.gain} style={{ left: `${state.last.x}%`, top: `${((GROUND - (state.rows.length + 1) * H) / HEIGHT) * 100}%` }}>
+            <b key={`punkty-${state.last.turn}`} className={css.gain} style={{ left: `${state.last.x}%`, top: `${((GROUND - (state.rows.length + 1) * H) / HEIGHT) * 100}%` }}>
               {state.last.points ? `+${state.last.points}` : 'Za wolno!'}
             </b>
           )}
           {!started && !over && (
-            <div key={state.turn} className={css.call} style={{ background: active.bg, color: active.ink }} data-testid="skrzynki-call">
+            <div key={`kolej-${state.turn}`} className={css.call} style={{ background: active.bg, color: active.ink }} data-testid="skrzynki-call">
               <Postac bg={active.bg} ink={active.ink} mood="happy" />
               {mineTurn ? 'Twoja kolej!' : active.name}
             </div>
           )}
           {note && !over && (
-            <div key={note.n} className={css.shout} data-testid="skrzynki-note">
+            <div key={`okrzyk-${note.n}`} className={css.shout} data-testid="skrzynki-note">
               <Okrzyk ton={note.look} znika>
                 <b className={note.text.length > 11 ? css.long : ''}>{note.text}</b>
               </Okrzyk>

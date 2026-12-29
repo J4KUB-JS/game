@@ -19,4 +19,5 @@ export const AUTHORS: Record<string, string> = {
   golf: 'Michał',
   butelki: 'Michał',
   odlot: 'Michał',
+  skrzynki: 'Michał',
 }
