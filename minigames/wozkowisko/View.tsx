@@ -5,6 +5,7 @@ import { stworzDzwiek } from './dzwiek.ts'
 import { poziom, rakieta } from './fizyka.ts'
 import { Hud, krzywa, naPrzycisku, rysujSter, zasieg, type HudRuch, type HudStan } from './Hud.tsx'
 import { DURATION_MS } from './logic.ts'
+import { narysujMape } from './mapa.ts'
 import { stworzNauke } from './nauka.ts'
 import { stworzWyscig, type Znak } from './siec.ts'
 import { stworzSwiat } from './swiat.ts'
@@ -47,6 +48,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const canvas = useRef<HTMLCanvasElement>(null)
   const ruch = useRef<HudRuch>(null)
   const [hud, setHud] = useState(NO_HUD)
+  const [mapa] = useState(() => narysujMape(torOf(seed)))
   /** Kciuk: gdzie jest i gdzie ma środek. Środek idzie za nim, gdy wyjedzie poza zasięg. */
   const palec = useRef<{ id: number; x: number; a: number } | null>(null)
   const gra = useRef<ReturnType<typeof start> | null>(null)
@@ -214,7 +216,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       if (typ === 'trafiony' && id !== me.id) dzwiek.efekt('hitfar', mine ? 1 : 0.4)
       const tekst = typ === 'meta' ? 'już na mecie!' : typ === 'trafiony' && czym ? HIT_OTHER[czym] : ''
       if (!who || id === me.id || !tekst) return
-      wiadomosci = [...wiadomosci, { n: ++count, bg: who.bg, ink: who.ink, imie: who.name, tekst, till: performance.now() + 2400 }].slice(-2)
+      wiadomosci = [...wiadomosci, { n: ++count, bg: who.bg, ink: who.ink, imie: who.name, tekst, till: performance.now() + 2400 }].slice(-1)
     }
 
     const wyscig = stworzWyscig({
@@ -365,7 +367,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           dzwiek.efekt('beep', danger.blisko)
         }
       } else ruch.current?.ostrzez(null, 0, 0, 0)
-      ruch.current?.pasek(Object.fromEntries(scena.k.filter((one) => !one.bot).map((one) => [one.id, Math.min(1, Math.max(0, one.d / (tor.N * tor.LAPS)))])))
+      ruch.current?.mapa(Object.fromEntries(scena.k.filter((one) => !one.bot).map((one) => [one.id, one.d])))
       dzwiek.toczenie(k.done ? null : k)
       pokaz(scena, now)
     })
@@ -440,7 +442,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   return (
     <div className={css.pole} data-testid="wozkowisko" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
       <canvas ref={canvas} className={css.plotno} />
-      <Hud ref={ruch} {...hud} />
+      <Hud ref={ruch} mapa={mapa} {...hud} />
     </div>
   )
 }
