@@ -10,11 +10,11 @@ import type { Minigame } from '../src/shared/minigame.ts'
 
 const opinion = (patch: Partial<OpinionRow> = {}): OpinionRow => ({
   id: 'w1/1/1/a/p1', evening: 'w1', match: 1, round: 1, game: 'a', version: '3.5',
-  name: 'Ala', rating: 'super', note: 'Fajne', at: new Date('2026-12-29T18:00:00Z'), ...patch,
+  name: 'Ala', rating: 'super', note: 'Fajne', dev: false, at: new Date('2026-12-29T18:00:00Z'), ...patch,
 })
 const round = (patch: Partial<RoundRow> = {}): RoundRow => ({
   id: 'w1/1/1', evening: 'w1', match: 1, round: 1, game: 'a', version: '3.5', layout: 'ffa', difficulty: 3,
-  players: 2, atTable: 3, durationMs: 1200, scores: [{ team: 0, handicap: 0, score: 5 }],
+  players: 2, atTable: 3, durationMs: 1200, scores: [{ team: 0, handicap: 0, score: 5 }], dev: false,
   at: new Date('2026-12-29T18:00:00Z'), ...patch,
 })
 
@@ -184,6 +184,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Postgres', () => {
     await db.saveRound(round({ id, game: id }))
     expect(await db.readOpinions({ gra: id })).toEqual([opinion({ id, game: id, note: 'nowa 🍺' })])
     expect(await db.readRounds({ gra: id, wersja: '3.5' })).toEqual([round({ id, game: id })])
+    await db.saveRound(round({ id: `${id}/dev`, game: id, dev: true }))
+    expect(await db.readRounds({ gra: id })).toHaveLength(1)
+    expect((await db.readRounds({ gra: id, dev: true })).map((r) => r.dev)).toEqual([false, true])
     // Dni liczą się według czasu w Polsce, a „do” obejmuje cały dzień.
     expect(await db.readOpinions({ gra: id, od: '2026-12-29', do: '2026-12-29' })).toHaveLength(1)
     expect(await db.readOpinions({ gra: id, od: '2026-12-30' })).toHaveLength(0)

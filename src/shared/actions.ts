@@ -1,3 +1,5 @@
+import { isBot } from './dev.ts'
+
 /**
  * Co stół ma zrobić po rundzie, zanim ruszy dalej: przegrany odrabia karę, zwycięzca ją potwierdza,
  * wybiera sabotaż i komu rozdaje. Tak samo liczy to serwer i telefon.
@@ -47,6 +49,6 @@ export function todosOf(people: [string, Person][], gift: string, isLastRound: b
   return todos
 }
 
-/** Ustawienia pokoju zmienia pierwsza obecna osoba, czyli zwykle ta, która go założyła. */
+/** Ustawienia pokoju zmienia pierwsza obecna prawdziwa osoba, czyli zwykle ta, która go założyła. */
 export const hostOf = (people: Iterable<[string, Pick<Person, 'sessionId'>]>) =>
-  [...people].find(([, person]) => person.sessionId)?.[0]
+  [...people].find(([, person]) => person.sessionId && !isBot(person.sessionId))?.[0]

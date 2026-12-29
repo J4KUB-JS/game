@@ -11,6 +11,8 @@ interface Row {
   game: string
   version: string
   at: Date
+  /** Runda zagrana z pomocą trybu dev, więc nic nie mówi o prawdziwej grze. */
+  dev: boolean
 }
 
 export interface OpinionRow extends Row {
@@ -35,6 +37,8 @@ export interface Filter {
   do?: string
   gra?: string
   wersja?: string
+  /** Razem z rundami trybu dev. */
+  dev?: boolean
 }
 
 export interface Database {
@@ -57,15 +61,17 @@ const TABLES = `
     game text not null, version text not null, at timestamptz not null,
     layout text not null, difficulty int not null, players int not null, at_table int not null,
     duration_ms int not null, scores jsonb not null
-  );`
+  );
+  alter table opinions add column if not exists dev boolean not null default false;
+  alter table rounds add column if not exists dev boolean not null default false;`
 
 const WHERE = `
   where ($1::date is null or at >= $1::date::timestamp at time zone 'Europe/Warsaw')
     and ($2::date is null or at < ($2::date + 1)::timestamp at time zone 'Europe/Warsaw')
-    and ($3::text is null or game = $3) and ($4::text is null or version = $4)
+    and ($3::text is null or game = $3) and ($4::text is null or version = $4) and ($5::boolean or not dev)
   order by at, id`
 
-const filterValues = ({ od, do: until, gra, wersja }: Filter = {}) => [od, until, gra, wersja].map((value) => value || null)
+const filterValues = ({ od, do: until, gra, wersja, dev }: Filter = {}) => [od, until, gra, wersja, dev].map((value) => value || null)
 
 /** Bez adresu nie ma bazy i gra działa dalej, tylko nic nie zapisuje. */
 export function openDatabase(url = process.env.DATABASE_URL): Database | null {
@@ -87,10 +93,10 @@ export function openDatabase(url = process.env.DATABASE_URL): Database | null {
   return {
     async saveOpinion(o) {
       await query(
-        `insert into opinions (id, evening, match, round, game, version, at, name, rating, note)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        `insert into opinions (id, evening, match, round, game, version, at, name, rating, note, dev)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          on conflict (id) do update set at = excluded.at, name = excluded.name, rating = excluded.rating, note = excluded.note`,
-        [o.id, o.evening, o.match, o.round, o.game, o.version, o.at, o.name, o.rating, o.note],
+        [o.id, o.evening, o.match, o.round, o.game, o.version, o.at, o.name, o.rating, o.note, o.dev],
       )
     },
     async deleteOpinion(id) {
@@ -98,15 +104,15 @@ export function openDatabase(url = process.env.DATABASE_URL): Database | null {
     },
     async saveRound(r) {
       await query(
-        `insert into rounds (id, evening, match, round, game, version, at, layout, difficulty, players, at_table, duration_ms, scores)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) on conflict (id) do nothing`,
+        `insert into rounds (id, evening, match, round, game, version, at, layout, difficulty, players, at_table, duration_ms, scores, dev)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) on conflict (id) do nothing`,
         [r.id, r.evening, r.match, r.round, r.game, r.version, r.at, r.layout, r.difficulty, r.players, r.atTable,
-          r.durationMs, JSON.stringify(r.scores)],
+          r.durationMs, JSON.stringify(r.scores), r.dev],
       )
     },
     async readOpinions(filter) {
       const { rows } = await query(
-        `select id, evening, match, round, game, version, at, name, rating, note from opinions ${WHERE}`,
+        `select id, evening, match, round, game, version, at, name, rating, note, dev from opinions ${WHERE}`,
         filterValues(filter),
       )
       return rows
@@ -114,7 +120,7 @@ export function openDatabase(url = process.env.DATABASE_URL): Database | null {
     async readRounds(filter) {
       const { rows } = await query(
         `select id, evening, match, round, game, version, at, layout, difficulty, players,
-           at_table as "atTable", duration_ms as "durationMs", scores from rounds ${WHERE}`,
+           at_table as "atTable", duration_ms as "durationMs", scores, dev from rounds ${WHERE}`,
         filterValues(filter),
       )
       return rows

@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { CloseCode, Room, ServerError, type Client } from '@colyseus/core'
+import { CloseCode, Room, ServerError, type AuthContext, type Client } from '@colyseus/core'
 import { minigames } from '../../minigames/index.ts'
 import {
   CODE_LENGTH,
@@ -17,6 +17,7 @@ import {
   WHEEL_MS,
 } from '../shared/config.ts'
 import { hasPenalty, hostOf, todosOf, witnessesOf } from '../shared/actions.ts'
+import { BOT_NAMES, botSession, cleanPlan, isBot, type DevAction, type DevMessage, type Plan } from '../shared/dev.ts'
 import { handicapOf } from '../shared/handicap.ts'
 import type { SharedLogic } from '../shared/minigame.ts'
 import {
@@ -25,6 +26,7 @@ import {
   DUEL_GAP,
   hasBets,
   isLineupReady,
+  layoutsFor,
   roundPlayers,
   settleBet,
   settleLayout,
@@ -38,6 +40,7 @@ import { cleanSettings, getsTask, wheelFor } from '../shared/settings.ts'
 import { GameState, HitState, Player } from '../shared/state.ts'
 import { TASKS } from '../shared/tasks.ts'
 import { dziennik } from './baza.ts'
+import { checkCode } from './kod.ts'
 import { Podglad } from './podglad.ts'
 import { SharedGame } from './sharedGame.ts'
 
@@ -83,6 +86,15 @@ export class GameRoom extends Room<{ state: GameState }> {
   private played: string[] = []
   private sinceDuel = DUEL_GAP
 
+  /** Połączenia, które podały kod trybu dev. */
+  private devs = new Set<string>()
+  /** Zamówiona runda i kto ją zamówił. Znika, gdy ruszy jej minigra. */
+  private plan?: Plan & { by: string }
+  private planUsed = false
+  /** Tę rundę zmienił tryb dev, więc nie liczy się do statystyk. */
+  private devRound = false
+  private botTimer?: NodeJS.Timeout
+
   // Pola, a nie stałe, żeby testy mogły je skrócić.
   games = minigames
   /** Bez tego czas koła wynika z ustawień pokoju. */
@@ -91,6 +103,8 @@ export class GameRoom extends Room<{ state: GameState }> {
   graceMs = GRACE_MS
   resultMinMs = RESULT_MIN_MS
   skipMs = SKIP_MS
+  /** Tyle zastanawia się udawany gracz. */
+  botMs = 1_500
 
   messages = {
     color: (client: Client, color: unknown) => {
@@ -174,10 +188,11 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.sendOpinions(client)
       const { key, opinion } = written
       const id = `${this.evening}/${key}`
-      if (opinion) this.dziennik.opinion({ id, evening: this.evening, version: VERSION, at: new Date(), ...opinion })
+      if (opinion) this.dziennik.opinion({ id, evening: this.evening, version: VERSION, at: new Date(), dev: this.devRound, ...opinion })
       else this.dziennik.removeOpinion(id)
     },
     opinie: (client: Client) => this.sendOpinions(client),
+    dev: (client: Client, action: unknown) => this.handleDev(client, (action ?? {}) as Partial<DevAction>),
   }
 
   async onCreate() {
@@ -185,6 +200,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (this.roomId.length === CODE_LENGTH) await this.presence.sadd(CODES_IN_USE, this.roomId)
     else this.roomId = await this.reserveCode()
     this.closeWhenEmpty()
+  }
+
+  /** Adres telefonu, żeby liczyć pomyłki w kodzie trybu dev. Zostaje w `client.auth`. */
+  onAuth(_client: Client, _options: unknown, { headers, ip }: AuthContext) {
+    const proxied = headers instanceof Headers ? headers.get('x-real-ip') : (headers as Record<string, unknown>)?.['x-real-ip']
+    return { from: String(proxied ?? ip ?? '') }
   }
 
   onJoin(client: Client, options?: Partial<JoinOptions>) {
@@ -215,22 +236,27 @@ export class GameRoom extends Room<{ state: GameState }> {
       throw error
     }
 
+    this.seats.set(key, this.addPlayer(name, options?.noAlcohol === true, client.sessionId))
+  }
+
+  private addPlayer(name: string, noAlcohol: boolean, sessionId?: string) {
     const id = `p${this.nextPlayerId++}`
     // Kto dołącza później, zaczyna od najmniejszej liczby rund, żeby nie grał teraz w każdej.
     const others = [...this.state.players.values()]
     const least = (key: 'plays' | 'solos') => (others.length ? Math.min(...others.map((p) => p[key])) : 0)
-    this.seats.set(key, id)
     this.state.players.set(id, new Player().assign({
       name: uniqueName(name, [...this.state.players.values()].map((p) => p.name)),
       color: this.freeColors()[0]!,
-      noAlcohol: options?.noAlcohol === true,
-      sessionId: client.sessionId,
+      noAlcohol,
+      sessionId: sessionId ?? botSession(id),
       plays: least('plays'),
       solos: least('solos'),
     }))
+    return id
   }
 
   onLeave(client: Client, code?: number) {
+    this.devs.delete(client.sessionId)
     for (const [id, player] of this.state.players) {
       // Stare połączenie gracza, który już wrócił nowym, niczego nie zmienia.
       if (player.sessionId !== client.sessionId) continue
@@ -238,15 +264,22 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (code === CloseCode.CONSENTED) this.removePlayer(id)
       else player.sessionId = ''
     }
+    // Sami udawani gracze nie mają po co grać.
+    if (this.bots().length === this.state.players.size) this.setBots(0)
+    this.afterLeaving()
+    this.closeWhenEmpty()
+  }
+
+  private afterLeaving() {
     if (this.state.phase !== 'lobby' && this.state.players.size < MIN_PLAYERS) this.backToLobby()
     else this.finishWhenAllDone()
-    this.closeWhenEmpty()
   }
 
   async onDispose() {
     clearTimeout(this.emptyTimer)
     clearTimeout(this.phaseTimer)
     clearTimeout(this.kickoffTimer)
+    clearTimeout(this.botTimer)
     this.sharedGame?.stop()
     await this.presence.srem(CODES_IN_USE, this.roomId)
   }
@@ -262,6 +295,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       sinceDuel: this.sinceDuel,
       opinions: this.opinions.save(),
       evening: this.evening,
+      plan: this.plan,
+      devRound: this.devRound,
       sharedMs: this.sharedGame?.elapsedMs ?? 0,
     }
   }
@@ -275,6 +310,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.sinceDuel = cached.sinceDuel
     this.opinions = new Opinions(cached.opinions)
     this.evening = cached.evening
+    this.plan = cached.plan
+    this.devRound = cached.devRound
     // Stan pokoju już wrócił, ale odliczanie fazy zginęło ze starym serwerem.
     this.enterPhase(this.state.phase)
     // Wspólna gra idzie dalej od ostatniego stanu, bez drugiego odliczania.
@@ -294,6 +331,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private enterPhase(phase: Phase) {
     clearTimeout(this.phaseTimer)
     clearTimeout(this.kickoffTimer)
+    clearTimeout(this.botTimer)
     this.sharedGame?.stop()
     this.sharedGame = undefined
     this.podglad.clear()
@@ -301,6 +339,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (phase !== 'play' && phase !== 'wheel') this.state.betsOpen = false
     this.state.phase = phase
     this.phaseSince = Date.now()
+    if (phase === 'result') this.botTimer = setTimeout(() => this.botsReact(), this.botMs)
     if (phase === 'wheel') this.phaseTimer = setTimeout(() => this.startPlay(), this.wheelMs ?? WHEEL_MS[this.state.breaks])
     if (phase === 'play') {
       const { durationMs = 0, mode } = this.game() ?? {}
@@ -319,6 +358,11 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.state.betsOpen = false
     const { difficulty, seed } = this.state
     this.startShared((logic) => logic.init(roundPlayers(this.state.players), difficulty, seed))
+    // Grają sami udawani gracze, więc nie ma na kogo czekać.
+    const playing = [...this.state.players.values()].filter((p) => p.playing)
+    if (this.game()?.mode === 'local' && playing.every((p) => isBot(p.sessionId))) {
+      this.botTimer = setTimeout(() => this.finishRound(), this.botMs * 2)
+    }
   }
 
   private startShared(init: (logic: SharedLogic) => unknown, elapsedMs = 0) {
@@ -357,6 +401,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private startRound() {
     this.state.round++
+    this.devRound = false
     this.drawRound()
   }
 
@@ -364,7 +409,10 @@ export class GameRoom extends Room<{ state: GameState }> {
   private drawRound() {
     const { state } = this
     const here = this.connected().length
-    const draw = drawGame(this.games, here, { played: this.played, sinceDuel: this.sinceDuel, duels: state.duels })
+    const plan = this.fittingPlan(here)
+    this.planUsed = plan !== undefined
+    this.devRound ||= this.planUsed || this.bots().length > 0
+    const draw = plan?.draw ?? drawGame(this.games, here, { played: this.played, sinceDuel: this.sinceDuel, duels: state.duels })
     if (!draw) return this.backToLobby()
     if (draw.again) this.played = []
     state.gameId = draw.game.id
@@ -373,13 +421,13 @@ export class GameRoom extends Room<{ state: GameState }> {
     state.betsOpen = hasBets(state.layout)
     state.stake = pick(wheelFor(state.shots))
     state.task = pick(TASKS)
-    state.difficulty = difficultyOf(state.round, state.rounds, state.level)
+    state.difficulty = plan?.trudnosc ?? difficultyOf(state.round, state.rounds, state.level)
     state.seed = randomInt(2 ** 31)
     this.scores.clear()
     this.present.clear()
     // W układzie każdy na każdego miejsce ma też rozłączony, bo może zdążyć wrócić.
     const seats = [...state.players].filter(([, player]) => player.sessionId || state.layout === 'ffa')
-    const teams = drawTeams(state.layout, seats.map(([id, { plays, solos }]) => ({ id, plays, solos })))
+    const teams = drawTeams(state.layout, seats.map(([id, { plays, solos }]) => ({ id, plays: id === plan?.by ? -1 : plays, solos })))
     for (const [id, player] of state.players) {
       player.assign({ playing: teams.has(id), team: teams.get(id) ?? 0, bet: -1 })
       player.assign({ done: false, gained: 0, shots: 0, hasTask: false, gives: false, won: false })
@@ -389,8 +437,13 @@ export class GameRoom extends Room<{ state: GameState }> {
       const others = [...state.players].filter(([other]) => other !== id).map(([, { points }]) => points)
       player.handicap = handicapOf(player.points, others)
     }
+    if (plan?.sabotaze.length) {
+      this.keepHits((hit) => hit.target !== plan.by)
+      for (const sabotage of plan.sabotaze) state.hits.set(`dev/${sabotage}`, new HitState().assign({ target: plan.by, sabotage, by: 'Tryb dev' }))
+    }
     // Kto nie gra w tej rundzie, tego sabotaż nie dotyczy i nie przechodzi na później.
     this.keepHits((hit) => state.players.get(hit.target)?.playing === true)
+    if (state.betsOpen) for (const player of this.bots()) if (!player.playing) player.bet = randomInt(2)
     this.enterPhase('wheel')
   }
 
@@ -408,6 +461,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     this.played.push(this.state.gameId)
     this.sinceDuel = layout === 'duel' ? 0 : this.sinceDuel + 1
     this.present = new Set(here)
+    if (this.planUsed) this.plan = undefined
+    this.planUsed = false
+    for (const client of this.clients) if (this.devs.has(client.sessionId)) this.replyDev(client, 'ok')
     this.enterPhase('play')
   }
 
@@ -416,13 +472,16 @@ export class GameRoom extends Room<{ state: GameState }> {
     const playing = [...this.state.players.values()].filter((p) => p.playing)
     // Przeciwnicy wyszli na dobre, więc nie ma już z kim grać.
     if (new Set(playing.map((p) => p.team)).size < 2) return this.finishRound()
-    const online = playing.filter((p) => p.sessionId)
+    // Udawani gracze nie kończą przed ludźmi, wynik dostają na końcu.
+    const online = playing.filter((p) => p.sessionId && !isBot(p.sessionId))
     // Gdy zniknęli wszyscy, czekamy do końca czasu: może ktoś zdąży wrócić.
     if (online.length > 0 && online.every((p) => p.done)) this.finishRound()
   }
 
   private finishRound() {
     const { players, stake, layout } = this.state
+    // We wspólnej grze udawani gracze stoją bez ruchu, a wynik i tak liczy minigra.
+    if (this.game()?.mode === 'local') this.sampleScores((player) => isBot(player.sessionId))
     for (const [id, player] of players) if (!this.present.has(id)) player.playing = false
     const entries = [...players]
       .filter(([, player]) => player.playing)
@@ -454,6 +513,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       game,
       version: VERSION,
       at: new Date(),
+      dev: this.devRound,
       layout,
       difficulty,
       players: ids.length,
@@ -465,6 +525,95 @@ export class GameRoom extends Room<{ state: GameState }> {
         score: this.scores.get(id) ?? null,
       })),
     })
+  }
+
+  private handleDev(client: Client, action: Partial<DevAction>) {
+    if (action.akcja === 'wejdz') {
+      const verdict = checkCode(action.kod, client.auth?.from ?? '')
+      if (verdict === 'ok') this.devs.add(client.sessionId)
+      return this.replyDev(client, verdict)
+    }
+    const by = this.idOf(client)
+    if (!by || !this.devs.has(client.sessionId)) return this.replyDev(client, 'zly')
+    if (action.akcja === 'plan') {
+      const plan = cleanPlan(action.plan, this.games)
+      this.plan = plan ? { ...plan, by } : undefined
+      this.planUsed = false
+    }
+    if (action.akcja === 'boty' && Number.isInteger(action.ile)) this.setBots(action.ile!)
+    if (action.akcja === 'dalej') this.skipPhase()
+    if (action.akcja === 'podium' && this.state.phase !== 'lobby') this.enterPhase('podium')
+    this.replyDev(client, 'ok')
+  }
+
+  private replyDev(client: Client, wynik: DevMessage['wynik']) {
+    const { by: _, ...plan } = this.plan ?? { by: '' }
+    client.send('dev', { wynik, plan: wynik === 'ok' && this.plan ? (plan as Plan) : null } satisfies DevMessage)
+  }
+
+  private skipPhase() {
+    const { phase, round, rounds } = this.state
+    if (phase === 'wheel' || phase === 'play') this.devRound = true
+    if (phase === 'wheel') return this.startPlay()
+    if (phase === 'play') {
+      this.sampleScores(() => true)
+      return this.finishRound()
+    }
+    if (phase === 'result' && round >= rounds) return this.enterPhase('podium')
+    if (this.connected().length < MIN_PLAYERS) return
+    if (phase === 'result') this.startRound()
+    else this.startEvening()
+  }
+
+  /** Plan, na który starczy osób. Inaczej czeka na następną rundę. */
+  private fittingPlan(here: number) {
+    const { plan } = this
+    const game = this.games.find(({ id }) => id === plan?.gra)
+    if (!plan || !game) return
+    const layouts = layoutsFor(game, here).filter((layout) => !plan.uklad || layout === plan.uklad)
+    return layouts.length ? { ...plan, draw: { game, layout: pick(layouts), again: false } } : undefined
+  }
+
+  private bots() {
+    return [...this.state.players.values()].filter((player) => isBot(player.sessionId))
+  }
+
+  private setBots(count: number) {
+    const { players, phase } = this.state
+    const bots = [...players].filter(([, player]) => isBot(player.sessionId)).map(([id]) => id)
+    const wanted = Math.max(0, Math.min(count, MAX_PLAYERS - (players.size - bots.length)))
+    if (wanted !== bots.length && (phase === 'wheel' || phase === 'play')) this.devRound = true
+    for (const id of bots.slice(wanted)) this.removePlayer(id)
+    for (let i = bots.length; i < wanted; i++) {
+      const taken = [...players.values()].map((p) => p.name)
+      this.addPlayer(uniqueName(BOT_NAMES.find((name) => !taken.includes(name)) ?? 'Bot', taken), false)
+    }
+    if (wanted < bots.length) this.afterLeaving()
+  }
+
+  /** Wynik podobny do tych, które już są, bo skalę zna tylko minigra. */
+  private sampleScores(who: (player: Player) => boolean) {
+    const known = [...this.scores.values()]
+    const middle = known.reduce((sum, score) => sum + score, 0) / known.length
+    for (const [id, player] of this.state.players) {
+      if (!player.playing || this.scores.has(id) || !who(player)) continue
+      this.scores.set(id, known.length ? middle + (Math.random() - 0.5) * Math.max(1, Math.abs(middle)) : Math.random() * 100)
+    }
+  }
+
+  /** Udawani gracze odrabiają kary, potwierdzają je i rozdają. Sabotaże odpuszczają, bo ustawia je plan. */
+  private botsReact() {
+    const { players, gift, round, rounds, phase } = this.state
+    if (phase !== 'result' || !this.bots().length) return
+    for (const { id, action, target } of todosOf([...players], gift, round >= rounds)) {
+      const client = { sessionId: players.get(id)!.sessionId } as Client
+      if (!isBot(client.sessionId)) continue
+      if (action === 'claim') this.messages.claim(client)
+      if (action === 'confirm') this.messages.confirm(client, target)
+      if (action === 'sabotage') this.messages.sabotage(client, 'skip')
+      if (action === 'give') this.messages.give(client, pick([...players].filter(([, p]) => !p.gives))[0])
+    }
+    this.botTimer = setTimeout(() => this.botsReact(), this.botMs)
   }
 
   private mustDoTask({ noAlcohol, justDrank }: Player) {
@@ -524,7 +673,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   private closeWhenEmpty() {
     clearTimeout(this.emptyTimer)
-    const online = [...this.state.players.values()].some((p) => p.sessionId)
+    const online = [...this.state.players.values()].some((p) => p.sessionId && !isBot(p.sessionId))
     if (!online) this.emptyTimer = setTimeout(() => this.disconnect(), this.emptyRoomMs)
   }
 
