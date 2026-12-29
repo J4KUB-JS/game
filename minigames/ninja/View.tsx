@@ -25,10 +25,9 @@ import {
   teamPoints,
   throwsOf,
   type Input,
-  type Kind,
   type State,
 } from './logic.ts'
-import { Arbuz, JUICE, Owoc, Polowka } from './Owoc.tsx'
+import { Arbuz, Farby, JUICE, Owoc, Plaster, Polowka, PolowkaArbuza, type Cuttable, type Scar } from './Owoc.tsx'
 import { sound, unlock } from './sound.ts'
 import css from './ninja.module.css'
 
@@ -38,6 +37,9 @@ const SHARP = 55
 const TRAIL_MS = 130
 /** Taki kawałek drogi w arbuzie liczy się jako następne cięcie. */
 const MELON_CUT = 24
+
+/** Arbuz buja się w powietrzu. Stopnie. */
+const swing = (time: number) => Math.sin(time / 210) * 7
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -53,7 +55,7 @@ interface Blade {
 }
 interface Cut {
   n: number
-  kind: Kind
+  kind: Cuttable
   x: number
   y: number
   angle: number
@@ -90,13 +92,15 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const melon = useRef<HTMLDivElement>(null)
   const blades = useRef(new Map<number, Blade>())
   const swipes = useRef(0)
+  /** Kierunek ostatniego cięcia: wzdłuż niego arbuz pęka na pół. */
+  const burst = useRef(20)
   const count = useRef(0)
   /** Które rzuty są teraz w powietrzu. */
   const [air, setAir] = useState<number[]>([])
   const [phase, setPhase] = useState<'' | 'melon' | 'burst'>('')
   const [stunned, setStunned] = useState(false)
   const [cuts, setCuts] = useState<Cut[]>([])
-  const [scars, setScars] = useState<number[]>([])
+  const [scars, setScars] = useState<Scar[]>([])
   const [note, setNote] = useState<{ n: number; text: string; look: Ton } | null>(null)
   const say = (text: string, look: Ton) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
 
@@ -136,14 +140,35 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     navigator.vibrate?.(big ? 25 : 10)
   }
 
-  function hack(angle: number, time: number) {
+  /** Rozcina arbuza wzdłuż drogi palca: (`x`, `y`) to miejsce na tej drodze. */
+  function gash(x: number, y: number, angle: number, time: number) {
+    const way = (angle * Math.PI) / 180
+    const [acrossX, acrossY] = [-Math.sin(way), Math.cos(way)]
+    const off = Math.max(-17, Math.min(17, (x - MELON_X) * acrossX + (y - MELON_Y) * acrossY))
+    const n = count.current + 1
+    setScars((now) => [...now.slice(-6), { n, angle: angle - swing(time), off }])
+    show({ kind: 'arbuz', x: MELON_X + acrossX * off, y: MELON_Y + acrossY * off, angle, text: '', look: 'big' })
+    burst.current = angle
+    if (calm()) return
+    // Odskakuje w stronę cięcia, spłaszcza się i wraca.
+    const [pushX, pushY] = [Math.cos(way) * 5, Math.sin(way) * 5]
+    melon.current?.firstElementChild?.animate?.(
+      [
+        { transform: 'none' },
+        { transform: `translate(${pushX}cqw, ${pushY}cqw) rotate(${off > 0 ? -9 : 9}deg) scale(1.1, 0.92)`, offset: 0.25 },
+        { transform: `translate(${-pushX * 0.3}cqw, ${-pushY * 0.3}cqw) scale(0.97, 1.05)`, offset: 0.6 },
+        { transform: 'none' },
+      ],
+      { duration: 210, easing: 'ease-out' },
+    )
+  }
+
+  function hack(x: number, y: number, angle: number, time: number) {
     const after = move({ melon: true, at: time })
     if (!after) return
-    setScars((now) => [...now.slice(-8), angle])
-    show({ kind: 'grejpfrut', x: MELON_X + ((after.melon * 17) % 34) - 17, y: MELON_Y - 14, angle, text: '+5', look: 'big' })
+    gash(x, y, angle, time)
     sound.melon(after.melon)
     navigator.vibrate?.(12)
-    if (!calm()) melon.current?.firstElementChild?.animate?.([{ transform: 'scale(1.12)' }, { transform: 'none' }], 110)
   }
 
   // Widz nie tnie sam, więc połówki pokazują mu się z tego, co przyszło z serwera.
@@ -157,6 +182,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     }
     seen.current = remote.done
   }, [remote.done.join()])
+  useEffect(() => {
+    if (!own.current && remote.melon) gash(MELON_X, MELON_Y + ((remote.melon * 11) % 27) - 13, (remote.melon * 67) % 180, state.time)
+  }, [remote.melon])
 
   useEffect(() => {
     if (state.over) return
@@ -178,7 +206,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       const rise = Math.min(1, Math.max(0, (time - MELON_AT) / 450))
       if (melon.current) {
         const y = HEIGHT + 30 - (HEIGHT + 30 - MELON_Y) * (1 - (1 - rise) ** 3)
-        melon.current.style.transform = `translate(${MELON_X}cqw, ${y}cqw) rotate(${Math.sin(time / 210) * 7}deg)`
+        melon.current.style.transform = `translate(${MELON_X}cqw, ${y}cqw) rotate(${swing(time)}deg)`
       }
       setPhase(time < MELON_AT ? '' : time < MELON_AT + MELON_MS ? 'melon' : 'burst')
       setStunned(time < (mine?.stun ?? 0))
@@ -256,7 +284,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       blade.inside += length
       if (blade.inside >= MELON_CUT && time - (own.current?.melonAt ?? 0) >= MELON_GAP) {
         blade.inside = 0
-        hack(angle, time)
+        hack(x, y, angle, time)
       }
     } else blade.inside = MELON_CUT / 2
   }
@@ -274,7 +302,10 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   }, [storm])
   useEffect(() => {
     if (phase === 'melon') say('Siekaj arbuza!', 'good')
-    if (phase === 'burst') sound.burst()
+    if (phase === 'burst' && hand.melon) {
+      sound.burst()
+      navigator.vibrate?.(60)
+    }
   }, [phase])
 
   const total = teamPoints(hands, me.team)
@@ -313,9 +344,10 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         })}
       </ul>
       <div className={css.frame} onPointerDown={press} onPointerMove={drag} onPointerUp={release} onPointerCancel={release} data-testid="ninja-field">
+        <Farby />
         <div ref={table} className={css.table}>
           {cuts.map(({ n, kind, x, y }) =>
-            kind === 'bomba' ? null : (
+            kind === 'bomba' || kind === 'arbuz' ? null : (
               <div key={`plama-${n}`} className={css.stain} style={{ left: `${x}cqw`, top: `${y}cqw`, color: JUICE[kind], rotate: `${n * 73}deg` }}>
                 <svg viewBox="-20 -20 40 40" aria-hidden="true">
                   <path fill="currentColor" d="M-3-11q7-5 10 2 8-1 8 6-1 6-7 5 1 9-7 8-5 0-5-5-8 3-10-4 0-5 5-6-3-5 6-6zM14-13a2 2 0 1 0 .1 0zM-15 9a1.600 1.600 0 1 0 .1 0zM15 11a1.300 1.300 0 1 0 .1 0z" />
@@ -343,13 +375,48 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               <Arbuz scars={scars} />
             </div>
           )}
-          {phase === 'burst' &&
-            Array.from({ length: 22 }, (_, i) => {
-              const angle = (i / 22) * 2 * Math.PI
-              const far = 34 + ((i * 17) % 40)
-              const style = { left: `${MELON_X}cqw`, top: `${MELON_Y}cqw`, '--dx': `${Math.cos(angle) * far}cqw`, '--dy': `${Math.sin(angle) * far}cqw`, '--size': `${5 + (i % 4) * 3}cqw` }
-              return <i key={`arbuz-${i}`} className={`${css.chunk} ${i % 3 ? '' : css.rind}`} style={style as CSSProperties} />
-            })}
+          {phase === 'melon' && hand.melon > 0 && !state.over && (
+            <b key={`ciecia-${hand.melon}`} className={css.hits} data-testid="ninja-hits">
+              ×{hand.melon}
+            </b>
+          )}
+          {/* Kto go nie ruszył, temu arbuz spada w całości. */}
+          {phase === 'burst' && !hand.melon && (
+            <div className={`${css.half} ${css.slow}`} style={{ left: `${MELON_X}cqw`, top: `${MELON_Y}cqw`, '--angle': '0deg', '--dx': '0cqw', '--dy': '-4cqw', '--rot': '40deg' } as CSSProperties}>
+              <Arbuz scars={scars} />
+            </div>
+          )}
+          {phase === 'burst' && hand.melon > 0 && (
+            <>
+              <i className={css.splash} />
+              {([-1, 1] as const).map((side) => {
+                const angle = burst.current
+                const way = ((angle + 90 * side) * Math.PI) / 180
+                const style = { left: `${MELON_X}cqw`, top: `${MELON_Y}cqw`, '--angle': `${angle}deg`, '--dx': `${Math.cos(way) * 20}cqw`, '--dy': `${Math.sin(way) * 20 - 5}cqw`, '--rot': `${side * 45}deg` }
+                return (
+                  <div key={`pol-arbuza-${side}`} className={`${css.half} ${css.slow}`} style={style as CSSProperties}>
+                    <PolowkaArbuza side={side} />
+                  </div>
+                )
+              })}
+              {Array.from({ length: Math.min(12, 3 + hand.melon) }, (_, i) => {
+                const way = i * 2.4
+                const far = 24 + ((i * 17) % 22)
+                const style = { left: `${MELON_X}cqw`, top: `${MELON_Y}cqw`, '--angle': `${i * 70}deg`, '--dx': `${Math.cos(way) * far}cqw`, '--dy': `${Math.sin(way) * far - 12}cqw`, '--rot': `${i % 2 ? 260 : -260}deg` }
+                return (
+                  <div key={`plaster-${i}`} className={`${css.half} ${css.slow}`} style={style as CSSProperties}>
+                    <Plaster />
+                  </div>
+                )
+              })}
+              {Array.from({ length: 16 }, (_, i) => {
+                const way = (i / 16) * 2 * Math.PI
+                const far = 34 + ((i * 13) % 26)
+                const style = { left: `${MELON_X}cqw`, top: `${MELON_Y}cqw`, '--dx': `${Math.cos(way) * far}cqw`, '--dy': `${Math.sin(way) * far}cqw`, '--size': `${2.5 + (i % 3) * 1.6}cqw` }
+                return <i key={`krople-${i}`} className={css.chunk} style={style as CSSProperties} />
+              })}
+            </>
+          )}
           {cuts.flatMap(({ n, kind, x, y, angle, look }) => {
             const base = { left: `${x}cqw`, top: `${y}cqw` }
             if (kind === 'bomba') return [<i key={`wybuch-${n}`} className={css.blast} style={base} />]
@@ -359,7 +426,19 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               const style = { ...base, background: JUICE[kind], '--dx': `${Math.cos(way) * far}cqw`, '--dy': `${Math.sin(way) * far}cqw` }
               return <i key={`sok-${n}-${i}`} className={css.drop} style={style as CSSProperties} />
             })
-            if (look === 'big' && kind === 'grejpfrut' && phase) return drops
+            const slash = <i key={`blysk-${n}`} className={css.slash} style={{ ...base, '--angle': `${angle}deg`, '--long': kind === 'arbuz' ? '78cqw' : '40cqw' } as CSSProperties} />
+            if (kind === 'arbuz') {
+              const chips = ([-1, 1] as const).map((side) => {
+                const way = ((angle + 90 * side + ((n * 29) % 50) - 25) * Math.PI) / 180
+                const style = { ...base, '--angle': `${n * 50}deg`, '--dx': `${Math.cos(way) * 30}cqw`, '--dy': `${Math.sin(way) * 20 - 14}cqw`, '--rot': `${side * 220}deg` }
+                return (
+                  <div key={`plaster-${n}-${side}`} className={css.half} style={style as CSSProperties}>
+                    <Plaster />
+                  </div>
+                )
+              })
+              return [...drops, ...chips, slash]
+            }
             const halves = ([-1, 1] as const).map((side) => {
               // Połówki rozchodzą się w poprzek cięcia.
               const way = ((angle + 90 * side) * Math.PI) / 180
@@ -370,7 +449,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
                 </div>
               )
             })
-            return [...drops, ...halves]
+            return [...drops, ...halves, slash]
           })}
           <svg className={css.layer} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
             <path ref={trail} className={css.trail} />

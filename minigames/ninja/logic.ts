@@ -6,8 +6,8 @@ export const DURATION_MS = 38_500
 const PLAY_MS = 30_000
 export const MELON_AT = 31_000
 export const MELON_MS = 3400
-const OVER_MS = 35_000
-const FINALE_MS = 2800
+const OVER_MS = 35_400
+const FINALE_MS = 2600
 
 /** Świat ma 100 na 150 jednostek, y rośnie w dół. */
 export const WIDTH = 100
