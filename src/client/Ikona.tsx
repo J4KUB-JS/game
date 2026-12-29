@@ -26,14 +26,6 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M22 49h24" />
     </>
   ),
-  butelki: (
-    <>
-      <path d="M27 24V12h10v12q8 5 8 13v16q0 5-5 5H24q-5 0-5-5V37q0-8 8-13Z" fill="var(--good)" />
-      <path d="M19 38h26v12H19Z" fill="var(--light)" />
-      <path d="M22 11q-3-7 4-7 6-4 11 0 8 0 5 7Z" fill="#fff" />
-      <path d="M7 30l5 3M6 44h6M57 30l-5 3M58 44h-6" />
-    </>
-  ),
   golf: (
     <>
       <ellipse cx="32" cy="50" rx="25" ry="9" fill="var(--good)" />
@@ -89,14 +81,6 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="38" cy="27" r="2.5" fill="var(--ink)" />
       <path d="m46 28 13 5-13 5Z" fill="var(--beer)" />
       <path d="M20 38q8 10 17 0" fill="none" />
-    </>
-  ),
-  lina: (
-    <>
-      <path d="M3 32h58" stroke="var(--ink)" strokeWidth="15" />
-      <path d="M3 32h58" stroke="var(--wood)" strokeWidth="8" />
-      <path d="m12 28 6 8M46 28l6 8" strokeWidth="3" />
-      <path d="M25 22h14v26l-7-6-7 6Z" fill="var(--red)" />
     </>
   ),
   maskotka: (

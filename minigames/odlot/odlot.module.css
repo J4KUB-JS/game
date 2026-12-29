@@ -9,7 +9,7 @@
   -webkit-user-select: none;
 }
 
-/* Stuka się w całe pole, nic w środku nie łapie palca. */
+/* Trzyma się całe pole, nic w środku nie łapie palca. */
 .game > * {
   pointer-events: none;
 }
@@ -121,13 +121,28 @@
   will-change: transform;
 }
 
-.obstacle {
+.neon {
   position: absolute;
-  left: -2cqh;
-  top: -110cqh;
-  width: 16cqh;
-  height: 220cqh;
   overflow: visible;
+  fill: none;
+}
+
+/* Poświata, żeby neon było widać na każdym tle. */
+.halo {
+  stroke: #8ff0ff;
+  stroke-linecap: round;
+  opacity: 0.4;
+}
+
+.volt {
+  stroke: #fff;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  animation: volt 180ms steps(1) infinite;
+}
+
+.second {
+  animation-delay: -90ms;
 }
 
 .ink {
@@ -136,29 +151,50 @@
   stroke-linejoin: round;
 }
 
-.shine {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 1.1;
-  stroke-linecap: round;
-  opacity: 0.85;
+.broken {
+  animation: broken 420ms ease-in forwards;
 }
 
-.broken .tap {
-  animation: up 420ms ease-in forwards;
+.cap {
+  position: absolute;
+  left: -3.6cqh;
+  top: -3.6cqh;
+  width: 7.2cqh;
+  height: 7.2cqh;
 }
 
-.broken .glass {
-  animation: down 420ms ease-in forwards;
+.taken .cap {
+  animation: taken 200ms ease-out forwards;
 }
 
-.bubble {
+.cork {
+  position: absolute;
+  left: -6.5cqh;
+  top: -4.9cqh;
+  width: 21cqh;
+  height: 9.7cqh;
+}
+
+/* Ostrzeżenie przy prawym brzegu: najpierw celuje, potem czerwienieje i zaraz leci korek. */
+.alert {
   position: absolute;
   left: -5cqh;
   top: -5cqh;
+  display: grid;
+  place-items: center;
   width: 10cqh;
   height: 10cqh;
-  animation: float 500ms ease-in-out infinite alternate;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: var(--bg);
+  font: 400 6.4cqh / 1 var(--display);
+  animation: alarm 200ms ease-in-out infinite alternate;
+}
+
+.locked {
+  background: var(--red);
+  color: #fff;
+  animation-duration: 80ms;
 }
 
 .doll {
@@ -180,6 +216,20 @@
   left: -5.4cqh;
   top: -5.4cqh;
   width: 10.8cqh;
+}
+
+/* Puszki na plecach, trochę za postacią. */
+.pack {
+  position: absolute;
+  left: -3.4cqh;
+  top: 1.8cqh;
+  width: 7cqh;
+  overflow: visible;
+}
+
+/* Po podłodze się biegnie. */
+.run .body {
+  animation: run 130ms ease-in-out infinite alternate;
 }
 
 /* Postać przed promieniami szału. */
@@ -224,8 +274,8 @@
 
 .puffs i {
   position: absolute;
-  left: 0;
-  top: 2cqh;
+  left: -5cqh;
+  top: 5cqh;
   width: 4.5cqh;
   height: 4.5cqh;
   border: 3px solid var(--ink);
@@ -271,37 +321,45 @@
   opacity: 1;
 }
 
+/* Pasek szału leży pod sufitem, bo dołem się biega. */
 .frenzyBox {
   position: absolute;
   z-index: 3;
   left: 10px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: min(46%, 190px);
-  height: 34px;
-  padding: 0 10px;
-  border: 3px solid var(--ink);
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 4px 0 var(--ink);
-  font-size: 0.8125rem;
-  font-weight: 800;
+  right: 10px;
+  top: 58px;
+  height: 20px;
   transition: opacity 160ms;
+}
+
+.frenzyBox span {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font: 400 0.8125rem / 1 var(--display);
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
 }
 
 .away {
   opacity: 0;
 }
 
+.go {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 42%;
+}
+
 .meter {
-  flex: 1;
-  height: 14px;
+  height: 100%;
   overflow: hidden;
   border: 3px solid var(--ink);
-  border-radius: 8px;
-  background: #e7dccb;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .meter i {
@@ -312,7 +370,7 @@
   transition: transform 140ms ease-out;
 }
 
-/* Rozbicie i szał nic nie zasłaniają, bo wtedy nie trzeba omijać bram. Reszta mieści się na dole, obok szału. */
+/* Rozbicie i szał nic nie zasłaniają, bo wtedy nie trzeba omijać bram. Reszta mieści się na dole. */
 .bigNote,
 .ending {
   position: absolute;
@@ -483,26 +541,45 @@
   }
 }
 
-@keyframes up {
-  to {
-    transform: translateY(-120px) rotate(-14deg);
+@keyframes volt {
+  50% {
+    opacity: 0;
   }
 }
 
-@keyframes down {
+@keyframes broken {
   to {
-    transform: translateY(120px) rotate(12deg);
+    transform: translateY(12cqh) scale(1.2, 0.3) rotate(9deg);
+    opacity: 0;
   }
 }
 
-@keyframes float {
+@keyframes taken {
   to {
-    transform: translateY(-1.4cqh);
+    transform: translateY(-5cqh) scale(1.4);
+    opacity: 0;
+  }
+}
+
+@keyframes alarm {
+  to {
+    scale: 1.2;
+  }
+}
+
+@keyframes run {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: translateY(-1.2cqh) rotate(4deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bubble,
+  .volt,
+  .alert,
+  .run .body,
   .seconds,
   .podium,
   .frenzy .rays {

@@ -11,7 +11,7 @@ Gdy rozmowa zaczyna się od przywitania albo samego „lets go” (np. „Czesc 
 2. Przeczytaj `docs/specyfikacja.md`, `src/shared/minigame.ts` i wzorcową minigrę `minigames/nalej/`.
 3. Sprawdź, czyje imię padło, i weź minigry tej osoby. Zrobione są te, które mają już folder w `minigames/`.
    - Konrad: Na zdrowie! (`zdrowie`), Taca (`taca`), Rzut do kubka (`rzut`)
-   - Michał: Wieża z kufli (`wieza`), Przeciąganie liny (`lina`), Barman (`barman`)
+   - Michał: Wieża z kufli (`wieza`), Barman (`barman`)
    - Jakub: Kapsle (`kapsle`) i szkielet
 4. Odpowiedz krótko: jakie gry na tę osobę czekają i którą proponujesz na początek (dla Konrada `zdrowie`, dla Michała `wieza`). Zadaj w jednej wiadomości najwyżej trzy pytania o tę grę: jak się steruje, za co są punkty, co zmienia trudność. Do każdego podaj swoją propozycję, żeby wystarczyło odpisać „ok”.
 5. Po odpowiedzi załóż gałąź `<imię>/<id>` i zbuduj grę. Pokaż ją jak najszybciej na stronie testowej i podaj adres na telefon, potem poprawiaj po uwagach.
