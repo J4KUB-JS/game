@@ -1,4 +1,4 @@
-import { ruchTeraz, type Akcja, type Walka, type Wejscie } from './walka.ts'
+import { mozna, ruchTeraz, type Akcja, type Walka, type Wejscie } from './walka.ts'
 
 export interface Bot {
   czeka: number
@@ -31,11 +31,17 @@ export function mysl(s: Walka, i: 0 | 1, b: Bot, poziom: number, los: () => numb
     b.blokDo = Math.round(mix(16, 30, los()))
   }
 
+  // Wyrywa się z długiej serii
+  if (ja.seria >= 4 && on.odTrafienia === 3 && mozna(ja, 'odbicie') && los() < mix(0.05, 0.4, q)) return { akcja: 'odbicie' }
+
   // Trafił, więc ciągnie serię
   if (ja.trafil && ja.odTrafienia === 4) b.dalej = los() < mix(0.5, 0.97, q)
   if (ja.trafil && ja.odTrafienia === 7 && b.dalej) {
     if (ja.pasek >= 100 && los() < mix(0.15, 0.6, q)) return { akcja: 'super' }
-    if (ja.st === 'cios' && ja.n < 3) return { akcja: ja.n > 0 && los() < 0.3 ? 'podbicie' : 'cios' }
+    if (ja.st === 'cios' && ja.n < 3) {
+      const r = los()
+      return { akcja: ja.n > 0 && r < 0.3 ? 'podbicie' : ja.n > 0 && r < 0.55 ? 'doskok' : 'cios' }
+    }
     if (ja.st === 'podbicie' || (ja.st === 'powietrze' && ja.n < 2)) return { akcja: 'cios' }
     if (ja.st === 'doskok') return { akcja: los() < 0.35 ? 'podbicie' : 'cios' }
   }

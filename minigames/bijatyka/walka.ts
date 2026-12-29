@@ -1,15 +1,15 @@
 // Cała walka bez rysowania i bez zegara: jeden krok to 1/60 s. Ten sam kod policzy walkę na telefonie i na serwerze.
 
-export type Akcja = 'cios' | 'doskok' | 'odskok' | 'podbicie' | 'super'
+export type Akcja = 'cios' | 'doskok' | 'odskok' | 'podbicie' | 'super' | 'odbicie'
 export interface Wejscie {
   akcja?: Akcja | null
-  /** Palec leży na ekranie i nie zrobił jeszcze gestu. */
+  /** Przycisk bloku jest wciśnięty. */
   trzyma?: boolean
 }
 
 export type Stan =
   | 'stoi' | 'blok' | 'cios' | 'doskok' | 'odskok' | 'podbicie' | 'powietrze' | 'super'
-  | 'oberwal' | 'zgluszony' | 'leci' | 'lezy' | 'zlapany'
+  | 'oberwal' | 'zgluszony' | 'leci' | 'lezy' | 'zlapany' | 'odbicie'
 
 export interface Wojownik {
   x: number
@@ -44,10 +44,14 @@ export interface Wojownik {
   podbity: boolean
   bufor: Akcja | null
   buforT: number
+  /** Mnożnik zadawanych obrażeń. Lider wieczoru bije trochę słabiej. */
+  moc: number
+  /** Ile razy w tej walce może jeszcze wyrwać się z serii. */
+  odbicia: number
 }
 
 export interface Zdarzenie {
-  typ: 'trafienie' | 'blok' | 'kontra' | 'przelamanie' | 'sciana' | 'ziemia' | 'super' | 'superhit' | 'ruch' | 'idealnie' | 'ko' | 'pelny' | 'koniec'
+  typ: 'trafienie' | 'blok' | 'kontra' | 'przelamanie' | 'sciana' | 'ziemia' | 'super' | 'superhit' | 'ruch' | 'idealnie' | 'ko' | 'pelny' | 'koniec' | 'odbicie'
   /** Kto to zrobił. */
   kto: 0 | 1
   x: number
@@ -61,7 +65,7 @@ export interface Zdarzenie {
 
 export interface Walka {
   w: [Wojownik, Wojownik]
-  /** Kroki do końca czasu; ujemne znaczy bez końca. */
+  /** Kroki do końca czasu. */
   czas: number
   /** Zatrzymanie po ciosie i wstęp do superataku. */
   stop: number
@@ -70,18 +74,23 @@ export interface Walka {
   koniec: boolean
   /** Remis to -1. */
   wygral: -1 | 0 | 1
-  trening: boolean
+  /** Kroki od rozstrzygnięcia. */
+  po: number
   ev: Zdarzenie[]
 }
 
 export const SCIANA = 235
+/** Tyle kroków od położenia palca blok jest kontrą. */
+export const KONTRA = 11
 export const BLISKO = 134
 export const KINO = 62
+/** Superatak odpalony później nie zdążyłby się skończyć przed następną rundą. */
+export const ZA_POZNO = 140
 /** Tyle ciosów z rzędu wchodzi bez superataku. */
 export const NAJDLUZSZA = 8
 const GRAWITACJA = 0.62
-/** Dobrane tak, żeby w 11 s zwykle ktoś padł. */
-const SILA = 1.4
+/** Dobrane tak, żeby w 9 s często ktoś padł. */
+const SILA = 2.1
 
 export interface Ruch {
   start: number
@@ -115,13 +124,13 @@ const ogranicz = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)
 
 const wojownik = (x: number): Wojownik => ({
   x, y: 0, vx: 0, vy: 0, hp: 100, pasek: 0, st: 'stoi', t: 0, n: 0, trafil: false, odTrafienia: 99, rytm: 0, stun: 0,
-  seria: 0, serieDmg: 0, nietyk: 0, trzymaOd: 0, kontraZa: 0, kontra: false, odbity: false, podbity: false, bufor: null, buforT: 0,
+  seria: 0, serieDmg: 0, nietyk: 0, trzymaOd: 0, kontraZa: 0, kontra: false, odbity: false, podbity: false, bufor: null, buforT: 0, moc: 1, odbicia: 1,
 })
 
-export const nowaWalka = (sekundy: number, trening = false): Walka => ({
+export const nowaWalka = (kroki: number): Walka => ({
   w: [wojownik(-105), wojownik(105)],
-  czas: trening ? -1 : Math.round(sekundy * 60),
-  stop: 0, kino: 0, kinoKto: 0, koniec: false, wygral: -1, trening, ev: [],
+  czas: kroki,
+  stop: 0, kino: 0, kinoKto: 0, koniec: false, wygral: -1, po: 0, ev: [],
 })
 
 const zwrot = (i: number) => (i ? -1 : 1)
@@ -141,7 +150,7 @@ function zacznij(s: Walka, i: 0 | 1, akcja: Akcja) {
   const o = s.w[1 - i]!
   w.bufor = null
   if (akcja === 'super') {
-    if (w.pasek < 100) return
+    if (w.pasek < 100 || s.czas < ZA_POZNO) return
     w.pasek = 0
     wejdz(w, 'super')
     w.vx = 0
@@ -151,9 +160,31 @@ function zacznij(s: Walka, i: 0 | 1, akcja: Akcja) {
     s.ev.push({ typ: 'super', kto: i, x: w.x, y: 60, sila: 1 })
     return
   }
-  if (akcja === 'cios') {
-    // Rywal w powietrzu po podbiciu: doskakujemy do niego i bijemy dalej
-    const wGorze = o.st === 'leci' && !o.n && o.y > 25 && Math.abs(o.x - w.x) < 240 && (w.st === 'podbicie' || w.st === 'powietrze' || w.st === 'stoi')
+  if (akcja === 'odbicie') {
+    w.odbicia--
+    wejdz(w, 'odbicie')
+    w.stun = 0
+    w.vx = w.vy = 0
+    w.nietyk = 44
+    s.stop = 14
+    s.ev.push({ typ: 'odbicie', kto: i, x: w.x, y: w.y + 60, sila: 1 })
+    if (o.st === 'lezy' || o.st === 'super') return
+    wejdz(o, 'leci', 1)
+    o.odbity = false
+    o.vy = 8
+    o.vx = zwrot(i) * 8.5
+    return
+  }
+  // Rywal w powietrzu po podbiciu: doskakujemy do niego i bijemy dalej
+  const wGorze = o.st === 'leci' && !o.n && o.y > 25 && Math.abs(o.x - w.x) < 240 && (w.st === 'podbicie' || w.st === 'powietrze' || w.st === 'stoi')
+  if (akcja === 'doskok' && wGorze) {
+    // Mocny w powietrzu wbija w ziemię
+    wejdz(w, 'powietrze', 2)
+  } else if (akcja === 'doskok' && w.st === 'cios' && w.trafil) {
+    // Mocny po ciosach kończy serię wielką pięścią
+    if (w.odTrafienia > 1 && w.odTrafienia <= 14) w.rytm++
+    wejdz(w, 'cios', 3)
+  } else if (akcja === 'cios') {
     if (wGorze && !(w.st === 'powietrze' && w.n >= 2)) wejdz(w, 'powietrze', w.st === 'powietrze' ? w.n + 1 : 0)
     else if (w.st === 'cios' && w.trafil && w.n < 3) {
       const dalej = w.n + 1
@@ -165,17 +196,18 @@ function zacznij(s: Walka, i: 0 | 1, akcja: Akcja) {
     }
   } else wejdz(w, akcja)
   if (akcja === 'odskok') w.nietyk = ODSKOK.nietyk
-  s.ev.push({ typ: 'ruch', kto: i, x: w.x, y: w.y + 60, sila: 0, co: w.st === 'powietrze' ? 'powietrze' : akcja, n: w.n })
+  s.ev.push({ typ: 'ruch', kto: i, x: w.x, y: w.y + 60, sila: 0, co: w.st === 'powietrze' || w.st === 'cios' ? w.st : akcja, n: w.n })
 }
 
 /** Czy z obecnego stanu można od razu zrobić ten ruch. */
-function mozna(w: Wojownik, akcja: Akcja): boolean {
+export function mozna(w: Wojownik, akcja: Akcja): boolean {
+  if (akcja === 'odbicie') return w.odbicia > 0 && w.hp > 0 && w.seria >= 2 && (w.st === 'oberwal' || w.st === 'leci')
   if (w.st === 'stoi' || w.st === 'blok') return w.stun <= 0
   if (!w.trafil) return false
   // Trafiony cios można płynnie przerwać następnym
-  if (w.st === 'cios') return akcja !== 'odskok' && (akcja !== 'cios' || w.n < 3) && (w.n < 3 || akcja === 'super')
-  if (w.st === 'podbicie') return akcja === 'cios' || akcja === 'super'
-  if (w.st === 'powietrze') return akcja === 'cios' && w.n < 2
+  if (w.st === 'cios') return akcja !== 'odskok' && (w.n < 3 || akcja === 'super')
+  if (w.st === 'podbicie') return akcja !== 'odskok' && akcja !== 'podbicie'
+  if (w.st === 'powietrze') return (akcja === 'cios' || akcja === 'doskok') && w.n < 2
   if (w.st === 'doskok') return akcja === 'cios' || akcja === 'podbicie' || akcja === 'super'
   return false
 }
@@ -190,8 +222,8 @@ function dajPasek(s: Walka, i: 0 | 1, ile: number) {
 function rani(s: Walka, i: 0 | 1, dmg: number, minimum = 0.4) {
   const w = s.w[i]
   const o = s.w[1 - i]!
-  const ile = dmg * SILA * Math.max(minimum, 0.93 ** o.seria)
-  o.hp = Math.max(s.trening ? 1 : 0, o.hp - ile)
+  const ile = dmg * SILA * w.moc * Math.max(minimum, 0.93 ** o.seria)
+  o.hp = Math.max(0, o.hp - ile)
   o.seria++
   o.serieDmg += ile
   dajPasek(s, i, ile * 1.5)
@@ -222,7 +254,7 @@ function trafia(s: Walka, i: 0 | 1, ruch: Ruch) {
   w.trafil = true
   const blokuje = o.st === 'blok'
 
-  if (blokuje && o.kontra && o.trzymaOd <= 9) {
+  if (blokuje && o.kontra && o.trzymaOd <= KONTRA) {
     wejdz(w, 'zgluszony')
     w.stun = 46
     w.vx = -zwrot(i) * 4
@@ -256,7 +288,7 @@ function trafia(s: Walka, i: 0 | 1, ruch: Ruch) {
 
   const przylapany = o.st === 'cios' || o.st === 'doskok' || o.st === 'podbicie'
   let dmg = ruch.dmg * (przylapany ? 1.25 : 1)
-  const idealnie = co === 'cios' && w.n === 3 && w.rytm >= 3
+  const idealnie = co === 'cios' && w.n === 3 && w.rytm >= 2
   if (idealnie) dmg *= 1.5
   const wLocie = o.st === 'leci' || o.y > 4
   s.stop = ruch.stop + (przylapany ? 4 : 0) + (idealnie ? 6 : 0)
@@ -306,7 +338,7 @@ function superatak(s: Walka, i: 0 | 1) {
       return
     }
     if (o.st === 'blok') {
-      rani(s, i, 11)
+      rani(s, i, 7)
       o.stun = 24
       o.vx = zwrot(i) * 9
       w.stun = 26
@@ -323,7 +355,7 @@ function superatak(s: Walka, i: 0 | 1) {
     const nr = SUPER_CIOSY.indexOf(w.t)
     if (nr >= 0) {
       const ostatni = nr === SUPER_CIOSY.length - 1
-      rani(s, i, ostatni ? 15 : 3.2, 0.7)
+      rani(s, i, ostatni ? 10.5 : 2.1, 0.7)
       s.stop = ostatni ? 20 : 2
       s.ev.push({ typ: 'superhit', kto: i, x: o.x, y: o.y + 60, sila: ostatni ? 1 : 0.4, n: nr })
       if (ostatni) {
@@ -384,6 +416,8 @@ function rusz(s: Walka, i: 0 | 1, wej: Wejscie) {
   else if (w.st === 'odskok') {
     if (w.t < ODSKOK.ruch) w.vx = -z * 8.6 * (1 - w.t / ODSKOK.ruch / 1.6)
     if (w.t > ODSKOK.ruch + ODSKOK.po) wejdz(w, 'stoi')
+  } else if (w.st === 'odbicie') {
+    if (w.t > 26 && w.y <= 0) wejdz(w, 'stoi')
   } else if ((w.st === 'oberwal' || w.st === 'zgluszony') && w.stun <= 0) wejdz(w, 'stoi')
   else if (w.st === 'leci' && w.y <= 0 && w.t > 2) {
     s.ev.push({ typ: 'ziemia', kto: i, x: w.x, y: 0, sila: ogranicz(-w.vy / 18, 0.2, 1) })
@@ -443,11 +477,17 @@ export function krok(s: Walka, wej: readonly [Wejscie, Wejscie]) {
   wej.forEach(({ akcja }, i) => {
     const w = s.w[i]!
     if (!akcja || (akcja === 'super' && w.pasek < 100)) return
+    // Odbicie działa od razu albo wcale, żeby spóźnione nie wyskoczyło samo
+    if (akcja === 'odbicie' && !mozna(w, akcja)) return
     // Stuknięcie na oślep przed trafieniem psuje rytm
     if (akcja === 'cios' && w.st === 'cios' && !w.trafil) w.rytm = -9
     w.bufor = akcja
     w.buforT = 16
   })
+  // Zegar nie staje na zwolnieniach, bo cały turniej musi zdążyć
+  if (!s.koniec && s.czas > 0) s.czas--
+  // Nokaut leci w zwolnionym tempie
+  if (s.koniec && s.po++ < 80 && s.wygral >= 0 && s.po % 2) return
   if (s.kino > 0) {
     s.kino--
     return
@@ -471,15 +511,8 @@ export function krok(s: Walka, wej: readonly [Wejscie, Wejscie]) {
     a.x = Math.min(a.x, b.x - BLISKO + 8)
   }
   if (b.x < a.x + 40) b.x = Math.min(SCIANA, a.x + 40)
-  if (s.trening) for (const w of s.w) if (w.hp < 100 && w.st === 'stoi' && w.t > 50) w.hp = Math.min(100, w.hp + 1.5)
-  if (s.koniec || s.czas < 0) return
-  if (--s.czas > 0) return
-  // Nikt nie traci superataku ani serii w połowie: czas czeka na ostatni cios
-  s.czas = 0
-  if (s.w.some((w) => w.st === 'super' || w.st === 'zlapany')) {
-    s.czas = 1
-    return
-  }
+  // Nikt nie traci superataku w połowie: koniec czeka na ostatni cios
+  if (s.koniec || s.czas > 0 || s.w.some((w) => w.st === 'super' || w.st === 'zlapany')) return
   s.koniec = true
   s.wygral = Math.abs(a.hp - b.hp) < 0.5 ? -1 : a.hp > b.hp ? 0 : 1
   s.ev.push({ typ: 'koniec', kto: s.wygral === 1 ? 1 : 0, x: 0, y: 0, sila: 0 })

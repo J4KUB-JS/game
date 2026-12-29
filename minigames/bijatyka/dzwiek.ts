@@ -15,7 +15,6 @@ export function stworzDzwiek() {
   let gra = 0
   let krok = 0
   let kiedy = 0
-  let cicho = false
 
   function start() {
     if (!c) {
@@ -26,7 +25,7 @@ export function stworzDzwiek() {
       limit.threshold.value = -10
       limit.ratio.value = 8
       glowny = c.createGain()
-      glowny.gain.value = cicho ? 0 : 0.8
+      glowny.gain.value = 0.8
       glowny.connect(limit).connect(c.destination)
       muzyka = c.createGain()
       muzyka.gain.value = 0.32
@@ -100,6 +99,12 @@ export function stworzDzwiek() {
         szumi('highpass', 5000, 7000, 0.3, 0.3)
         ton('sine', 160, 40, 0.3, 0.8)
       }
+      if (e.typ === 'odbicie') {
+        cios(1)
+        ton('sine', 80, 900, 0.35, 0.5)
+        for (const n of [76, 83, 88, 95]) ton('triangle', HZ(n), HZ(n), 0.6, 0.2, 0.05)
+        szumi('highpass', 1500, 7000, 0.5, 0.5)
+      }
       if (e.typ === 'przelamanie') {
         cios(1)
         for (let k = 0; k < 6; k++) ton('triangle', 2600 - k * 260, 1200, 0.1, 0.2, k * 0.03)
@@ -129,7 +134,7 @@ export function stworzDzwiek() {
   }
 
   function planuj() {
-    if (!c || !gra) return
+    if (!c || !gra || c.state !== 'running' || document.hidden) return
     if (kiedy < c.currentTime) kiedy = c.currentTime + 0.05
     while (kiedy < c.currentTime + 0.2) {
       const t = kiedy - c.currentTime
@@ -159,10 +164,10 @@ export function stworzDzwiek() {
     },
     /** Przycisza muzykę pod superatak. */
     przycisz: (tak: boolean) => c && muzyka.gain.setTargetAtTime(tak ? 0.08 : 0.32, c.currentTime, 0.05),
-    wycisz(tak: boolean) {
-      cicho = tak
-      if (c) glowny.gain.setTargetAtTime(tak ? 0 : 0.8, c.currentTime, 0.02)
+    stop() {
+      clearInterval(gra)
+      void c?.close()
+      c = null
     },
-    pauza: (tak: boolean) => c && void (tak ? c.suspend() : c.resume()),
   }
 }

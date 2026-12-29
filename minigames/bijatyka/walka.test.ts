@@ -13,7 +13,7 @@ function graj(s: Walka, ile: number, ja: (t: number) => Wejscie = () => ({}), on
   return ev
 }
 const blisko = () => {
-  const s = nowaWalka(30)
+  const s = nowaWalka(1800)
   graj(s, 40)
   return s
 }
@@ -47,6 +47,33 @@ test('blok zatrzymuje cios, doskok przełamuje blok, a blok w ostatniej chwili t
   expect(s.w[1].hp).toBe(100)
 })
 
+test('mocny po ciosach kończy serię, a po wybiciu wbija w ziemię', () => {
+  let s = blisko()
+  let ev = graj(s, 100, (t) => ({ akcja: t === 0 || t === 14 ? 'cios' : t === 28 ? 'doskok' : null }))
+  expect(ev.filter(({ typ }) => typ === 'trafienie').map(({ co, n }) => `${co}${n}`)).toEqual(['cios0', 'cios1', 'cios3'])
+  s = blisko()
+  ev = graj(s, 100, (t) => ({ akcja: t === 0 ? 'podbicie' : t === 26 ? 'cios' : t === 40 ? 'doskok' : null }))
+  expect(ev.filter(({ typ }) => typ === 'trafienie').map(({ co, n }) => `${co}${n}`)).toEqual(['podbicie0', 'powietrze0', 'powietrze2'])
+})
+
+test('odbicie wyrywa z serii raz na walkę i odrzuca rywala', () => {
+  const s = blisko()
+  const bij = (t: number): Wejscie => ({ akcja: t % 14 === 0 ? 'cios' : null })
+  const ev = graj(s, 80, bij, (t) => ({ akcja: s.w[1].seria >= 2 && t % 3 === 0 ? 'odbicie' : null }))
+  expect(ev.filter(({ typ }) => typ === 'odbicie')).toHaveLength(1)
+  expect(s.w[1].odbicia).toBe(0)
+  expect(ev.filter(({ typ }) => typ === 'trafienie')).toHaveLength(2)
+  graj(s, 90)
+  expect(typy(graj(s, 90, bij, () => ({ akcja: 'odbicie' })))).not.toContain('odbicie')
+})
+
+test('bez serii i w superataku odbicia nie ma', () => {
+  const s = blisko()
+  expect(typy(graj(s, 20, undefined, raz('odbicie')))).not.toContain('odbicie')
+  s.w[0].pasek = 100
+  expect(typy(graj(s, 200, raz('super'), (t) => ({ akcja: t < 150 ? 'odbicie' : null })))).not.toContain('odbicie')
+})
+
 test('odskok ucieka przed ciosem', () => {
   const s = blisko()
   expect(typy(graj(s, 30, raz('cios', 1), raz('odskok')))).not.toContain('trafienie')
@@ -66,7 +93,7 @@ test('boty kończą walkę na czas, stan jest zdrowy, a mocniejszy wygrywa czę�
   let mocny = 0
   for (let seed = 1; seed <= 40; seed++) {
     const los = seededRandom(seed)
-    const s = nowaWalka(12)
+    const s = nowaWalka(720)
     const b = [nowyBot(), nowyBot()] as const
     let kroki = 0
     while (!s.koniec && kroki++ < 60 * 30) {
@@ -84,9 +111,9 @@ test('boty kończą walkę na czas, stan jest zdrowy, a mocniejszy wygrywa czę�
 })
 
 test('nie ma serii bez końca: najdłuższa bez superataku to osiem ciosów', () => {
-  for (const co of [['cios'], ['podbicie', 'cios', 'cios', 'cios'], ['doskok', 'podbicie', 'cios', 'cios', 'cios'], ['cios', 'cios', 'podbicie', 'cios', 'cios', 'cios']] as Akcja[][])
+  for (const co of [['cios'], ['podbicie', 'cios', 'cios', 'cios'], ['doskok', 'podbicie', 'cios', 'cios', 'cios'], ['cios', 'cios', 'podbicie', 'cios', 'cios', 'cios'], ['cios', 'cios', 'doskok'], ['podbicie', 'cios', 'cios', 'doskok', 'doskok']] as Akcja[][])
     for (const coIle of [7, 8, 10, 12, 14, 16, 18, 20, 22, 25]) {
-      const s = nowaWalka(12)
+      const s = nowaWalka(720)
       let najdluzsza = 0
       for (let t = 0; t < 700 && !s.koniec; t++) {
         krok(s, [{ akcja: t % coIle ? null : co[(t / coIle) % co.length] }, {}])

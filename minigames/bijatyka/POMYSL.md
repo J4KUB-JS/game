@@ -1,49 +1,25 @@
-# Bijatyka: następna gra Konrada
+# Bijatyka
 
-Status: pomysł zapisany 29.12.2026, nic jeszcze nie zbudowane. Nazwa i id folderu są robocze.
+Pomysł Konrada: bijatyka na wzór BlazBlue: Central Fiction, 1 na 1, jako mini turniej, w którym wszyscy walczą naraz. Postacie, grafika i dźwięki są własne, a walczą awatary graczy.
 
-## Czego chce Konrad
-- Bijatyka na wzór BlazBlue: Central Fiction.
-- Walki 1 na 1 między graczami przy stole.
-- Całość jako mini turniej, w którym wszyscy walczą naraz (decyzja z 29.12.2026).
+## Turniej
+- Trzy rundy, w każdej wszyscy walczą naraz w parach. Wygrani trafiają na wygranych, nikt nie odpada.
+- Wygrana to 2 punkty, remis 1. Przy równych punktach liczy się różnica życia.
+- Wolne miejsce przy nieparzystej liczbie osób zajmuje bot. We dwoje gra się do dwóch wygranych.
+- Kto skończył wcześniej, ogląda walkę, która jeszcze trwa. Milczący telefon zastępuje bot.
+- Wszystko mieści się w 39 s, a sekunda zapasu jest na spóźniony zegar.
 
-## Co z góry ogranicza
-- Postacie, nazwy, grafika i dźwięki są własne. Z BlazBlue bierzemy tylko odczucie: szybkie tempo, efektowne ciosy, serie i mocne superataki. Walczą awatary graczy.
-- Minigra trwa najwyżej 40 s, więc cały turniej musi się w tym zmieścić albo wymaga zmiany kontraktu, na którą zgadza się cała trójka.
-- Przy stole jest 2-8 osób, także nieparzyście.
-- Układ `duel` bierze tylko dwie osoby i przy 3+ graczach wypada najwyżej co czwartą rundę. Turniej całego stołu to układ `ffa` w trybie `shared`.
-- Telefon trzymany pionowo, od 360 px, sam dotyk, opóźnienie sieci między graczami.
+## Sterowanie
+Obraz jest zawsze poziomy. Gdy telefon ma zablokowane obracanie, rysuje się bokiem.
+- Cios, Mocny, W górę, Ulta pod prawym kciukiem, Blok i Odskok pod lewym
+- Przycisk świeci, gdy teraz przedłuży combo: Cios + Cios + Mocny, W górę + Cios + Mocny
+- Mocny bez combo to doskok, który łamie blok. Blok w ostatniej chwili to kontra
+- Odskok zmienia się w ODBIJ!, gdy obrywasz drugi raz z rzędu. Działa raz na walkę
+- Bez ulta wchodzi najwyżej osiem ciosów z rzędu
+- Ulty różnią się tylko wyglądem, siła jest ta sama, żeby kolor nie dawał przewagi
 
-## Propozycja Claude, jeszcze niezatwierdzona
-
-### Turniej
-- Trzy walki po ok. 11 s, a między nimi ok. 2 s na pokazanie następnej pary. Razem mieści się w 40 s.
-- Po każdej walce wygrani trafiają na wygranych, a przegrani na przegranych. Nikt nie odpada.
-- Walkę wygrywa nokaut, a gdy zabraknie czasu, większa część życia.
-- Przy nieparzystej liczbie osób wolne miejsce zajmuje bot. We dwoje gra się do dwóch wygranych.
-- O miejscu decydują wygrane walki, potem zadane i przyjęte obrażenia.
-
-### Sterowanie, cały ekran bez przycisków
-- Stuknięcie: cios. Kolejne stuknięcia w rytmie łączą się w serię.
-- Przesunięcie w stronę rywala: doskok z mocnym ciosem. Od rywala: odskok.
-- Przesunięcie w górę: podbicie, po którym można bić rywala w powietrzu.
-- Przytrzymanie: blok. Doskok go przełamuje, a blok w ostatniej chwili daje kontrę.
-- Pełny pasek i przesunięcie w dół: superatak ze zbliżeniem na awatara.
-
-### Superataki
-- Każdy z ośmiu awatarów ma własny wygląd superataku, ale siła jest taka sama, żeby kolor nie dawał przewagi.
-
-### Największe ryzyko
-- Opóźnienie sieci przy blokach i kontrach. Prototyp ma to sprawdzić najpierw.
-
-## Do ustalenia przed budową
-1. Sterowanie gestami jak wyżej czy przyciski na ekranie?
-2. Czy superataki mają się różnić tylko wyglądem?
-
-## Prototyp
-
-Jedna walka z botem, 12 s, wszystkie osiem awatarów. `walka.ts` liczy walkę bez rysowania i zegara, więc ten sam kod może później działać na serwerze.
-
-- `walka.ts` zasady, `bot.ts` przeciwnik, `postac.ts` pozy, `scena.ts` obraz, `dzwiek.ts` dźwięk, `gesty.ts` sterowanie
-- `prototyp/` to strona do sprawdzenia na telefonie, nie część gry
-- Bez superataku wchodzi najwyżej osiem ciosów z rzędu, potem rywal zawsze upada i na chwilę jest nietykalny
+## Pliki
+- `walka.ts` zasady jednej walki w krokach po 1/60 s, `bot.ts` przeciwnik
+- `turniej.ts` serwer: pary, czas, punkty; `paczka.ts` stan spakowany w liczby
+- `siec.ts` telefon liczy walkę do przodu tym samym `krok`, a stan z serwera ją poprawia
+- `scena.ts` obraz, `postac.ts` pozy, `ulty.ts` superataki, `karty.ts` plansze, `przyciski.ts` sterowanie, `nauka.ts` podpowiedzi, `dzwiek.ts` dźwięk

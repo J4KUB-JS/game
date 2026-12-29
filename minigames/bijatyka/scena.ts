@@ -2,11 +2,12 @@
 
 import { INK, KROJ, figura, kolo, miedzy, ogranicz, tusz, wielokat, type Plotno, type Punkt } from '../wozkowisko/pedzel.ts'
 import { kolorGracza, malujTwarz, rysopis } from '../wozkowisko/postacie.ts'
-import { LUPY } from '../wozkowisko/przedmioty.ts'
+import { malujKarte, type Karta } from './karty.ts'
 import { malujWojownika, policzPoze, type Poza } from './postac.ts'
-import { KINO, SCIANA, SUPER_CIOSY, ruchTeraz, type Walka, type Zdarzenie } from './walka.ts'
+import { bokiem, malujPrzyciski, type Pulpit } from './przyciski.ts'
+import { ULTY, malujUlt, tloUltu } from './ulty.ts'
+import { KINO, SCIANA, ZA_POZNO, SUPER_CIOSY, ruchTeraz, type Walka, type Zdarzenie } from './walka.ts'
 
-export const SUPERATAKI = ['Do dna!', 'Korek w kosmos!', 'Fala piany!', 'Sto ząbków!', 'Wstrząśnij tym!', 'Kwaśna zemsta!', 'Kiść pięści!', 'Na lodzie!']
 const ZLOTO = '#ffc928'
 const CZERWIEN = '#d92b12'
 /** Kolor smug: czarny Kapsel bije na żółto, biała Piana na błękitno. */
@@ -29,6 +30,8 @@ export function stworzScene(plotno: HTMLCanvasElement) {
   let tlo: HTMLCanvasElement
   let kto: [number, number] = [0, 1]
   let imiona: [string, string] = ['Ty', 'Bot']
+  /** Lewy wojownik to ja, a nie ktoś oglądany. */
+  let steruje = true
   let czastki: Czastka[] = []
   let efekty: Efekt[] = []
   let napisy: Napis[] = []
@@ -41,10 +44,13 @@ export function stworzScene(plotno: HTMLCanvasElement) {
   let bialo = 0
   let ciemno = 0
   let zegar = 0
-  /** Gdzie na ekranie jest podłoga. Karta nauki i menu podnoszą ją, żeby nie zasłonić nóg. */
-  let poziomZiemi = 0.72
-  let ziemiaTeraz = 0
-  let pokaz = false
+  /** Gdzie na ekranie jest podłoga. */
+  const POZIOM = 0.75
+  /** Telefon trzymany pionowo: cały obraz rysujemy bokiem. */
+  let bok = false
+  let ultX = 0
+  /** Klatki, w których widać same sylwetki: moment największego uderzenia. */
+  let impakt = 0
 
   /** Tło maluje się raz. Szersze niż ekran, bo kamera się przesuwa. */
   const TW = 1000
@@ -68,6 +74,8 @@ export function stworzScene(plotno: HTMLCanvasElement) {
     b.fillStyle = '#ffffff0b'
     for (let r = 0; r < 26; r++) for (let k = -13; k < 13; k++) if ((r * 7 + k * 5) % 4) b.fillRect(k * 42 + (r % 2) * 21, -620 + r * 19, 38, 15)
     // Okna łukowe z zachodem słońca
+    b.save()
+    b.translate(0, 118)
     for (const x of [-330, -110, 110, 330]) {
       const s = b.createLinearGradient(0, -470, 0, -210)
       s.addColorStop(0, '#ff5a3c')
@@ -104,8 +112,9 @@ export function stworzScene(plotno: HTMLCanvasElement) {
       b.lineTo(x - 20, 60)
       b.fill()
     }
+    b.restore()
     // Miedziane kadzie
-    for (const [x, r] of [[-430, 92], [-222, 78], [222, 78], [430, 92]] as const) {
+    for (const [x, r] of [[-440, 82], [-222, 66], [222, 66], [440, 82]] as const) {
       const m = b.createLinearGradient(x - r, 0, x + r, 0)
       m.addColorStop(0, '#7a3216')
       m.addColorStop(0.3, '#ffb070')
@@ -141,14 +150,18 @@ export function stworzScene(plotno: HTMLCanvasElement) {
     }
     // Neon
     b.textAlign = 'center'
-    b.font = `62px ${KROJ}`
+    b.fillStyle = '#071d24e8'
+    b.beginPath()
+    b.roundRect(-112, -262, 224, 62, 14)
+    b.fill()
+    b.font = `46px ${KROJ}`
     for (const [w, c] of [[26, '#ff3d8b22'], [14, '#ff3d8b55']] as const) {
       b.strokeStyle = c
       b.lineWidth = w
-      b.strokeText('BROWAR', 0, -500)
+      b.strokeText('BROWAR', 0, -218)
     }
     b.fillStyle = '#ffd3e6'
-    b.fillText('BROWAR', 0, -500)
+    b.fillText('BROWAR', 0, -218)
     // Podłoga z desek w perspektywie
     const p = b.createLinearGradient(0, -40, 0, 260)
     p.addColorStop(0, '#3a1c18')
@@ -178,10 +191,11 @@ export function stworzScene(plotno: HTMLCanvasElement) {
 
   function dopasuj() {
     D = Math.min(2, devicePixelRatio || 1)
-    W = Math.max(1, plotno.clientWidth)
-    H = Math.max(1, plotno.clientHeight)
-    plotno.width = Math.round(W * D)
-    plotno.height = Math.round(H * D)
+    bok = bokiem(plotno)
+    const [cw, ch] = [Math.max(1, plotno.clientWidth), Math.max(1, plotno.clientHeight)]
+    ;[W, H] = bok ? [ch, cw] : [cw, ch]
+    plotno.width = Math.round(cw * D)
+    plotno.height = Math.round(ch * D)
     malujTlo()
   }
 
@@ -216,7 +230,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
         efekt('gwiazda', e.x, y, 34 + e.sila * 58, c, mocny ? 14 : 9, los(0, 6))
         if (mocny) efekt('pierscien', e.x, y, 130, '#fff', 18)
         iskry(e.x, y, 8 + e.sila * 22, ['#fff', c, ZLOTO], 0.7 + e.sila * 0.7, z)
-        if (e.przylapany) napis('Przyłapany!', '#ff8a73', 54, 34, 0.34)
+        if (e.przylapany) napis('Przyłapany!', '#ff8a73', 54, 32, 0.44)
         const k = kombo[e.kto]!
         k.n = s.w[ofiara].seria
         k.dmg = s.w[ofiara].serieDmg
@@ -232,11 +246,12 @@ export function stworzScene(plotno: HTMLCanvasElement) {
         k.t = 90
         k.skok = 1
         if (e.sila < 1) {
-          efekt('ciecie', e.x, y, 200, c, 12, los(-0.9, 0.9) + (e.n! % 2 ? 2.2 : 0))
+          if (kto[e.kto] === 3) efekt('ciecie', e.x, y, 200, c, 12, los(-0.9, 0.9) + (e.n! % 2 ? 2.2 : 0))
+          else efekt('gwiazda', e.x + los(-26, 26), y + los(-26, 26), 60, ULTY[kto[e.kto]]!.tlo[1], 9, los(0, 6))
           iskry(e.x, y, 10, ['#fff', c], 1.1)
           kam.trzes = Math.max(kam.trzes, 7)
         } else {
-          bialo = 1
+          impakt = spokoj ? 0 : 9
           kam.trzes = 30
           kam.cios = 1
           for (const [r, ma] of [[260, 26], [170, 20]] as const) efekt('pierscien', e.x, -10, r, '#fff', ma)
@@ -268,7 +283,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
         kam.cios = 0.8
       }
       if (e.typ === 'idealnie') {
-        napis('W rytm!', '#8dffcf', 60, 48, 0.26)
+        napis('W rytm!', '#8dffcf', 60, 44, 0.44)
         efekt('pierscien', e.x, y, 200, '#8dffcf', 22)
       }
       if (e.typ === 'sciana') {
@@ -287,9 +302,18 @@ export function stworzScene(plotno: HTMLCanvasElement) {
         if (e.co === 'doskok') dym(w.x, 0, 8, -z)
         if (e.co === 'odskok') dym(w.x, 0, 7, z)
       }
-      if (e.typ === 'pelny' && e.kto === 0) napis('Superatak gotowy!', ZLOTO, 70, 32, 0.4)
+      if (e.typ === 'odbicie') {
+        bialo = 0.8
+        kam.trzes = 18
+        kam.cios = 1
+        for (const [r, ma] of [[300, 30], [200, 22], [110, 16]] as const) efekt('pierscien', e.x, y, r, ZLOTO, ma)
+        efekt('gwiazda', e.x, y, 130, ZLOTO, 18)
+        iskry(e.x, y, 40, ['#fff', ZLOTO, c], 1.8)
+        napis('Odbicie!', ZLOTO, 60, 56)
+        kombo[ofiara]!.t = 0
+      }
       if (e.typ === 'ko') {
-        bialo = 1
+        if (!impakt) impakt = spokoj ? 0 : 7
         napis('NOKAUT!', '#fff', 130, 74, 0.32)
         kam.trzes = 24
         iskry(e.x, y, 50, ['#fff', c, ZLOTO], 1.8, z)
@@ -407,7 +431,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
 
   function wojownik(s: Walka, i: 0 | 1) {
     const w = s.w[i]
-    const p = policzPoze(s, i, zegar)
+    const p = policzPoze(s, i, zegar, kto[i])
     const z = i ? -1 : 1
     g.save()
     g.translate(w.x, 0)
@@ -416,7 +440,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
     g.ellipse(0, 4, 50 * (1 - ogranicz(w.y / 420, 0, 0.6)), 11 * (1 - ogranicz(w.y / 420, 0, 0.6)), 0, 0, 7)
     g.fill()
     g.translate(0, -w.y)
-    if (w.pasek >= 100 && !s.koniec) {
+    if (w.pasek >= 100 && !s.koniec && s.czas >= ZA_POZNO) {
       // Aura gotowego superataku
       const c = smuga(kto[i])
       for (let k = 0; k < 7; k++) {
@@ -463,30 +487,18 @@ export function stworzScene(plotno: HTMLCanvasElement) {
     if (szybki && !s.stop && !spokoj && Math.floor(zegar) % 3 === 0) powidoki.push({ x: w.x, y: w.y, i, p, t: 0, c: smuga(kto[i]) })
   }
 
-  /** Gigantyczny łup atakującego spada na rywala na koniec superataku. */
-  function lupZNieba(s: Walka) {
+  /** Superatak w świecie walki. Zostaje w miejscu, w którym dopadł rywala. */
+  function ult(s: Walka) {
     const w = s.w[s.kinoKto]
     if (w.st !== 'super' || s.kino > 0) return
-    const koniec = SUPER_CIOSY.at(-1)!
-    const t = (w.t - (koniec - 22)) / 22
-    if (t < 0) return
     const o = s.w[1 - s.kinoKto]!
-    const po = Math.max(0, w.t - koniec)
+    if (o.st === 'zlapany' || w.t < 5) ultX = o.x
+    // Zablokowany albo uniknięty nie ma czego pokazywać
+    else if (w.t < SUPER_CIOSY.at(-1)!) return
     g.save()
-    if (t < 1) {
-      g.fillStyle = `rgba(0,0,0,${0.5 * t})`
-      g.beginPath()
-      g.ellipse(o.x, 4, 110 * t, 20 * t, 0, 0, 7)
-      g.fill()
-    }
-    g.globalAlpha = 1 - ogranicz((po - 7) / 12)
-    const plask = Math.exp(-po / 3) * (po > 0 ? 1 : 0)
-    g.translate(o.x, 40 - 760 * (1 - ogranicz(t)) ** 1.6)
-    g.rotate((1 - ogranicz(t)) * 0.7)
-    g.scale(3.4 * (1 + plask * 0.3), 3.4 * (1 - plask * 0.35))
-    g.lineJoin = g.lineCap = 'round'
-    tusz(g, 5)
-    LUPY[kto[s.kinoKto]]!(g)
+    g.translate(ultX, 0)
+    g.scale(s.kinoKto ? -1 : 1, 1)
+    malujUlt(g, kto[s.kinoKto], w.t, zegar)
     g.restore()
   }
 
@@ -505,53 +517,64 @@ export function stworzScene(plotno: HTMLCanvasElement) {
     g.fill()
   }
 
-  /** Wstęp do superataku: pas przez cały ekran z wielkim awatarem i nazwą. */
+  /** Wstęp do superataku: cały ekran w barwach ultu, wielka twarz i nazwa wbijana słowo po słowie. */
   function kinowo(s: Walka) {
     if (s.kino <= 0) return
     const t = KINO - s.kino
     const i = s.kinoKto
     const z = i ? -1 : 1
-    const c = smuga(kto[i])
-    const wejscie = 1 - (1 - ogranicz(t / 10)) ** 3
-    const wyjscie = ogranicz((t - KINO + 9) / 9)
-    const otwarcie = wejscie * (1 - wyjscie)
+    const { nazwa, tlo: [ciemny, jasny] } = ULTY[kto[i]]!
+    const wejscie = 1 - (1 - ogranicz(t / 9)) ** 3
+    const wyjscie = ogranicz((t - KINO + 7) / 7) ** 2
     g.save()
-    g.translate(W / 2, H * 0.44)
-    g.rotate(-0.16 * z)
-    const h = H * 0.17 * otwarcie
-    const L = Math.hypot(W, H)
-    g.fillStyle = '#fff'
-    g.fillRect(-L, -h - 9, L * 2, h * 2 + 18)
-    g.fillStyle = INK
-    g.fillRect(-L, -h - 4, L * 2, h * 2 + 8)
+    g.translate(W / 2, H / 2)
+    g.scale(z, 1)
+    // Ukośna kurtyna wjeżdża od strony atakującego i wyjeżdża drugą
+    const lewy = -W * 0.75 + wyjscie * W * 1.6
+    const prawy = -W * 0.75 + wejscie * W * 1.6
+    const pas = (d: number, c: string) => wielokat(g, [[lewy - d, H * 0.6], [lewy + H * 0.35 - d, -H * 0.6], [prawy + H * 0.35 + d, -H * 0.6], [prawy + d, H * 0.6]] as Punkt[], c)
+    pas(22, INK)
+    pas(12, '#fff')
+    pas(0, ciemny)
+    g.save()
     g.beginPath()
-    g.rect(-L, -h, L * 2, h * 2)
-    g.fillStyle = c
-    g.fill()
+    g.moveTo(lewy, H * 0.6)
+    g.lineTo(lewy + H * 0.35, -H * 0.6)
+    g.lineTo(prawy + H * 0.35, -H * 0.6)
+    g.lineTo(prawy, H * 0.6)
     g.clip()
-    g.fillStyle = '#ffffff66'
-    for (let k = 0; k < 16; k++) {
-      const x = ((k * 173 + t * 46) % (L * 1.6)) - L * 0.8
-      g.fillRect(-x * z, -h + ((k * 61) % 100) * 0.02 * h, 150, 3 + (k % 4) * 3)
+    // Promienie zza postaci i pędzące kreski
+    for (let n = 0; n < 14; n++) {
+      const a = (n / 14) * 6.283 + (spokoj ? 0 : t / 60)
+      wielokat(g, [[-W * 0.2, 0], [-W * 0.2 + Math.cos(a) * W * 1.4, Math.sin(a) * W * 1.4], [-W * 0.2 + Math.cos(a + 0.22) * W * 1.4, Math.sin(a + 0.22) * W * 1.4]] as Punkt[], przezroczysty(jasny, 0.75))
     }
-    g.save()
-    g.translate(-z * (W * 0.24 + 260 * (1 - wejscie) - t * 0.35), H * 0.235)
-    g.rotate(0.16 * z)
-    const q = W / 145
-    g.scale(q * z, q)
-    malujWojownika(g, kto[i], { ...policzPoze(s, i, zegar), mina: 'effort' }, i === 1, null)
+    g.fillStyle = '#ffffff99'
+    for (let k = 0; k < 18; k++) g.fillRect(((k * 173 + (spokoj ? 0 : t * 52)) % (W * 1.5)) - W * 0.85, -H / 2 + ((k * 61) % 100) * 0.01 * H, 170, 2 + (k % 4) * 3)
+    // Zbliżenie: najpierw cała postać, potem skok na twarz
+    const blisko = ogranicz((t - 24) / 5)
+    const q = (H / 165) * (1 + blisko * 0.75) + t * 0.002
+    g.translate(-W * 0.22 - (1 - wejscie) * W * 0.6 + t * 0.4, H * (0.5 + blisko * 0.52))
+    g.scale(q, q)
+    malujWojownika(g, kto[i], { ...policzPoze(s, i, zegar, kto[i]), mina: 'effort' }, i === 1, null)
     g.restore()
+    if (t >= 24 && t < 28 && !spokoj) {
+      g.fillStyle = '#ffffffcc'
+      g.fillRect(-W, -H, W * 2, H * 2)
+    }
     g.restore()
-    const pop = ogranicz((t - 9) / 7)
-    if (pop > 0) {
+    const slowa = nazwa.split(' ')
+    const px = Math.min(H * 0.23, (W * 0.8) / Math.max(...slowa.map((one) => one.length)))
+    slowa.forEach((slowo, n) => {
+      const pop = ogranicz((t - 12 - n * 7) / 6)
+      if (pop <= 0) return
       g.save()
-      g.translate(W / 2 + z * W * 0.05, H * 0.44 + H * 0.17 + 8)
-      g.rotate(-0.16 * z)
-      g.scale(1 + (1 - pop) * 1.4, 1 + (1 - pop) * 1.4)
+      g.translate(W / 2 + z * W * 0.21, H * 0.52 + (n - (slowa.length - 1) / 2) * px * 1.06)
+      g.rotate(-0.1)
+      g.scale(1 + (1 - pop) ** 2 * 2.4, 1 + (1 - pop) ** 2 * 2.4)
       g.globalAlpha = pop * (1 - wyjscie)
-      napisz(SUPERATAKI[kto[i]]!, 0, 0, Math.min(50, (W * 1.35) / SUPERATAKI[kto[i]]!.length), '#fff')
+      napisz(slowo, 0, 0, px, n % 2 ? '#fff' : ZLOTO)
       g.restore()
-    }
+    })
   }
 
   function napisz(text: string, x: number, y: number, px: number, c: string, align: CanvasTextAlign = 'center') {
@@ -604,26 +627,27 @@ export function stworzScene(plotno: HTMLCanvasElement) {
       malujTwarz(g, kto[i], w.seria ? 'hit' : s.koniec && s.wygral === i ? 'happy' : 'ok', false)
       g.restore()
       napisz(imiona[i], i ? W - 51 : 51, 68, 15, '#fff', i ? 'right' : 'left')
-      // Superatak na dole
-      const pelny = w.pasek >= 100
-      const L = W * 0.4
+      // Superatak i zapas odbicia pod imieniem
+      const pelny = w.pasek >= 100 && s.czas >= ZA_POZNO
+      const L = W * 0.22
       g.save()
-      g.translate(i ? W - 14 : 14, H - 24)
+      g.translate(i ? W - 54 : 54, 85)
       g.scale(i ? -1 : 1, 1)
-      const puls = pelny && !spokoj ? Math.sin(zegar / 5) * 2 : 0
       const ukos = (od: number, dokad: number, h: number, kolor: string) => wielokat(g, [[od, -h], [dokad + h * 0.5, -h], [dokad - h * 0.5, h], [od, h]] as Punkt[], kolor)
-      ukos(-4, L + 4, 13 + puls, '#fff')
-      ukos(-1, L + 1, 10 + puls, INK)
-      if (w.pasek > 0) ukos(1, (L - 2) * (w.pasek / 100), 7 + puls, pelny ? (Math.floor(zegar / 5) % 2 ? '#fff' : ZLOTO) : '#2fd3c9')
+      ukos(-3, L + 3, 8, '#fff')
+      ukos(-1, L + 1, 6, INK)
+      if (w.pasek > 0) ukos(1, (L - 1) * (w.pasek / 100), 4, pelny ? (Math.floor(zegar / 5) % 2 && !spokoj ? '#fff' : ZLOTO) : '#2fd3c9')
+      g.translate(L + 18, 0)
+      tusz(g, 3)
+      figura(g, 'M0-10L3-3 10-3 5 2 7 9 0 5-7 9-5 2-10-3-3-3Z', w.odbicia ? ZLOTO : '#4a4048')
       g.restore()
-      napisz(pelny ? (i ? 'Uważaj!' : 'Super: machnij w dół') : 'Super', i ? W - 18 : 18, H - 48, pelny ? 15 : 13, pelny ? ZLOTO : '#fff', i ? 'right' : 'left')
       // Licznik trafień
       const k = kombo[i]!
       if (k.t > 0 && k.n > 1) {
         const x = i ? W - 14 : 14
         const strona = i ? 'right' : 'left'
         g.save()
-        g.translate(x, Math.max(H * 0.25, 176))
+        g.translate(x, H * 0.4)
         g.globalAlpha = ogranicz(k.t / 12)
         const q = 1 + k.skok * 0.55
         g.scale(q, q)
@@ -634,8 +658,8 @@ export function stworzScene(plotno: HTMLCanvasElement) {
         g.restore()
       }
     }
-    const sek = s.czas < 0 ? '∞' : String(Math.ceil(s.czas / 60))
-    const malo = s.czas >= 0 && s.czas < 240
+    const sek = String(Math.ceil(s.czas / 60))
+    const malo = s.czas < 240
     kolo(g, srodek, 36, 29, '#fff', false)
     kolo(g, srodek, 36, 26, INK, false)
     kolo(g, srodek, 36, 22.5, malo ? CZERWIEN : '#0f4a4c', false)
@@ -643,7 +667,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
   }
 
   /** `dt` w krokach walki (1 to 1/60 s). */
-  function rysuj(s: Walka, dt: number) {
+  function rysuj(s: Walka, dt: number, karta?: Karta, pulpit?: Pulpit) {
     zegar += dt
     const [a, b] = s.w
     const kino = s.kino > 0
@@ -680,7 +704,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
     const luka = b.x - a.x
     const bliskoKo = s.koniec && s.wygral >= 0
     const celX = kino ? s.w[s.kinoKto].x * 0.6 + (a.x + b.x) * 0.2 : (a.x + b.x) / 2
-    const celZ = ogranicz(W / (luka + 232), 0.68, 1.2) * (kino ? 1.12 : bliskoKo ? 1.08 : 1)
+    const celZ = ogranicz(Math.min(W / (luka + 380), H / 285), 0.6, 1.35) * (kino ? 1.12 : bliskoKo ? 1.08 : 1)
     kam.x += (celX - kam.x) * Math.min(1, dt * 0.12)
     kam.z += (celZ - kam.z) * Math.min(1, dt * 0.09)
     kam.y += (Math.max(a.y, b.y) * 0.38 - kam.y) * Math.min(1, dt * 0.14)
@@ -688,17 +712,17 @@ export function stworzScene(plotno: HTMLCanvasElement) {
     kam.cios *= 0.85 ** dt
     const z = kam.z * (1 + (spokoj ? 0 : kam.cios * 0.1))
     const trz = spokoj ? 0 : kam.trzes
-    ziemiaTeraz += (H * poziomZiemi - ziemiaTeraz) * Math.min(1, dt * 0.1)
-    const ziemia = ziemiaTeraz
+    const ziemia = H * POZIOM
 
-    g.setTransform(D, 0, 0, D, 0, 0)
+    if (bok) g.setTransform(0, D, -D, 0, H * D, 0)
+    else g.setTransform(D, 0, 0, D, 0, 0)
     g.fillStyle = '#3a1a16'
     g.fillRect(0, 0, W, H)
     g.save()
     g.translate(W / 2 + los(-trz, trz), ziemia + los(-trz, trz))
     g.rotate(spokoj ? 0 : los(-trz, trz) * 0.0012)
     // Tło przesuwa się wolniej niż wojownicy
-    const zt = Math.max(0.92 + (z - 1) * 0.6, W / 760, (ziemia + 40) / 700)
+    const zt = Math.max(0.92 + (z - 1) * 0.6, W / 740)
     g.save()
     g.scale(zt, zt)
     g.drawImage(tlo, -TW / 2 - kam.x * 0.55, -640 + kam.y * 0.55, TW, TH)
@@ -707,7 +731,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
     if (ciemno > 0.02) {
       g.fillStyle = przezroczysty(s.kinoKto === 0 || kino || wSuper ? '#0b0718' : '#000000', ciemno * 0.8)
       g.fillRect(-W, -H, W * 2, H * 2)
-      if (wSuper && !spokoj) kreski(0, -H * 0.18, 0.35, smuga(kto[s.kinoKto]))
+      if (wSuper) tloUltu(g, kto[s.kinoKto], W, H, zegar, ciemno, spokoj)
     }
 
     g.scale(z, z)
@@ -724,11 +748,32 @@ export function stworzScene(plotno: HTMLCanvasElement) {
       const t = c.z / c.ma
       kolo(g, c.x, c.y, c.r * (0.6 + t), przezroczysty(c.c, 0.55 * (1 - t)), false)
     }
+    if (impakt > 0) {
+      // Jedna plansza w dwóch kolorach, z sylwetkami w środku wybuchu
+      const c = smuga(kto[s.kinoKto])
+      g.fillStyle = impakt > 4 ? '#fff' : c
+      g.fillRect(-1500, -1500, 3000, 3000)
+      g.save()
+      g.translate(b.x + (a.x - b.x) * 0.3, -90)
+      gwiazda(330, impakt > 4 ? c : '#fff', 0.3)
+      g.restore()
+      for (const i of [0, 1] as const) {
+        g.save()
+        g.translate(s.w[i].x, -s.w[i].y)
+        g.scale(i ? -1 : 1, 1)
+        malujWojownika(g, kto[i], policzPoze(s, i, zegar, kto[i]), i === 1, INK)
+        g.restore()
+      }
+      impakt -= dt
+      g.restore()
+      paski(s)
+      return
+    }
     // Atakujący jest z przodu
     const przod = ruchTeraz(a) || a.st === 'super' ? 0 : 1
     wojownik(s, (1 - przod) as 0 | 1)
     wojownik(s, przod)
-    lupZNieba(s)
+    ult(s)
     for (const e of efekty) rysujEfekt(e)
     g.lineCap = 'round'
     for (const c of czastki) if (c.typ !== 'dym') {
@@ -743,8 +788,11 @@ export function stworzScene(plotno: HTMLCanvasElement) {
 
     if (kam.cios > 0.6 && !spokoj && !kino) kreski(W / 2, H * 0.52, (kam.cios - 0.6) * 1.2, '#ffffff')
     kinowo(s)
-    if (!pokaz) paski(s)
-    if (!pokaz && !kino) for (const n of napisy) {
+    if (!karta?.pelna) {
+      if (impakt <= 0) paski(s)
+      if (pulpit && !kino && !wSuper && impakt <= 0 && !s.koniec) malujPrzyciski(g, W, H, s, pulpit, zegar, spokoj, napisz)
+    }
+    if (!kino) for (const n of napisy) {
       const w = ogranicz(n.t / 8)
       const k = ogranicz((n.ma - n.t) / 10)
       g.save()
@@ -761,6 +809,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
       g.fillRect(0, 0, W, H)
     }
     bialo *= 0.8 ** dt
+    if (karta) malujKarte({ g, W, H, zegar, spokoj, napisz, smuga }, karta)
   }
 
   /** Publika przy barierce skacze, gdy coś się dzieje. */
@@ -788,12 +837,10 @@ export function stworzScene(plotno: HTMLCanvasElement) {
 
   return {
     dopasuj, rysuj, zdarzenia, napis,
-    nowa(postacie: [number, number], nazwy: [string, string], podloga = 0.72, samPokaz = false) {
-      poziomZiemi = podloga
-      pokaz = samPokaz
-      if (!ziemiaTeraz) ziemiaTeraz = H * podloga
+    nowa(postacie: [number, number], nazwy: [string, string], ja: boolean) {
       kto = postacie
       imiona = nazwy
+      steruje = ja
       czastki = []
       efekty = []
       napisy = []
@@ -801,21 +848,7 @@ export function stworzScene(plotno: HTMLCanvasElement) {
       hpWidac.fill(100)
       kombo.forEach((k) => (k.t = 0))
       Object.assign(kam, { x: 0, y: 0, z: 0.8, trzes: 0, cios: 0 })
-      bialo = ciemno = 0
-    },
-    /** Do wyboru postaci w menu. */
-    portret(cel: HTMLCanvasElement, i: number) {
-      const q = cel.getContext('2d')!
-      const s = Math.min(2, devicePixelRatio || 1)
-      cel.width = 84 * s
-      cel.height = 84 * s
-      q.scale(s * 0.58, s * 0.58)
-      q.translate(72, 138)
-      malujWojownika(q, i, { x: 0, y: 0, kat: 0.05, sx: 1, sy: 1, przod: [46, -66, 1], tyl: [26, -50, 1], nogaP: [20, 0], nogaT: [-20, 0], mina: 'ok' }, false, null)
-    },
-    get rozmiar() {
-      return { W, H }
+      bialo = ciemno = impakt = 0
     },
   }
 }
-export { SCIANA, miedzy, rysopis }

@@ -4,7 +4,7 @@
 import type { Mood } from '../wspolne/Postac.tsx'
 import { INK, kolo, miedzy, obrazek, ogranicz, type Plotno } from '../wozkowisko/pedzel.ts'
 import { POSTACIE, kolorGracza, malujTwarz, rysopis } from '../wozkowisko/postacie.ts'
-import { ODSKOK, SUPER_CIOSY, ruchTeraz, type Walka, type Wojownik } from './walka.ts'
+import { ODSKOK, SUPER_CIOSY, ruchTeraz, type Walka } from './walka.ts'
 
 export const SKALA = 1.16
 
@@ -39,7 +39,6 @@ const poza = (p: Partial<Poza>): Poza => ({
   x: 0, y: 0, kat: 0.06, sx: 1, sy: 1, przod: [44, -56, 1], tyl: [24, -46, 1], nogaP: [22, 0], nogaT: [-22, 0], mina: 'ok', ...p,
 })
 
-const GARDA = poza({})
 /** Zamach i uderzenie każdego ciosu. */
 const CIOS: [Poza, Poza][] = [
   [poza({ x: -8, kat: -0.12, przod: [22, -64, 1], mina: 'effort' }), poza({ x: 20, kat: 0.2, sx: 1.05, przod: [98, -70, 1.7], tyl: [8, -50, 1], nogaP: [40, 0], mina: 'effort' })],
@@ -63,7 +62,7 @@ const DOSK: [Poza, Poza] = [
 const LADUJE = poza({ y: 4, kat: -0.34, sx: 1.06, sy: 0.92, przod: [52, -110, 1.5], tyl: [-46, -100, 1.5], nogaP: [36, 0], nogaT: [-34, 0], mina: 'effort' })
 
 /** Poza w tej chwili. `t` w krokach może mieć ułamek, żeby na ekranie 120 Hz było płynnie. */
-export function policzPoze(s: Walka, i: 0 | 1, zegar: number): Poza {
+export function policzPoze(s: Walka, i: 0 | 1, zegar: number, awatar: number): Poza {
   const w = s.w[i]
   const oddech = Math.sin(zegar / 11 + i * 2)
   const garda = poza({ y: oddech * 1.6, sy: 1 + oddech * 0.014, przod: [44 + oddech * 2, -56 + oddech * 3, 1], tyl: [24, -46 - oddech * 2, 1] })
@@ -107,7 +106,16 @@ export function policzPoze(s: Walka, i: 0 | 1, zegar: number): Poza {
       const plask = Math.exp(-w.t / 4)
       return mieszaj(poza({ x: 52, y: -24, kat: -1.52, sx: 1 - plask * 0.18, sy: 1 + plask * 0.08, przod: [30, -118, 1], tyl: [-40, -104, 1], nogaP: [28, -6], nogaT: [-26, 4], mina: 'hit' }), garda, wstaje)
     }
+    case 'odbicie': {
+      const q = Math.exp(-w.t / 9)
+      return poza({ y: -22 * q, sx: 1 + 0.2 * q, sy: 1 + 0.12 * q, przod: [44 + 40 * q, -92, 1 + q], tyl: [-40 - 40 * q, -92, 1 + q], nogaP: [22 + 20 * q, -10 * q], nogaT: [-22 - 20 * q, -10 * q], mina: 'effort' })
+    }
     case 'super': {
+      // Tylko Piana bije sama. Reszta dyryguje tym, co leci na rywala
+      if (awatar !== 2 && w.t < SUPER_CIOSY.at(-1)! - 10) {
+        const takt = Math.sin(zegar / 2.6)
+        return mieszaj(garda, poza({ x: -12, y: -4 + takt * 3, kat: -0.16, sy: 1.04, przod: [66, -112 + takt * 12, 1.7], tyl: [-34, -118 - takt * 12, 1.5], nogaP: [30, 0], nogaT: [-32, 0], mina: 'effort' }), ogranicz(w.t / 5))
+      }
       const nr = SUPER_CIOSY.findIndex((k) => w.t <= k)
       if (nr === 7) return w.t > 60 ? mieszaj(garda, GORA[2]![0], ogranicz((w.t - 60) / 8)) : garda
       const [zamach, cios] = CIOS[Math.max(0, nr) % 3]!
@@ -285,6 +293,3 @@ export function malujWojownika(g: Plotno, i: number, p: Poza, lustro: boolean, s
   piesc(g, przod, i, sam)
   g.restore()
 }
-
-export const stoiNaZiemi = (w: Wojownik) => w.y < 2
-export { GARDA }
