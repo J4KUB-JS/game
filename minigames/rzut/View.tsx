@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type HTMLAttributes, type PointerEvent, type RefObject } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { COLORS } from '../../src/shared/config.ts'
 import { Okrzyk, Podpowiedz, Tabliczka } from '../wspolne/Klocki.tsx'
@@ -25,6 +25,7 @@ import {
   type Point,
   type Sample,
 } from './logic.ts'
+import { obraz, zegar, type Flight, type Obraz } from './podglad.ts'
 import css from './rzut.module.css'
 
 const PAUSE_MS = 1000
@@ -32,12 +33,6 @@ const PAUSE_MS = 1000
 const LIMIT_MS = DURATION_MS - 300
 /** Tak daleko piłka idzie za palcem, zanim gracz ją puści. */
 const LEASH = 0.16
-
-interface Flight {
-  from: Point
-  to: Point
-  at: number
-}
 
 /** Dwoje kibiców po drugiej stronie stołu, zawsze w innych kolorach niż gracz. */
 const fansOf = (bg: string) => {
@@ -48,14 +43,26 @@ const fansOf = (bg: string) => {
 const mix = (a: Point, b: Point, part: number): Point => ({ x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part })
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+/** To, co widać po wylądowaniu piłki. `all` to wyniki razem z tym rzutem. */
+function splash(field: HTMLElement | null, to: Point, all: number[], team: string) {
+  if (!isHit(all.at(-1)!)) return shake(field)
+  const x = to.x * 100
+  const y = (to.y / HEIGHT) * 100
+  burst(field, x, y, 14, ['#f29a1f', '#fff'])
+  burst(field, x, y, all.length === THROWS ? 60 : streak(all) * 10, ['#ffc928', '#d92b12', team, '#fff'])
+}
+
+export function View(props: ViewProps) {
+  return props.frame === undefined ? <Player {...props} /> : <Viewer key={`${props.me.id} ${props.seed}`} {...props} />
+}
+
+function Player({ me, difficulty, handicap, seed, finish, share }: ViewProps) {
   const [table] = useState(() => cups(seed, difficulty))
   const [begin] = useState(() => performance.now())
   const [now, setNow] = useState(0)
   const [held, setHeld] = useState<Point | null>(null)
   const [flight, setFlight] = useState<Flight | null>(null)
   const [scores, setScores] = useState<number[]>([])
-  const [fans] = useState(() => fansOf(me.bg))
   const field = useRef<HTMLDivElement>(null)
   const swipe = useRef<{ id: number; samples: Sample[] } | null>(null)
   /** Wyniki razem z piłką w locie: gdzie spadnie, wiadomo już przy puszczeniu. */
@@ -83,6 +90,8 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     }
   }, [])
 
+  useEffect(() => share?.(obraz(now, held, flight, scores)))
+
   // Lot, chwila na zobaczenie wyniku, potem następny kubek albo koniec.
   useEffect(() => {
     if (!flight) return
@@ -90,20 +99,16 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     live.current = [...scores, score]
     play([330, 494], 60, 'sine')
     const land = setTimeout(() => {
-      const x = flight.to.x * 100
-      const y = (flight.to.y / HEIGHT) * 100
+      splash(field.current, flight.to, live.current, me.bg)
       if (isHit(score)) {
         const row = streak(live.current)
         // Plusk, a zaraz po nim nagroda, tym wyższa, im dłuższa seria.
         play([700, 420, 260], 35, 'sine')
         play(golden ? [...WIN, 1319, 1568] : [rising(row), rising(row + 2), rising(row + 4)])
         buzz(golden ? [40, 40, 120] : 40)
-        burst(field.current, x, y, 14, ['#f29a1f', '#fff'])
-        burst(field.current, x, y, golden ? 60 : row * 10, ['#ffc928', '#d92b12', me.bg, '#fff'])
       } else {
         play([1200, 900, 700], 150, 'square')
         play(FAIL, 90)
-        shake(field.current)
       }
     }, FLIGHT_MS)
     const next = setTimeout(() => {
@@ -173,6 +178,71 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     setHeld(null)
   }
 
+  const touch = { onPointerDown: press, onPointerMove: move, onPointerUp: release, onPointerCancel: cancel, onLostPointerCapture: cancel }
+  return <Screen me={me} field={field} touch={touch} cup={cup} r={r} now={now} held={held} flight={flight} scores={scores} />
+}
+
+/** Ekran widza: ten sam obraz gry, tylko stan przychodzi od grającego. */
+function Viewer({ me, difficulty, handicap, seed, frame }: ViewProps) {
+  const { t, held, flight, scores } = (frame as Obraz | null) ?? { held: null, flight: null, scores: [] }
+  const [table] = useState(() => cups(seed, difficulty))
+  const [clock] = useState(() => zegar(t))
+  const [now, setNow] = useState(clock.teraz)
+  /** Piłka płynnie dogania palec grającego. */
+  const [ball, setBall] = useState(held)
+  const target = useRef(held)
+  const field = useRef<HTMLDivElement>(null)
+
+  const r = radius(difficulty, handicap)
+  const cup = table[Math.min(scores.length, THROWS - 1)]!
+
+  useEffect(() => {
+    target.current = held
+    if (t !== undefined) clock.dostroj(t)
+  }, [frame])
+
+  useEffect(() => {
+    let last = performance.now()
+    let request = requestAnimationFrame(function draw() {
+      const time = performance.now()
+      const part = 1 - Math.exp((last - time) / 50)
+      last = time
+      setNow(clock.teraz())
+      setBall((current) => target.current && mix(current ?? BALL, target.current, part))
+      request = requestAnimationFrame(draw)
+    })
+    return () => cancelAnimationFrame(request)
+  }, [])
+
+  useEffect(() => {
+    if (!flight) return
+    const wait = flight.at + FLIGHT_MS - clock.teraz()
+    // Kto dołączył po lądowaniu, widzi już tylko jego skutek.
+    if (wait < 0) return
+    const all = [...scores, points(flight.to, cupAt(cup, flight.at + FLIGHT_MS), r)]
+    const timer = setTimeout(() => splash(field.current, flight.to, all, me.bg), wait)
+    return () => clearTimeout(timer)
+  }, [flight?.at])
+
+  return <Screen me={me} field={field} cup={cup} r={r} now={now} held={held && (ball ?? BALL)} flight={flight} scores={scores} />
+}
+
+interface ScreenProps {
+  me: ViewProps['me']
+  field: RefObject<HTMLDivElement | null>
+  /** Widz nie ma dotyku. */
+  touch?: HTMLAttributes<HTMLDivElement>
+  cup: ReturnType<typeof cups>[number]
+  r: number
+  now: number
+  held: Point | null
+  flight: Flight | null
+  scores: number[]
+}
+
+function Screen({ me, field, touch, cup, r, now, held, flight, scores }: ScreenProps) {
+  const [fans] = useState(() => fansOf(me.bg))
+  const golden = scores.length === THROWS - 1
   const progress = flight ? clamp((now - flight.at) / FLIGHT_MS) : 0
   const after = flight ? clamp((now - flight.at - FLIGHT_MS) / 700) : 0
   // Po wylądowaniu kubek staje, żeby było widać, gdzie spadła piłka.
@@ -218,7 +288,7 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const ball = <Ball {...ballAt(progress)} color={me.bg} fire={fire} shadow={!hit} sunk={hit ? clamp(after * 4) : 0} spin={progress * 540} />
 
   return (
-    <div className={css.game} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={cancel} onLostPointerCapture={cancel}>
+    <div className={css.game} {...touch}>
       <div className={css.space}>
         <div ref={field} className={css.field}>
           {/* Bar i stół na osobnych, nieruchomych warstwach: lot piłki nie każe rysować ich od nowa. */}

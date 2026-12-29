@@ -23,6 +23,8 @@ export const Player = schema({
   bet: t.number().default(-1),
   /** Oddał już wynik w tej rundzie. */
   done: t.boolean().default(false),
+  /** Ktoś ogląda jego grę `local`, więc telefon ma wysyłać obrazy. */
+  watched: t.boolean().default(false),
   /** Punkty wieczoru i ile z nich dała ostatnia runda. */
   points: t.number().default(0),
   gained: t.number().default(0),

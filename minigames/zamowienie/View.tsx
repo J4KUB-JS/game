@@ -2,30 +2,45 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { Okrzyk, Podpowiedz, Tabliczka, wstrzas } from '../wspolne/Klocki.tsx'
 import { Postac, type Mood as PlayerMood } from '../wspolne/Postac.tsx'
-import { advance, deal, score, start, tap, tray, wanted, type Drink, type Game } from './logic.ts'
+import { advance, deal, score, start, tap, tray, wanted, type Deal, type Drink, type Game } from './logic.ts'
+import { obraz, odtworz, zegar, type Obraz } from './podglad.ts'
 import { Sala } from './Sala.tsx'
 import css from './zamowienie.module.css'
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
+export function View(props: ViewProps) {
+  return props.frame === undefined ? <Player {...props} /> : <Viewer key={`${props.me.id} ${props.seed}`} {...props} />
+}
+
+/** Budzik na koniec fazy. Zegar może obudzić się odrobinę za wcześnie, wtedy nastawia się jeszcze raz. */
+function alarm(until: number, clock: () => number, ring: (now: number) => void): () => void {
+  let timer = 0
+  const wait = () => {
+    timer = window.setTimeout(() => {
+      const now = clock()
+      if (now < until) wait()
+      else ring(now)
+    }, Math.max(0, until - clock()))
+  }
+  wait()
+  return () => clearTimeout(timer)
+}
+
+function Player({ me, difficulty, handicap, seed, finish, share }: ViewProps) {
   const [table] = useState(() => deal(seed, difficulty, handicap))
   const [began] = useState(() => performance.now())
   const [game, setGame] = useState(() => start(table))
   const [held, setHeld] = useState<Drink | null>(null)
 
-  // Budzik na koniec fazy. Zegar może obudzić się odrobinę za wcześnie, wtedy nastawia się jeszcze raz.
   useEffect(() => {
     if (game.phase === 'done') return finish(score(game))
-    let timer = 0
-    const wait = () => {
-      timer = window.setTimeout(() => {
-        const now = performance.now() - began
-        if (now < game.until) wait()
-        else setGame((current) => advance(current, table, now))
-      }, Math.max(0, game.until - (performance.now() - began)))
-    }
-    wait()
-    return () => clearTimeout(timer)
+    return alarm(
+      game.until,
+      () => performance.now() - began,
+      (now) => setGame((current) => advance(current, table, now)),
+    )
   }, [game])
+
+  useEffect(() => share?.(obraz(game, held, performance.now() - began)), [game, held])
 
   function press(drink: Drink) {
     const now = performance.now() - began
@@ -34,6 +49,42 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   }
   const release = (drink: Drink) => setHeld((current) => (current === drink ? null : current))
 
+  return <Screen me={me} table={table} game={game} held={held} press={press} release={release} />
+}
+
+/** Ekran widza. Fazy, które wynikają z czasu, zmienia sam, więc pokaz napojów ma ten sam rytm co u grającego. */
+function Viewer({ me, difficulty, handicap, seed, frame }: ViewProps) {
+  const picture = frame as Obraz | null
+  const [table] = useState(() => deal(seed, difficulty, handicap))
+  const [clock] = useState(() => zegar(picture?.t))
+  const [game, setGame] = useState(() => (picture ? odtworz(picture) : start(table)))
+
+  useEffect(() => {
+    if (!picture) return
+    clock.dostroj(picture.t)
+    setGame(advance(odtworz(picture), table, clock.teraz()))
+  }, [frame])
+
+  // Bez obrazu gra stoi na początku.
+  useEffect(() => {
+    if (!picture || game.phase === 'done') return
+    return alarm(game.until, clock.teraz, (now) => setGame((current) => advance(current, table, now)))
+  }, [game])
+
+  return <Screen me={me} table={table} game={game} held={picture?.held ?? null} />
+}
+
+interface ScreenProps {
+  me: ViewProps['me']
+  table: Deal
+  game: Game
+  held: Drink | null
+  /** Widz nie ma dotyku. */
+  press?(drink: Drink): void
+  release?(drink: Drink): void
+}
+
+function Screen({ me, table, game, held, press, release }: ScreenProps) {
   const { phase, tapped } = game
   const buttons = tray(table, game.order)
   const order = table.orders[game.order]!.slice(0, game.length)
@@ -90,10 +141,11 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
               type="button"
               aria-label={drink}
               className={held === drink ? css.held : undefined}
-              onPointerDown={() => press(drink)}
-              onPointerUp={() => release(drink)}
-              onPointerCancel={() => release(drink)}
-              onPointerLeave={() => release(drink)}
+              tabIndex={press ? undefined : -1}
+              onPointerDown={() => press?.(drink)}
+              onPointerUp={() => release?.(drink)}
+              onPointerCancel={() => release?.(drink)}
+              onPointerLeave={() => release?.(drink)}
             >
               <DrinkIcon drink={drink} />
               {hit && (

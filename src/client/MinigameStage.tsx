@@ -20,9 +20,9 @@ type Props = Omit<ViewProps, 'finish'> & {
 
 /** Ekran zasady, odliczanie i sama minigra. Używa go strona testowa, a od kroku 4 także pokój. */
 export function MinigameStage({ game, sabotages, note, started = false, onEnd, ...view }: Props) {
-  const [count, setCount] = useState(3)
+  const [count, setCount] = useState(started ? 0 : 3)
   /** Wszedł w środku gry, więc pasek czasu pokazywałby nieprawdę. */
-  const [late, setLate] = useState(false)
+  const [late, setLate] = useState(started)
   const ended = useRef(false)
 
   const end = (score: number | null) => {

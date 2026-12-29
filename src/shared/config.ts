@@ -23,6 +23,9 @@ export const RESULT_MIN_MS = 2_000
 /** Po tym czasie można iść dalej, nawet gdy ktoś nie wypił albo nie wybrał sabotażu. */
 export const SKIP_MS = 60_000
 
+/** Największy obraz podglądu, jaki serwer przekaże widzom. */
+export const FRAME_MAX_BYTES = 2048
+
 /** Kolory graczy; numer w stanie to miejsce na tej liście. */
 export const COLORS = [
   { name: 'niebieski', bg: '#1f3bff', ink: '#fff' },

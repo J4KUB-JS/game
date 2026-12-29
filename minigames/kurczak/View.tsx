@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type HTMLAttributes, type PointerEvent, type RefObject } from 'react'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import { Okrzyk, Podpowiedz, Tabliczka } from '../wspolne/Klocki.tsx'
 import css from './kurczak.module.css'
+import { obraz, pokaz, zegar, type Obraz } from './podglad.ts'
 import { COLS, PLAY_MS, gesture, newGame, press, rowAt, score, shift, step, type Game, type Lane, type Move } from './logic.ts'
 
 const END_MS = 1100
@@ -22,22 +23,19 @@ interface Finger {
   fieldX: number
 }
 
-export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
-  const [game] = useState(() => newGame(seed, difficulty, handicap))
-  const [best, setBest] = useState(0)
-  const [started, setStarted] = useState(false)
-  const [over, setOver] = useState(false)
-  const [shout, setShout] = useState<Shout | null>(null)
+export function View(props: ViewProps) {
+  return props.frame === undefined ? <Player {...props} /> : <Viewer key={`${props.me.id} ${props.seed}`} {...props} />
+}
+
+/** Rysuje grę w każdej klatce, a przed rysowaniem woła `tick`, które oddaje czas gry i to, czy palec jest na ekranie. */
+function useScene(game: Game, scarf: string, tick: (scene: Scene) => { now: number; pressed: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const start = useRef(0)
-  const fingers = useRef(new Map<number, Finger>())
-  const done = useRef(finish)
-  done.current = finish
+  const [best, setBest] = useState(game.best)
+  const [shout, setShout] = useState<Shout | null>(null)
 
   useEffect(() => {
-    start.current = performance.now()
     const node = canvas.current!
-    const scene = new Scene(node, game, me.bg, matchMedia('(prefers-reduced-motion: reduce)').matches, setShout)
+    const scene = new Scene(node, game, scarf, matchMedia('(prefers-reduced-motion: reduce)').matches, setShout)
     const resize = () => scene.resize(node.clientWidth, node.clientHeight)
     const observer = new ResizeObserver(resize)
     observer.observe(node)
@@ -46,23 +44,13 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     void document.fonts.load('40px "Titan One"').then(() => scene.forget())
 
     let frame = requestAnimationFrame(function draw() {
-      const now = performance.now() - start.current
-      step(game, now)
+      const { now, pressed } = tick(scene)
       setBest(game.best)
-      scene.draw(now, fingers.current.size > 0)
+      scene.draw(now, pressed)
       frame = requestAnimationFrame(draw)
     })
-    // Koniec pilnuje zegar, nie klatki: w schowanej karcie klatki stoją, a wynik i tak ma dojść.
-    let timer = setTimeout(() => {
-      step(game, PLAY_MS)
-      setBest(game.best)
-      setOver(true)
-      timer = setTimeout(() => done.current(score(game)), END_MS)
-    }, PLAY_MS)
-
     return () => {
       cancelAnimationFrame(frame)
-      clearTimeout(timer)
       observer.disconnect()
     }
   }, [])
@@ -72,6 +60,40 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     const timer = setTimeout(() => setShout(null), SHOUT_MS)
     return () => clearTimeout(timer)
   }, [shout])
+
+  return { canvas, best, setBest, shout }
+}
+
+function Player({ me, difficulty, handicap, seed, finish, share }: ViewProps) {
+  const [game] = useState(() => newGame(seed, difficulty, handicap))
+  const [started, setStarted] = useState(false)
+  const [over, setOver] = useState(false)
+  const start = useRef(0)
+  const fingers = useRef(new Map<number, Finger>())
+  const done = useRef(finish)
+  done.current = finish
+  const tell = useRef(share)
+  tell.current = share
+
+  useEffect(() => {
+    start.current = performance.now()
+    // Koniec pilnuje zegar, nie klatki: w schowanej karcie klatki stoją, a wynik i tak ma dojść.
+    let timer = setTimeout(() => {
+      step(game, PLAY_MS)
+      setBest(game.best)
+      setOver(true)
+      timer = setTimeout(() => done.current(score(game)), END_MS)
+    }, PLAY_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  const { canvas, best, setBest, shout } = useScene(game, me.bg, () => {
+    const now = performance.now() - start.current
+    const pressed = fingers.current.size > 0
+    step(game, now)
+    tell.current?.(obraz(game, now, pressed))
+    return { now, pressed }
+  })
 
   function hop(move: Move) {
     press(game, move, performance.now() - start.current)
@@ -104,14 +126,59 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
     hop(move)
   }
 
+  const touch = {
+    onPointerDown: down,
+    onPointerMove: drag,
+    onPointerUp: up,
+    onPointerCancel: (event: PointerEvent) => fingers.current.delete(event.pointerId),
+  }
+  return <Screen canvas={canvas} touch={touch} best={best} started={started} over={over} shout={shout} />
+}
+
+/** Ekran widza: ta sama scena, a skoki i potrącenia przychodzą od grającego i idą z opóźnieniem zegara. */
+function Viewer({ me, difficulty, handicap, seed, frame }: ViewProps) {
+  const picture = useRef(frame as Obraz | null)
+  const [clock] = useState(() => zegar(picture.current?.t))
+  const [game] = useState(() => {
+    const game = newGame(seed, difficulty, handicap)
+    if (picture.current) pokaz(game, picture.current, clock.teraz())
+    return game
+  })
+  const [over, setOver] = useState(false)
+  const joined = useRef(false)
+
+  useEffect(() => {
+    picture.current = frame as Obraz | null
+    if (picture.current) clock.dostroj(picture.current.t)
+  }, [frame])
+
+  const { canvas, best, shout } = useScene(game, me.bg, (scene) => {
+    const now = clock.teraz()
+    if (picture.current) {
+      pokaz(game, picture.current, now)
+      if (!joined.current) scene.join()
+      joined.current = true
+      setOver(now >= PLAY_MS)
+    }
+    return { now, pressed: picture.current?.pressed ?? false }
+  })
+
+  return <Screen canvas={canvas} best={best} started={!!(frame as Obraz | null)?.hops.length} over={over} shout={shout} />
+}
+
+interface ScreenProps {
+  canvas: RefObject<HTMLCanvasElement | null>
+  /** Widz nie ma dotyku. */
+  touch?: HTMLAttributes<HTMLDivElement>
+  best: number
+  started: boolean
+  over: boolean
+  shout: Shout | null
+}
+
+function Screen({ canvas, touch, best, started, over, shout }: ScreenProps) {
   return (
-    <div
-      className={css.game}
-      onPointerDown={down}
-      onPointerMove={drag}
-      onPointerUp={up}
-      onPointerCancel={(event) => fingers.current.delete(event.pointerId)}
-    >
+    <div className={css.game} {...touch}>
       <canvas className={css.canvas} ref={canvas} />
       <Tabliczka label="Rząd">
         <span className={css.rows} key={best} data-testid="kurczak-rows">
@@ -213,6 +280,13 @@ class Scene {
   forget() {
     this.images.clear()
     this.rows.clear()
+  }
+
+  /** Widz mógł wejść w środku gry: kamera staje od razu przy kurczaku, a dawne potrącenia i rekordy są bez okrzyku. */
+  join() {
+    this.hits = this.game.hits
+    this.best = this.game.best
+    this.camera = this.game.row
   }
 
   private snap(value: number) {

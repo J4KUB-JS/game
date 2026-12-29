@@ -36,6 +36,7 @@ import { canHit, SABOTAGES, winnersOf, type Hit } from '../shared/sabotage.ts'
 import { cleanSettings, getsTask, wheelFor } from '../shared/settings.ts'
 import { GameState, HitState, Player } from '../shared/state.ts'
 import { TASKS } from '../shared/tasks.ts'
+import { Podglad } from './podglad.ts'
 import { SharedGame } from './sharedGame.ts'
 
 const CODES_IN_USE = 'game:codes'
@@ -66,6 +67,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private kickoffTimer?: NodeJS.Timeout
   /** Tylko w trakcie minigry `shared`. */
   private sharedGame?: SharedGame
+  private podglad = new Podglad(this, () => this.game()?.mode === 'local')
   /** Wyniki tej rundy: id gracza → wynik. */
   private scores = new Map<string, number>()
   /** Kto choć przez chwilę był połączony w trakcie minigry. Nieobecny przez całą grę nie pije. */
@@ -112,6 +114,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (typeof score !== 'number' || !Number.isFinite(score)) return
       this.scores.set(id, score)
       player.done = true
+      this.podglad.stop(id)
       this.finishWhenAllDone()
     },
     sabotage: (client: Client, choice: unknown) => this.chooseSabotage(client, choice),
@@ -140,6 +143,8 @@ export class GameRoom extends Room<{ state: GameState }> {
       const [id, player] = [...this.state.players].find(([, p]) => p.sessionId === client.sessionId) ?? []
       if (id && player?.playing) this.sharedGame?.input(id, input)
     },
+    watch: (client: Client, target: unknown) => this.podglad.watch(client, target),
+    frame: (client: Client, frame: unknown) => this.podglad.frame(client, frame),
     bet: (client: Client, team: unknown) => {
       const player = this.playerOf(client)
       if (!this.state.betsOpen || !player || player.playing) return
@@ -182,6 +187,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (known) {
       const previous = this.clients.find((c) => c.sessionId === known.sessionId)
       known.sessionId = client.sessionId
+      this.podglad.drop(this.seats.get(key)!)
       if (this.state.phase === 'play') this.present.add(this.seats.get(key)!)
       previous?.leave(Reason.TAKEN_OVER)
       return
@@ -217,6 +223,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     for (const [id, player] of this.state.players) {
       // Stare połączenie gracza, który już wrócił nowym, niczego nie zmienia.
       if (player.sessionId !== client.sessionId) continue
+      this.podglad.drop(id)
       if (code === CloseCode.CONSENTED) this.removePlayer(id)
       else player.sessionId = ''
     }
@@ -276,6 +283,7 @@ export class GameRoom extends Room<{ state: GameState }> {
     clearTimeout(this.kickoffTimer)
     this.sharedGame?.stop()
     this.sharedGame = undefined
+    this.podglad.clear()
     if (phase !== 'play') this.state.shared = ''
     if (phase !== 'play' && phase !== 'wheel') this.state.betsOpen = false
     this.state.phase = phase

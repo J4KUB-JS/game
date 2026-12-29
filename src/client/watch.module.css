@@ -1,3 +1,14 @@
+/* Gra kończy się nad paskiem widza, żeby nie zasłaniał przycisków i podpowiedzi. */
+.scene,
+.watch {
+  --bar: calc(72px + env(safe-area-inset-bottom));
+}
+
+.scene :global(.stage) {
+  bottom: var(--bar);
+  padding-bottom: 0;
+}
+
 .watch {
   position: fixed;
   inset: 0;
@@ -10,6 +21,7 @@
 .bar {
   flex: 1;
   min-width: 0;
+  height: var(--bar);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -50,5 +62,15 @@
   border: 3px solid var(--ink);
   border-radius: 14px;
   background: #fff;
+  font-weight: 800;
+}
+
+.waiting {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: 1.25rem;
   font-weight: 800;
 }

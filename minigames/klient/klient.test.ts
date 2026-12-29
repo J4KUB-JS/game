@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest'
 import klient from './index.ts'
 import { DURATION_MS, FIGHT_MS, LIMIT_MS, ROLL_COST, STEP_MS, act, isSafe, place, plan, rules, start, step, worth, type Fight } from './logic.ts'
+import { NOTHING, changes, pack, unpack, watch, type Seen } from './podglad.ts'
+import { bossPose, heroPose } from './ruch.ts'
 
 /** Mała losowość tylko dla testowego gracza. */
 function noise(seed: number) {
@@ -149,4 +151,59 @@ test('bezczynny gracz nic nie dostaje, a gra mieści się w czasie', () => {
   expect(klient.durationMs).toBe(DURATION_MS)
   expect(DURATION_MS).toBeLessThanOrEqual(40_000)
   expect(FIGHT_MS).toBeLessThan(LIMIT_MS - 2500)
+})
+
+test('widz odtwarza walkę z małych obrazów co 125 ms', () => {
+  const [difficulty, handicap] = [3, 0.1]
+  const swings = plan(4, difficulty)
+  let fight = start(difficulty, handicap)
+  let extra = NOTHING
+  const real: Fight[] = []
+  const sent: string[] = []
+  const count: Record<string, number> = {}
+  while (fight.clock < FIGHT_MS + 1000) {
+    const { attack } = fight
+    // Trzeci zamach gracz przegapia, żeby zobaczyć też śmierć. Po ciosie młota reaguje jak człowiek, nie od razu.
+    if (attack && !attack.landed && attack.hit - fight.ms < 180 && !fight.roll && (fight.swing !== 2 || fight.deaths)) fight = act(fight, attack.side === -1 ? 1 : -1)
+    else if (fight.stamina > ROLL_COST + 14 && fight.clock % 150 === 0 && !fight.roll && !(attack?.landed && fight.ms - attack.hit < 130)) fight = act(fight, 'hit')
+    fight = step(fight, swings)
+    for (const event of fight.events) {
+      count[event.type] = (count[event.type] ?? 0) + 1
+      if (event.type === 'hit') extra = { ...extra, gain: event.gain, kind: event.kind }
+    }
+    fight = { ...fight, events: [] }
+    real.push(fight)
+    if (fight.clock % 125 === 0) {
+      const image = pack(fight, extra)
+      const text = JSON.stringify(image)
+      expect(JSON.parse(text)).toEqual(image)
+      sent.push(text)
+    }
+  }
+  expect(Math.max(...sent.map((text) => text.length))).toBeLessThan(1024)
+  const images = sent.map((text) => unpack(JSON.parse(text), difficulty))
+
+  // W chwili obrazu wszystko jest na swoim miejscu.
+  for (const image of images) {
+    const truth = real.find((one) => one.clock === image.clock)!
+    const { hits, souls, hp, lost, dodges, deaths, boost, combo, won, overAt } = truth
+    expect(image).toMatchObject({ hits, souls, hp, lost, dodges, deaths, boost, combo, won, overAt })
+    for (const pose of [bossPose, heroPose]) {
+      const want = pose(truth) as unknown as Record<string, number | null>
+      for (const [name, value] of Object.entries(pose(image))) if (value !== null) expect(Math.abs(value - want[name]!)).toBeLessThan(2)
+    }
+  }
+  // Pomiędzy obrazami nic nie ginie i nic się nie zdarza dwa razy.
+  const seen: Record<string, number> = {}
+  let old: Seen = { ...start(difficulty, handicap), ...NOTHING }
+  for (let clock = images[0]!.clock; clock <= images.at(-1)!.clock; clock += 16) {
+    const now = watch(images, clock)
+    expect(now.ms).toBeGreaterThanOrEqual(old.ms)
+    for (const event of changes(old, now)) seen[event.type] = (seen[event.type] ?? 0) + 1
+    old = now
+  }
+  for (const type of ['hit', 'roll', 'slam', 'die', 'rise', 'rage', 'win', 'end']) expect([type, seen[type] ?? 0]).toEqual([type, count[type] ?? 0])
+  expect((seen.dodge ?? 0) + (seen.perfect ?? 0)).toBe((count.dodge ?? 0) + (count.perfect ?? 0))
+  // Bez tych zdarzeń test niczego by nie sprawdził.
+  for (const type of ['die', 'rise', 'rage', 'win', 'perfect']) expect([type, count[type] ?? 0]).not.toEqual([type, 0])
 })

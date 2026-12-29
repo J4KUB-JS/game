@@ -8,9 +8,9 @@ import { Ikona } from './Ikona.tsx'
 import { MinigameStage } from './MinigameStage.tsx'
 import { HitNotice, hitsOn } from './SabotagePicker.tsx'
 import { useSteadyState } from './playout.ts'
+import { usePodglad } from './podglad.tsx'
 import { leaveRoom, send } from './session.ts'
 import { canBet, LAYOUT_NAMES, Sides, teamNames } from './Sides.tsx'
-import { Watch } from './Watch.tsx'
 
 const noop = () => {}
 
@@ -30,7 +30,7 @@ export function Play(props: ScreenProps) {
   const shared = game?.mode === 'shared'
   // Ten sam obiekt, dopóki nie przyjdzie nowy stan: po jego zmianie minigra poznaje nowy ruch.
   const sharedState = useSteadyState(room, shared && Boolean(state.shared), state.shared)
-  const [watching, setWatching] = useState(false)
+  const podglad = usePodglad(props, game, sharedState)
 
   const inRound = Object.entries(state.players).filter(([, player]) => player.playing)
 
@@ -49,28 +49,18 @@ export function Play(props: ScreenProps) {
         state={sharedState}
         started={sharedState !== undefined}
         send={shared ? (input) => send(room, 'input', input) : noop}
+        share={shared ? undefined : podglad.share}
         // Wspólną grę kończy serwer i sam zna wyniki.
         onEnd={shared ? noop : setScore}
       />
     )
   }
 
+  if (podglad.screen) return podglad.screen
+
   // W pojedynku i 2 na 2 reszta stołu patrzy. Kto dołączył do innego układu w trakcie, czeka na swoją rundę.
   if (!me.playing && state.layout !== 'ffa') {
     const betting = canBet(props)
-    const canWatch = game && sharedState !== undefined
-    if (canWatch && watching) {
-      return (
-        <Watch
-          game={game}
-          players={roundPlayers(Object.entries(state.players))}
-          state={sharedState}
-          difficulty={state.difficulty}
-          seed={state.seed}
-          onClose={() => setWatching(false)}
-        />
-      )
-    }
     return (
       <main>
         <h1 className="title">{betting ? 'Kto wygra?' : LAYOUT_NAMES[state.layout]}</h1>
@@ -90,11 +80,7 @@ export function Play(props: ScreenProps) {
             Minigra: {game.name}
           </p>
         )}
-        {canWatch && (
-          <button type="button" className="primary" onClick={() => setWatching(true)}>
-            Oglądaj grę
-          </button>
-        )}
+        {podglad.button}
         <button type="button" className="quiet" onClick={leaveRoom}>
           Wyjdź z pokoju
         </button>
@@ -119,6 +105,7 @@ export function Play(props: ScreenProps) {
           </li>
         ))}
       </ul>
+      {podglad.button}
       <button type="button" className="quiet" onClick={leaveRoom}>
         Wyjdź z pokoju
       </button>
