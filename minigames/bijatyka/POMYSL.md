@@ -39,3 +39,11 @@ Status: pomysł zapisany 29.12.2026, nic jeszcze nie zbudowane. Nazwa i id folde
 ## Do ustalenia przed budową
 1. Sterowanie gestami jak wyżej czy przyciski na ekranie?
 2. Czy superataki mają się różnić tylko wyglądem?
+
+## Prototyp
+
+Jedna walka z botem, 12 s, wszystkie osiem awatarów. `walka.ts` liczy walkę bez rysowania i zegara, więc ten sam kod może później działać na serwerze.
+
+- `walka.ts` zasady, `bot.ts` przeciwnik, `postac.ts` pozy, `scena.ts` obraz, `dzwiek.ts` dźwięk, `gesty.ts` sterowanie
+- `prototyp/` to strona do sprawdzenia na telefonie, nie część gry
+- Bez superataku wchodzi najwyżej osiem ciosów z rzędu, potem rywal zawsze upada i na chwilę jest nietykalny

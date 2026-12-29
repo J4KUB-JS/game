@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Bijatyka, prototyp</title>
+<meta name="claude:search" content="Prototyp bijatyki 1 na 1 na telefon: jedna dwunastosekundowa walka z botem w browarze. Gracz wybiera jednego z ośmiu awatarów (Kufel, Ogórek, Kapsel i inni) i steruje gestami: stuka serie, wybija w powietrze, blokuje, kontruje i odpala superatak. Kreskówkowy styl, gra walki, fighting game, combo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@700;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#071d24;color:#fff;font:700 16px/1.35 Nunito,system-ui,sans-serif;color-scheme:dark;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#rama{position:relative;height:100dvh;max-width:480px;margin:auto;overflow:hidden}
+#gra{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:400 17px/1 "Titan One",Nunito,sans-serif;color:#17120e;background:#fff;border:4px solid #17120e;border-radius:14px;min-height:48px;padding:10px 14px;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(3px)}
+button:focus-visible{outline:3px solid #ffc928;outline-offset:2px}
+#menu,#wynik{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:14px;background:linear-gradient(#071d2400 34%,#071d24ee 44%,#071d24)}
+#menu{overflow-y:auto}
+h1,h2{font:400 clamp(44px,15vw,64px)/.95 "Titan One",sans-serif;margin:0;-webkit-text-stroke:9px #17120e;paint-order:stroke fill}
+#postacie{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#postacie button{font-size:12px;padding:2px 0 7px;background:#0f4a4c;color:#fff;border-radius:12px}
+#postacie canvas{display:block;width:100%;max-width:70px;margin:auto;aspect-ratio:1}
+#postacie [aria-pressed=true],#poziomy [aria-pressed=true]{background:#ffc928;color:#17120e}
+#poziomy{display:flex;gap:7px}#poziomy button{flex:1;font-size:15px;min-height:44px;padding:0;background:#0f4a4c;color:#fff}
+.rzad{display:flex;gap:8px}.rzad button{flex:1}
+.glowny{background:#ff5a3c;color:#fff;font-size:21px;min-height:58px}
+#wynik{align-items:stretch;text-align:center}#wynik p{margin:0 0 6px}
+#gora{position:absolute;top:98px;right:10px;display:flex;gap:6px}
+#gora button{font:800 13px/1 Nunito,sans-serif;min-height:44px;padding:0 10px;border-width:2px;background:#071d24cc;color:#fff}
+#lekcja{position:absolute;left:12px;right:12px;bottom:78px;background:#fff;color:#17120e;border:4px solid #17120e;border-radius:16px;padding:11px 14px 12px 74px;pointer-events:none}
+#lekcja b{display:block;font:400 21px/1.1 "Titan One",sans-serif}
+#lekcja span{font-size:15px}
+#kroki{display:flex;gap:5px;margin-top:8px}#kroki i{height:6px;flex:1;border-radius:3px;background:#d8d2c8}#kroki .po{background:#1e9c4d}#kroki .teraz{background:#ff5a3c}
+#palec{position:absolute;left:22px;top:28px;width:34px;height:34px;border-radius:50%;background:#ff5a3c;border:4px solid #17120e;animation:stuk .5s infinite}
+[data-gest="1"] #palec{animation:gora 1s infinite}[data-gest="2"] #palec{animation:trzymaj 1.6s infinite}[data-gest="3"] #palec{animation:prawo 1s infinite}[data-gest="4"] #palec{animation:dol 1s infinite}
+@keyframes stuk{50%{transform:scale(.68)}}
+@keyframes trzymaj{20%,80%{transform:scale(.7);box-shadow:0 0 0 9px #ff5a3c55}}
+@keyframes gora{0%{transform:translateY(16px)}60%,100%{transform:translateY(-16px);opacity:0}}
+@keyframes dol{0%{transform:translateY(-16px)}60%,100%{transform:translateY(20px);opacity:0}}
+@keyframes prawo{0%{transform:translateX(-14px)}60%,100%{transform:translateX(16px);opacity:0}}
+@media(max-height:620px){#postacie canvas{max-width:44px}h1{font-size:40px}#menu{gap:7px}}
+@media(prefers-reduced-motion:reduce){#palec{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="rama">
+  <canvas id="gra" aria-label="Walka"></canvas>
+  <div id="gora" hidden><button id="dzwiek" aria-pressed="false">Dźwięk: tak</button><button id="wyjdz">Wyjdź</button></div>
+  <div id="lekcja" hidden><div id="palec"></div><b></b><span></span><div id="kroki"></div></div>
+  <div id="menu">
+    <h1>Bijatyka</h1>
+    <div id="postacie"></div>
+    <div id="poziomy"></div>
+    <div class="rzad"><button id="nauka">Nauka</button><button id="graj" class="glowny">Walcz!</button></div>
+  </div>
+  <div id="wynik" hidden>
+    <h2 id="naglowek"></h2><p id="opis"></p>
+    <button id="jeszcze" class="glowny">Rewanż</button>
+    <div class="rzad"><button id="wroc">Menu</button><button id="nastepny">Nowy rywal</button></div>
+  </div>
+</div>
+<script>/*KOD*/</script>
+</body>
+</html>
