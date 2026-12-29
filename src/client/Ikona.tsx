@@ -122,11 +122,10 @@ const ICONS: Record<string, ReactNode> = {
   ),
   szabla: (
     <>
-      <path d="M26 30h16v5q7 3 7 9v14H19V44q0-6 7-9Z" fill="var(--good)" />
-      <path d="M19 46h30v8H19Z" fill="#fff" />
-      <path d="M28 12h12v8H28Z" fill="var(--bg)" transform="rotate(18 34 16)" />
-      <path d="M4 34Q36 32 60 6" stroke="#fff" />
-      <path d="M4 34Q36 32 60 6" fill="none" strokeWidth="2" />
+      <path d="M20 34h12v6q8 3 8 11v9H12v-9q0-8 8-11Z" fill="var(--good)" />
+      <path d="M22 13h12v11H22Z" fill="var(--bg)" transform="rotate(-20 28 18)" />
+      <path d="M4 32Q34 33 54 12Q50 38 4 32Z" fill="#fff" />
+      <path d="M46 8 60 20M54 12l6-7" />
     </>
   ),
   odlot: (
