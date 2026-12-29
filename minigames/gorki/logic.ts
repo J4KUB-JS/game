@@ -139,7 +139,17 @@ export function step(ride: Ride, pedals: Pedals, terrain: Terrain, handicap: num
   const next: Ride = { ...ride, steps: ride.steps + 1 }
   if (ride.crash > 0) {
     next.crash = ride.crash - DT
-    if (next.crash <= 0) return { ...next, ...upright(terrain, ride.x), crash: 0 }
+    const stand = upright(terrain, ride.x)
+    if (next.crash <= 0) return { ...next, ...stand, crash: 0 }
+    // Najpierw przewraca się na dach, a pod koniec obraca z powrotem na koła. Miejsce na trasie się nie zmienia.
+    const rising = next.crash < 0.45
+    const side = Math.sin(ride.angle - stand.angle) < 0 ? -1 : 1
+    const angle = stand.angle + (rising ? 0 : side * Math.PI * 0.94)
+    const gap = Math.atan2(Math.sin(angle - ride.angle), Math.cos(angle - ride.angle))
+    const pace = 1 - Math.exp(-(rising ? 10 : 7) * DT)
+    next.angle = ride.angle + gap * pace
+    next.y = ride.y + (stand.y - ride.y + (rising ? 0 : 0.05)) * pace
+    next.rear = next.front = 0
     return next
   }
 
