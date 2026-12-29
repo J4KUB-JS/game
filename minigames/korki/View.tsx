@@ -140,6 +140,8 @@ export function View({ me, difficulty, handicap, seed, finish, share, frame: ima
     }
 
     const observer = new ResizeObserver(() => {
+      // Przy zamykaniu gry plansza znika, zanim obserwator zostanie odłączony.
+      if (!roads.current) return
       resize()
       cancelAnimationFrame(frame)
       paint()

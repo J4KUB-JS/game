@@ -1,0 +1,22 @@
+/** Kto wymyślił i zrobił minigrę. Nowa gra: dopisz jej `id` tutaj, inaczej test zatrzyma PR. */
+export const AUTHORS: Record<string, string> = {
+  nalej: 'Jakub',
+  kapsle: 'Jakub',
+  zamowienie: 'Jakub',
+  korki: 'Jakub',
+  gorki: 'Jakub',
+  kurczak: 'Ania',
+  zdrowie: 'Konrad',
+  taca: 'Konrad',
+  rzut: 'Konrad',
+  klient: 'Konrad',
+  otchlan: 'Konrad',
+  noc: 'Konrad',
+  wozkowisko: 'Konrad',
+  wieza: 'Michał',
+  lina: 'Michał',
+  barman: 'Michał',
+  golf: 'Michał',
+  butelki: 'Michał',
+  odlot: 'Michał',
+}
