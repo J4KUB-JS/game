@@ -10,9 +10,10 @@ type Side = keyof Pedals
 /** Po tylu metrach gracz umie już ruszyć i podpowiedź znika. */
 const LEARNED = 8
 const HAPPY_MS = 900
+const CLEAN = ['Czysto!', 'Gładko!', 'Miodzio!']
 
 const moodOf = (ride: Ride, pedals: Pedals, slope: number, happy: boolean): Mood =>
-  ride.crash > 0 ? 'hit' : ride.air > 0.25 ? 'scared' : happy ? 'happy' : pedals.gas && slope > 0.25 ? 'effort' : 'ok'
+  ride.crash > 0 ? 'hit' : happy ? 'happy' : ride.air > 0.25 ? 'scared' : pedals.gas && slope > 0.25 ? 'effort' : 'ok'
 
 export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
   const [terrain] = useState(() => makeTerrain(seed, difficulty))
@@ -46,8 +47,9 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
       if (now.crashes > seen.crashes) setShout({ key: `d${now.crashes}`, ton: 'bad', text: 'Dachowanie!' })
       else if (now.landings > seen.landings) {
         happyUntil = ms + HAPPY_MS
-        setShout({ key: `l${now.landings}`, ton: 'good', text: `Czysto! +${LANDING_POINTS}` })
+        setShout({ key: `l${now.landings}`, ton: 'good', text: `${CLEAN[now.landings % CLEAN.length]} +${LANDING_POINTS}` })
       }
+      if (now.caps.length > seen.caps.length) happyUntil = ms + HAPPY_MS
       if (distance(now) > LEARNED) setLearned(true)
       setMood(moodOf(now, pedals.current, slopeAt(terrain, now.x), ms < happyUntil))
       seen = now
@@ -109,6 +111,18 @@ export function View({ me, difficulty, handicap, seed, finish }: ViewProps) {
 const Pedal = ({ side, down }: { side: Side; down: boolean }) => (
   <div className={`${css.pedal} ${css[side]} ${down ? css.down : ''}`}>
     <i />
-    <span>{side === 'gas' ? 'Gaz' : 'Hamulec'}</span>
+    <div className={css.plate}>
+      <svg viewBox="0 0 140 92" preserveAspectRatio="none" aria-hidden="true">
+        <rect className={css.rubber} x="0" y="0" width="140" height="92" />
+        <path className={css.shade} d="M0 74h140v18H0z" />
+        {[14, 30, 46].map((y) => (
+          <g key={y}>
+            <rect className={css.rib} x="18" y={y} width="104" height="9" rx="4.5" />
+            <rect className={css.ribLight} x="22" y={y} width="96" height="3" rx="1.5" />
+          </g>
+        ))}
+      </svg>
+      <span>{side === 'gas' ? 'Gaz' : 'Hamulec'}</span>
+    </div>
   </div>
 )
