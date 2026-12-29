@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { MinigamePlayer } from '../../src/shared/minigame.ts'
 import { stworzKlienta, type Klatka } from './siec.ts'
-import { BOT, DURATION_MS, init, input, scores, tick, WSTEP, type TState } from './turniej.ts'
+import { BOT, DURATION_MS, dlugoscWalki, ileRund, init, input, scores, tick, WSTEP, type TState } from './turniej.ts'
 import type { Akcja, Wejscie, Zdarzenie } from './walka.ts'
 
 const osoby = (n: number): MinigamePlayer[] => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Gracz ${i + 1}`, bg: '#fff', ink: '#000', team: i }))
@@ -14,20 +14,42 @@ function doKonca(s: TState, co?: (s: TState) => void) {
   return s
 }
 
-test.each([2, 3, 4, 5, 6, 7, 8])('przy %i osobach każdy walczy w każdej rundzie i wszyscy mają wynik przed końcem czasu', (n) => {
-  for (const seed of [1, 2, 3]) {
+test.each([2, 3, 4, 5, 6, 7, 8])('przy %i osobach wygrany gra dalej, a na końcu każdy ma inne miejsce', (n) => {
+  for (const seed of [1, 2, 3, 4]) {
+    let runda = 0
     const s = doKonca(init(osoby(n), 10, seed), (s) => {
+      if (s.runda === runda || s.faza === 'final') return
+      runda = s.runda
       const walczy = s.pary.flatMap(({ kto }) => kto)
       expect(new Set(walczy).size).toBe(walczy.length)
       expect(walczy.filter((id) => id !== BOT)).toHaveLength(n)
+      if (runda === 1) return
+      // O tytuł gra dokładnie tylu, żeby dalej nikomu nie brakowało pary
+      const dalej = s.grupy[0]!
+      expect(dalej).toHaveLength(2 ** (ileRund(n) - runda + 1))
+      const poprzednia = s.drabina[runda - 2]!
+      const wygrani = poprzednia.map((m) => m.kto[m.wygral]!).filter((id) => id !== BOT)
+      expect(dalej).toEqual(expect.arrayContaining(wygrani))
+      expect(dalej.filter((id) => !wygrani.includes(id)).sort()).toEqual([...s.szansa].sort())
+      // Druga szansa trafia do przegranego, któremu najmniej zabrakło
+      const odpadli = poprzednia.flatMap(({ kto }) => kto).filter((id) => id !== BOT && !dalej.includes(id))
+      for (const id of s.szansa) for (const inny of odpadli) expect(s.g[id]!.roznica).toBeGreaterThanOrEqual(s.g[inny]!.roznica)
     })
+    expect(s.faza).toBe('final')
+    expect(s.runda).toBe(ileRund(n))
+    const final = s.drabina.at(-1)![0]!
     const wynik = scores(s)!
     expect(Object.keys(wynik).sort()).toEqual(osoby(n).map(({ id }) => id))
-    expect(Object.values(wynik).every(Number.isFinite)).toBe(true)
-    // Od czterech osób nikt nie trafia dwa razy na to samo
-    if (n >= 4) for (const g of Object.values(s.g)) expect(new Set(g.rywale).size).toBe(3)
-    if (n % 2 && n >= 3) expect(s.g[BOT]!.rywale.every((id, i, wszyscy) => wszyscy.indexOf(id) === i)).toBe(true)
+    expect(new Set(Object.values(wynik)).size).toBe(n)
+    expect(wynik[final.kto[final.wygral]!]).toBe(n)
+    expect(wynik[final.kto[1 - final.wygral]!]).toBe(n - 1)
   }
+})
+
+test('walki są tak długie, na ile pozwala limit gry', () => {
+  expect(dlugoscWalki(4) / 60).toBeGreaterThan(13)
+  expect(dlugoscWalki(8, 60_000) / 60).toBeGreaterThan(13)
+  expect(dlugoscWalki(4, 60_000) / 60).toBe(16)
 })
 
 test('zepsute ruchy nic nie psują', () => {

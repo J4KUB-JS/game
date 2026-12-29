@@ -3,11 +3,13 @@
 Pomysł Konrada: bijatyka na wzór BlazBlue: Central Fiction, 1 na 1, jako mini turniej, w którym wszyscy walczą naraz. Postacie, grafika i dźwięki są własne, a walczą awatary graczy.
 
 ## Turniej
-- Trzy rundy, w każdej wszyscy walczą naraz w parach. Wygrani trafiają na wygranych, nikt nie odpada.
-- Wygrana to 2 punkty, remis 1. Przy równych punktach liczy się różnica życia.
-- Wolne miejsce przy nieparzystej liczbie osób zajmuje bot. We dwoje gra się do dwóch wygranych.
-- Kto skończył wcześniej, ogląda walkę, która jeszcze trwa. Milczący telefon zastępuje bot.
-- Wszystko mieści się w 39 s, a sekunda zapasu jest na spóźniony zegar.
+- Drabinka: wygrany gra dalej o tytuł. Dwie osoby to od razu finał, 3-4 dwie rundy, 5-8 trzy.
+- Kto odpadł, bije się w tym samym czasie o niższe miejsca, więc nikt nie czeka. Na końcu każdy ma swoje miejsce.
+- Przy nieparzystej liczbie osób ostatni bez pary bije się z botem. Bot nigdy nie przechodzi dalej.
+- Wolne miejsce w drabince dostaje „druga szansa": przegrany, któremu najmniej zabrakło.
+- Remis rozstrzyga los. Milczący telefon zastępuje bot.
+- Kto skończył wcześniej, ogląda walkę, która jeszcze trwa, najchętniej tę o tytuł.
+- Długość walki wynika z `DURATION_MS`. Przy 40 s to 13 s dla 3-4 osób i tylko 7 s dla 5-8. Przy 60 s to co najmniej 13 s dla wszystkich.
 
 ## Sterowanie
 Obraz jest zawsze poziomy. Gdy telefon ma zablokowane obracanie, rysuje się bokiem.

@@ -3,13 +3,13 @@ import { COLORS } from '../../src/shared/config.ts'
 import type { ViewProps } from '../../src/shared/minigame.ts'
 import css from './bijatyka.module.css'
 import { stworzDzwiek } from './dzwiek.ts'
-import type { Karta, Zawodnik } from './karty.ts'
+import { nazwaRundy, type Karta, type Zawodnik } from './karty.ts'
 import { stworzNauke } from './nauka.ts'
 import { sterowanie, type Przycisk } from './przyciski.ts'
 import { stworzScene } from './scena.ts'
 import { stworzKlienta, type Klatka } from './siec.ts'
 import { mozna } from './walka.ts'
-import { BOT, PRZERWA, RUNDY, WSTEP, tabela, type TState } from './turniej.ts'
+import { BOT, PLANSZA, PRZERWA, WSTEP, ileRund, tabela, type TState } from './turniej.ts'
 
 const GOOD = '#8dffcf'
 const BAD = '#ff8a73'
@@ -20,6 +20,15 @@ const drgaj = (ms: number | number[]) => {
   } catch {
     /* bez wibracji też się gra */
   }
+}
+
+/** O co jest ta walka. */
+function oCo({ grupy, runda }: TState, kto: string[]) {
+  const nr = grupy.findIndex((g) => kto.some((id) => g.includes(id)))
+  const ile = grupy[nr]!.length
+  if (!nr) return nazwaRundy(ileRund(grupy.flat().length) - runda)
+  const od = grupy.slice(0, nr).flat().length + 1
+  return ile === 1 ? 'Walka o honor' : ile === 2 ? `Walka o ${od}. miejsce` : `Walka o miejsca ${od}-${od + ile - 1}`
 }
 
 export function View({ me, players, handicap, state, send }: ViewProps) {
@@ -48,7 +57,7 @@ export function View({ me, players, handicap, state, send }: ViewProps) {
     // Bot bierze awatara, którego nikt przy stole nie ma
     kolory.set(BOT, Math.max(0, COLORS.findIndex((_, i) => ![...kolory.values()].includes(i))))
     const imiona = new Map([...players.map((p) => [p.id, p.name] as const), [BOT, 'Bot']])
-    const zawodnik = (stan: TState, id: string): Zawodnik => ({ i: kolory.get(id) ?? 0, imie: imiona.get(id) ?? '', ja: id === me.id, pkt: stan.g[id]?.pkt ?? 0 })
+    const zawodnik = (stan: TState, id: string): Zawodnik => ({ i: kolory.get(id) ?? 0, imie: imiona.get(id) ?? '', ja: id === me.id })
     const wszyscy = (stan: TState) => tabela(stan).map(({ id }) => zawodnik(stan, id))
 
     let klucz = ''
@@ -67,26 +76,29 @@ export function View({ me, players, handicap, state, send }: ViewProps) {
       }
       if (f.t < 0) {
         const my = f.kto.map((id) => zawodnik(stan, id)) as [Zawodnik, Zawodnik]
-        const [a, b] = my
-        const maks = (stan.runda - 1) * 2
-        const tytul = stan.runda < RUNDY ? `Runda ${stan.runda}`
-          : a.pkt === maks && b.pkt === maks ? 'Walka o tytuł!'
-          : a.pkt + b.pkt === 0 ? 'Walka o honor!'
-          : 'Ostatnia runda'
-        const dlugosc = stan.runda === 1 ? WSTEP : PRZERWA
+        if (-f.t > PLANSZA && stan.runda > 1)
+          return {
+            pelna: true,
+            drabinka: {
+              t: PRZERWA + f.t,
+              rundy: stan.drabina.map((r) => r.map(({ kto, wygral }) => ({ my: kto.map((id) => zawodnik(stan, id)) as [Zawodnik, Zawodnik], wygral }))),
+              ile: ileRund(players.length),
+              szansa: stan.szansa.map((id) => zawodnik(stan, id)),
+            },
+          }
+        const dlugosc = stan.runda === 1 ? WSTEP : PLANSZA
         return {
           pelna: -f.t > 14,
-          kontra: { t: dlugosc + f.t, zostalo: -f.t, tytul, my, sciaga: stan.runda === 1 && !f.widz },
-          tabela: stan.runda > 1 && f.t < -14 ? wszyscy(stan) : undefined,
+          kontra: { t: dlugosc + f.t, zostalo: -f.t, tytul: oCo(stan, f.kto), my, sciaga: stan.runda === 1 && !f.widz },
         }
       }
       if (para.kon && f.moja && s.koniec) {
         const po = f.k - para.kon
         if (po < 16) return undefined
-        const [text, kolor] = s.wygral < 0 ? ['Remis, 1 punkt', '#fff'] : s.wygral ? ['Przegrana', BAD] : ['Wygrana! 2 punkty', GOOD]
+        const [text, kolor] = s.wygral ? ['Przegrana', BAD] : [!stan.grupy[0]!.includes(me.id) ? 'Wygrana!' : stan.runda < ileRund(players.length) ? 'Awans!' : 'Wygrywasz turniej!', GOOD]
         return { pelna: false, dopisek: f.widz ? undefined : { text, kolor, dol: true } }
       }
-      if (!f.moja) return { pelna: false, dopisek: { text: 'Oglądasz ostatnią walkę', kolor: '#fff', dol: true } }
+      if (!f.moja) return { pelna: false, dopisek: { text: `Oglądasz: ${oCo(stan, f.kto)}`, kolor: '#fff', dol: true } }
       const rada = stan.runda === 1 && !f.widz ? nauka.podpowiedz(s) : null
       wskaz = rada?.przycisk
       return rada ? { pelna: false, dopisek: { text: rada.text, kolor: '#fff' } } : undefined

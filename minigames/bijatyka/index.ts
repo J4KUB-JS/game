@@ -5,7 +5,7 @@ import { View } from './View.tsx'
 export default {
   id: 'bijatyka',
   name: 'Bijatyka',
-  rule: 'Obróć telefon bokiem! Składaj combo z przycisków i wygraj trzy walki.',
+  rule: 'Obróć telefon bokiem! Składaj combo z przycisków. Wygrany gra dalej.',
   layouts: ['ffa', 'duel'],
   durationMs: DURATION_MS,
   mode: 'shared',

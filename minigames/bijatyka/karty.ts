@@ -1,4 +1,4 @@
-// Plansze turnieju: kto z kim, tabela między rundami i podium na koniec.
+// Plansze turnieju: kto z kim, drabinka między rundami i podium na koniec.
 
 import type { Mood } from '../wspolne/Postac.tsx'
 import { INK, kolo, ogranicz, wielokat, type Plotno, type Punkt } from '../wozkowisko/pedzel.ts'
@@ -10,16 +10,14 @@ export interface Zawodnik {
   i: number
   imie: string
   ja: boolean
-  /** Wynik każdej skończonej walki: 2 wygrana, 1 remis, 0 przegrana. */
-  pkt: number
 }
 export interface Karta {
   /** Zasłania całą walkę. */
   pelna: boolean
   /** Plansza przed walką. `t` to kroki od jej początku, `zostalo` do gongu. */
   kontra?: { t: number; zostalo: number; tytul: string; my: [Zawodnik, Zawodnik]; sciaga: boolean }
-  /** Pasek z miejscami wszystkich. */
-  tabela?: Zawodnik[]
+  /** `rundy` to walki o tytuł, `szansa` to przegrani, którzy zajęli wolne miejsce. */
+  drabinka?: { t: number; rundy: { my: [Zawodnik, Zawodnik]; wygral: number }[][]; ile: number; szansa: Zawodnik[] }
   podium?: { t: number; gracze: Zawodnik[] }
   /** Podpowiedź pod paskami albo, po walce, napis na dole. */
   dopisek?: { text: string; kolor: string; dol?: boolean }
@@ -40,10 +38,12 @@ const GOTOWY: Poza = { x: 0, y: 0, kat: 0.1, sx: 1, sy: 1, przod: [48, -66, 1.5]
 const RADOSC: Poza = { x: 0, y: 0, kat: 0, sx: 1, sy: 1, przod: [44, -132, 1.5], tyl: [-40, -128, 1.5], nogaP: [20, 0], nogaT: [-20, 0], mina: 'happy' }
 const wyrzut = (t: number) => 1 - (1 - ogranicz(t)) ** 3
 
+export const nazwaRundy = (doFinalu: number) => ['Finał', 'Półfinał', 'Ćwierćfinał'][doFinalu]!
+
 export function malujKarte(p: Pedzle, k: Karta) {
   if (k.kontra) kontra(p, k.kontra)
   if (k.podium) podium(p, k.podium)
-  if (k.tabela) pasek(p, k.tabela)
+  if (k.drabinka) drabinka(p, k.drabinka)
   if (k.dopisek) p.napisz(k.dopisek.text, p.W / 2, k.dopisek.dol ? p.H - 26 : Math.min(104, p.H * 0.31), Math.min(23, (p.W * 0.9) / k.dopisek.text.length), k.dopisek.kolor)
 }
 
@@ -59,18 +59,60 @@ function buzia({ g, smuga }: Pedzle, x: number, y: number, r: number, z: Zawodni
   g.restore()
 }
 
-/** Wszyscy w kolejności miejsc, pod każdym punkty. */
-function pasek(p: Pedzle, gracze: Zawodnik[]) {
-  const { g, W, H, napisz } = p
-  const krok = Math.min(66, (W - 16) / gracze.length)
-  const y = H - 36
-  g.fillStyle = '#071d24e6'
-  g.fillRect(0, H - 72, W, 72)
-  gracze.forEach((z, n) => {
-    const x = W / 2 + (n - (gracze.length - 1) / 2) * krok
-    buzia(p, x, y - 8, 14, z, n ? 'ok' : 'happy')
-    napisz(`${z.pkt} pkt`, x, y + 25, 13, z.ja ? ZLOTO : '#fff')
-  })
+/** Drabinka od lewej do prawej. Nowa runda wskakuje na końcu, a po wygranych zostaje złota linia. */
+function drabinka(p: Pedzle, { t, rundy, ile, szansa }: NonNullable<Karta['drabinka']>) {
+  const { g, W, H, spokoj, napisz } = p
+  g.fillStyle = '#071d24'
+  g.fillRect(0, 0, W, H)
+  const dol = szansa.length ? 44 : 16
+  const [bw, bh] = [Math.min(150, (W / ile) * 0.66), Math.min(68, (H - 46 - dol) / 2 ** (ile - 1) - 8)]
+  const gdzie = (c: number, i: number): Punkt => [(W * (c + 0.5)) / ile, 46 + ((H - 46 - dol) * (i + 0.5)) / 2 ** (ile - 1 - c)]
+  const nowa = rundy.length - 1
+  for (let c = 0; c < ile; c++) {
+    const wejscie = c < nowa || spokoj ? 1 : c === nowa ? wyrzut((t - 22) / 14) : 1
+    napisz(nazwaRundy(ile - 1 - c), gdzie(c, 0)[0], 24, Math.min(21, W / ile / 7), c === nowa ? ZLOTO : '#fff')
+    for (let i = 0; i < 2 ** (ile - 1 - c); i++) {
+      const [x, y] = gdzie(c, i)
+      const mecz = rundy[c]?.[i]
+      if (c < ile - 1) {
+        // Droga do następnej rundy
+        const [nx, ny] = gdzie(c + 1, i >> 1)
+        const dalej = c < nowa
+        g.strokeStyle = dalej ? ZLOTO : '#3d5d64'
+        g.lineWidth = dalej ? 5 : 3
+        g.beginPath()
+        g.moveTo(x + bw / 2, y)
+        g.lineTo((x + nx) / 2, y)
+        g.lineTo((x + nx) / 2, ny + (i % 2 ? 1 : -1) * bh * 0.2)
+        g.lineTo(nx - bw / 2, ny + (i % 2 ? 1 : -1) * bh * 0.2)
+        g.stroke()
+      }
+      g.save()
+      g.translate(x, y)
+      const moj = mecz?.my.some(({ ja }) => ja)
+      g.fillStyle = moj ? '#17505c' : '#12343c'
+      g.strokeStyle = moj ? ZLOTO : '#fff'
+      g.lineWidth = 3
+      g.beginPath()
+      g.roundRect(-bw / 2, -bh / 2, bw, bh, 10)
+      g.fill()
+      g.stroke()
+      if (mecz) {
+        g.scale(wejscie, wejscie)
+        const r = Math.min(bh * 0.32, bw * 0.17)
+        mecz.my.forEach((z, n) => {
+          const odpadl = mecz.wygral === 1 - n
+          g.globalAlpha = odpadl ? 0.4 : 1
+          buzia(p, (n - 0.5) * bw * 0.48, 0, r, z, odpadl ? 'hit' : mecz.wygral < 0 ? 'effort' : 'happy')
+        })
+      } else napisz(c ? '?' : 'Druga szansa', 0, 0, c ? bh * 0.5 : Math.min(13, bw / 8), '#9fc4cc')
+      g.restore()
+    }
+  }
+  if (szansa.length && t > 20) {
+    const kto = szansa.some(({ ja }) => ja) ? 'Dostajesz drugą szansę! Grasz dalej' : `Druga szansa: ${szansa.map(({ imie }) => imie).join(', ')}`
+    napisz(kto, W / 2, H - 22, Math.min(21, (W * 1.6) / kto.length), ZLOTO)
+  }
 }
 
 function kontra(p: Pedzle, { t, zostalo, tytul, my, sciaga }: NonNullable<Karta['kontra']>) {
@@ -167,7 +209,6 @@ function podium(p: Pedzle, { t, gracze }: NonNullable<Karta['podium']>) {
     napisz(String(n + 1), x + 12, y, Math.min(24, wys * 0.6), n ? '#fff' : ZLOTO)
     buzia(p, x + 46, y, Math.min(17, wys * 0.33), z, n ? (n === gracze.length - 1 ? 'hit' : 'ok') : 'happy')
     napisz(z.imie, x + 74, y, Math.min(18, wys * 0.5, (W * 0.3) / z.imie.length), '#fff', 'left')
-    napisz(`${z.pkt} pkt`, W * 0.97 + x - lewo, y, Math.min(18, wys * 0.5), '#fff', 'right')
   })
   g.restore()
 }
