@@ -331,10 +331,13 @@ describe('6. wejścia i wyjścia', () => {
 
   test('nieobecny przez całą minigrę nie bierze udziału w rundzie', async () => {
     const { room, phones } = await table('Anna', 'Bartek', 'Celina')
-    room.wheelMs = 150
+    // Koło kręci się na tyle długo, żeby serwer zauważył rozłączenie także na obciążonym komputerze.
+    room.wheelMs = 1000
     phones[0]!.send('start', null)
     await reach(room, 'wheel')
     await drop(phones[2]!)
+    await expect.poll(() => player(room, 'Celina').sessionId, { interval: 5 }).toBe('')
+    expect(room.state.phase).toBe('wheel')
     await reach(room, 'play')
     room.state.stake = 'shot'
     phones[0]!.send('score', 1)
