@@ -15,6 +15,7 @@ import {
   STUN_MS,
   blast,
   canEnter,
+  along,
   cellAt,
   floodAt,
   fuse,
@@ -27,22 +28,26 @@ import {
   warning,
   xOf,
   yOf,
+  type Move,
   type Power,
-  type Runner,
   type State,
 } from './logic.ts'
 import { Bottle, Crate, Floor, PowerIcon, Prize, SIZE, Splash } from './Rzeczy.tsx'
 import { sound, unlock } from './sound.ts'
 import css from './butelki.module.css'
 
-/** Od tylu pikseli palec steruje, a krótszy dotyk to stuknięcie. */
-const DRAG_PX = 14
-/** Kotwica idzie za palcem w tej odległości, więc zmiana kierunku działa od razu. */
-const LEASH_PX = 34
-const TAP_MS = 300
+/** Co tyle pikseli ruchu palca kierunek liczy się od nowa, więc skręt nie zależy od tego, skąd palec wyruszył. */
+const TURN_PX = 11
+/** Zmiana kierunku wymaga wyraźnego ruchu w bok, żeby drżenie palca nie skręcało. */
+const CLEAR = 1.25
+/** Krótszy dotyk to stuknięcie. Dłuższy bez ruchu zatrzymuje. */
+const TAP_MS = 220
+/** Kto puszcza palec w ruchu, biegnie dalej. Kto go najpierw zatrzymał, staje. */
+const FLICK_MS = 90
+/** Do tej części kroku skręt cofa na pole, z którego się wybiegło. Dalej tylko wtedy, gdy na następnym nie da się skręcić. */
+const LATE_TURN = 0.45
 
 type Direction = (typeof DIRECTIONS)[number]
-type Move = Runner['moves'][number]
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const same = (a: Direction | null, b: Direction | null) => !!a && !!b && a[0] === b[0] && a[1] === b[1]
 
@@ -73,17 +78,18 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
 
   // Własny bieg liczy telefon, więc postać rusza od razu. Serwer dostaje każdy krok z jego chwilą.
   const mine = state.runners.find((runner) => runner.id === me.id)
-  const body = useRef<Move>(mine?.moves.at(-1) ?? { at: 0, ms: 0, from: 0, to: 0 })
-  const local = useRef({ warp: 0, stunUntil: 0, safeUntil: 0, face: null as Direction | null })
+  const body = useRef<Move>(mine?.moves.at(-1) ?? { at: 0, ms: 0, from: 0, to: 0, skip: 0 })
+  const local = useRef({ warp: 0, stunUntil: 0, safeUntil: 0, face: null as Direction | null, sideways: DIRECTIONS[1] as Direction })
   useEffect(() => {
     if (!mine || mine.warp === local.current.warp) return
     local.current.warp = mine.warp
     body.current = mine.moves.at(-1)!
   }, [mine?.warp])
 
-  /** Dokąd chcę biec. `flick` to szybkie machnięcie: biegnę aż do przeszkody. */
-  const want = useRef<{ way: Direction; side: Direction | null; flick: boolean } | null>(null)
-  const stick = useRef<{ id: number; x: number; y: number; at: number; moved: boolean } | null>(null)
+  /** Dokąd chcę biec, albo null, gdy stoję. */
+  const want = useRef<Direction | null>(null)
+  const stick = useRef<{ id: number; x: number; y: number; at: number; movedAt: number | null } | null>(null)
+  const knob = useRef<HTMLDivElement>(null)
   const ghost = useRef(-1)
   ghost.current = pending && !state.bottles.some((bottle) => bottle.cell === pending.cell) ? pending.cell : -1
 
@@ -110,19 +116,34 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       }
 
       if (self && !stunned) {
+        // Palec przytrzymany w miejscu zatrzymuje bieg po machnięciu.
+        const held = stick.current
+        if (held && held.movedAt === null && performance.now() - held.at > TAP_MS) want.current = null
         const move = body.current
-        if (now >= move.at + move.ms) {
+        const done = along(move, now)
+        const ms = stepMs(self.boots, handicap)
+        const go = (from: number, to: number, at: number, skip: number) => {
+          body.current = { at, ms, from, to, skip }
+          send({ to, ms, at, skip })
+        }
+        if (done >= 1) {
           const way = steer(state, move.to)
           if (way) {
-            const ms = stepMs(self.boots, handicap)
-            const to = next(move.to, way)
             // Bez przerwy między polami, gdy biegnę dalej.
-            const end = move.at + move.ms
-            const at = now - end < 60 ? end : now
+            const end = move.at + move.ms * (1 - move.skip)
             own.face = way
-            body.current = { at, ms, from: move.to, to }
-            send({ to, ms, at })
+            go(move.to, next(move.to, way), now - end < 60 ? end : now, 0)
           } else own.face = null
+        } else if (want.current && own.face) {
+          // W pół kroku: zawrócenie działa od razu, a spóźniony skręt cofa na poprzednie pole.
+          const way = want.current
+          const back: Direction = [-own.face[0], -own.face[1]] as unknown as Direction
+          const late =
+            !same(way, own.face) && free(state, move.from, way) && (done < LATE_TURN || !free(state, move.to, way))
+          if ((same(way, back) || late) && free(state, move.from)) {
+            own.face = back
+            go(move.to, move.from, now, 1 - done)
+          }
         }
         // Oblanie telefon ocenia sam, więc reakcja jest od razu. Punkty liczy serwer.
         const cell = cellAt({ moves: [body.current] }, now)
@@ -132,7 +153,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         if (wet && now >= Math.max(own.safeUntil, self.safeUntil)) {
           own.stunUntil = now + STUN_MS
           own.safeUntil = own.stunUntil + SAFE_MS
-          body.current = { at: now, ms: 0, from: cell, to: cell }
+          body.current = { at: now, ms: 0, from: cell, to: cell, skip: 0 }
           sound.splashed()
           navigator.vibrate?.([80, 40, 80])
         }
@@ -140,7 +161,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
 
       const spots = state.runners.map((runner) => {
         const move = runner.id === me.id ? body.current : (runner.moves.findLast(({ at }) => at <= now) ?? runner.moves[0]!)
-        const way = move.ms ? Math.max(0, Math.min(1, (now - move.at) / move.ms)) : 1
+        const way = along(move, now)
         return {
           id: runner.id,
           x: xOf(move.from) + (xOf(move.to) - xOf(move.from)) * way,
@@ -163,20 +184,29 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     return () => cancelAnimationFrame(frame)
   }, [over])
 
-  /** W którą stronę teraz skręcić z pola `cell`, albo null. */
+  /** Czy da się wejść na pole `cell` albo na jego sąsiada w kierunku `way`. */
+  function free(state: State, cell: number, way?: Direction | null): boolean {
+    const to = way ? next(cell, way) : cell
+    return to !== ghost.current && canEnter(state, to)
+  }
+
+  /** W którą stronę teraz ruszyć z pola `cell`, albo null. */
   function steer(state: State, cell: number): Direction | null {
-    const go = want.current
-    if (!go) return null
-    const free = (way: Direction | null) => !!way && next(cell, way) !== ghost.current && canEnter(state, next(cell, way))
-    if (free(go.way)) return go.way
-    // Skręt jeszcze niemożliwy: biegnę dalej i skręcę przy pierwszej okazji.
-    const { face } = local.current
-    if (!same(face, go.way) && free(face)) return face
-    // Stoję przed stołkiem: obchodzę go po tej stronie, w którą lekko wychyla się palec.
-    const ahead = next(cell, go.way)
-    if (ahead >= 0 && isStool(ahead) && free(go.side)) return go.side
-    if (go.flick) want.current = null
-    return null
+    const way = want.current
+    if (!way) return null
+    const own = local.current
+    if (free(state, cell, way)) {
+      own.sideways = way
+      return way
+    }
+    // Na drodze jest stołek: obchodzę go bokiem i skręcam za rogiem, najchętniej w stronę, w którą już biegnę.
+    const ahead = next(cell, way)
+    if (ahead < 0 || !isStool(ahead)) return null
+    const sides = DIRECTIONS.filter((side) => side[0] * way[0] + side[1] * way[1] === 0)
+    const liked = own.face ?? own.sideways
+    sides.sort((a, b) => Number(same(b, liked)) - Number(same(a, liked)))
+    const open = sides.filter((side) => free(state, cell, side))
+    return open.find((side) => free(state, next(cell, side), way)) ?? null
   }
 
   function putBottle() {
@@ -206,37 +236,47 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     // Drugi palec stawia butelkę, gdy pierwszy biegnie.
     if (stick.current) return putBottle()
     event.currentTarget.setPointerCapture?.(event.pointerId)
-    stick.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), moved: false }
+    stick.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), movedAt: null }
+    showKnob(event, null)
   }
   function drag(event: PointerEvent) {
     const held = stick.current
     if (held?.id !== event.pointerId) return
     const dx = event.clientX - held.x
     const dy = event.clientY - held.y
-    const length = Math.hypot(dx, dy)
-    if (length < DRAG_PX) return
-    held.moved = true
+    if (Math.hypot(dx, dy) < TURN_PX) return
+    // Liczy się ostatni kawałek drogi palca, nie całe przeciągnięcie.
+    held.x = event.clientX
+    held.y = event.clientY
+    held.movedAt = performance.now()
     if (!learned.run) setLearned((old) => ({ ...old, run: true }))
-    const flat: Direction = dx > 0 ? DIRECTIONS[1] : DIRECTIONS[3]
-    const tall: Direction = dy > 0 ? DIRECTIONS[2] : DIRECTIONS[0]
     const wide = Math.abs(dx) > Math.abs(dy)
-    want.current = { way: wide ? flat : tall, side: Math.min(Math.abs(dx), Math.abs(dy)) > 5 ? (wide ? tall : flat) : null, flick: false }
-    if (length > LEASH_PX) {
-      held.x = event.clientX - (dx / length) * LEASH_PX
-      held.y = event.clientY - (dy / length) * LEASH_PX
+    const clear = Math.max(Math.abs(dx), Math.abs(dy)) > Math.min(Math.abs(dx), Math.abs(dy)) * CLEAR
+    if (clear || !want.current) {
+      want.current = wide ? (dx > 0 ? DIRECTIONS[1] : DIRECTIONS[3]) : dy > 0 ? DIRECTIONS[2] : DIRECTIONS[0]
     }
+    showKnob(event, want.current)
   }
   function release(event: PointerEvent) {
     unlock()
     const held = stick.current
     if (held?.id !== event.pointerId) return
     stick.current = null
-    const quick = performance.now() - held.at < TAP_MS
+    if (knob.current) knob.current.style.opacity = '0'
+    const now = performance.now()
     if (event.type === 'pointercancel') want.current = null
-    else if (!held.moved) {
-      if (quick) putBottle()
-    } else if (quick && want.current) want.current.flick = true
-    else want.current = null
+    else if (held.movedAt === null) {
+      if (now - held.at < TAP_MS) putBottle()
+    } else if (now - held.movedAt > FLICK_MS) want.current = null
+  }
+  /** Strzałka pod palcem pokazuje, jaki kierunek gra odczytała. */
+  function showKnob({ clientX, clientY }: PointerEvent, way: Direction | null) {
+    const element = knob.current
+    const area = element?.parentElement?.getBoundingClientRect()
+    if (!element || !area) return
+    element.style.opacity = '1'
+    element.style.transform = `translate(${clientX - area.left}px, ${clientY - area.top}px) rotate(${way ? (Math.atan2(way[1], way[0]) * 180) / Math.PI : 0}deg)`
+    element.classList.toggle(css.pointing!, !!way)
   }
 
   // Oblania i powódź z serwera: punkty i komunikaty.
@@ -413,6 +453,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           )}
         </div>
       </div>
+      <div ref={knob} className={css.knob} aria-hidden="true" />
       <div className={css.foot}>
         <div className={css.info}>
           {!learned.run ? (

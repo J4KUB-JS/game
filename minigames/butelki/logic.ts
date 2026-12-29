@@ -30,11 +30,21 @@ export const MAX_BOOTS = 2
 export type Power = 'piana' | 'butelka' | 'buty'
 const POWERS: Power[] = ['piana', 'butelka', 'buty']
 
+export interface Move {
+  at: number
+  /** Ile trwa całe przejście. */
+  ms: number
+  from: number
+  to: number
+  /** Jaką część drogi gracz ma już za sobą na początku. Przy zawracaniu w pół kroku nie zaczyna od środka pola. */
+  skip: number
+}
+
 export interface Runner {
   id: string
   team: number
   /** Ostatnie przejścia z pola na pole, żeby dało się sprawdzić, gdzie gracz był chwilę temu. */
-  moves: { at: number; ms: number; from: number; to: number }[]
+  moves: Move[]
   /** Zmienia się, gdy serwer przestawił gracza. Telefon bierze wtedy pozycję z serwera. */
   warp: number
   range: number
@@ -82,7 +92,7 @@ export interface State {
   overAt: number | null
 }
 
-export type Input = { to: number; ms: number; at: number } | { drop: true; at: number }
+export type Input = { to: number; ms: number; at: number; skip: number } | { drop: true; at: number }
 
 export const xOf = (cell: number) => cell % COLS
 export const yOf = (cell: number) => Math.floor(cell / COLS)
@@ -102,15 +112,19 @@ export const fuse = (difficulty: number) => 2300 - (difficulty - 1) * 90
 /** Tyle przed wybuchem pola, na które poleci piana, robią się czerwone. */
 export const warning = (difficulty: number) => 1500 - (difficulty - 1) * 110
 /** Przejście o jedno pole. */
-export const stepMs = (boots: number, handicap = 0) => Math.round((215 - boots * 30) * (1 + handicap * 0.3))
+export const stepMs = (boots: number, handicap = 0) => Math.round((195 - boots * 25) * (1 + handicap * 0.3))
 export const floodAt = (difficulty: number, ring: number) =>
   PLAY_MS - 10_000 - (difficulty - 1) * 400 + ring * FLOOD_GAP_MS
 
 /** Na którym polu ktoś jest w danej chwili. W połowie przejścia jest już na następnym. */
 export function cellAt({ moves }: Pick<Runner, 'moves'>, time: number): number {
   const move = moves.findLast(({ at }) => at <= time) ?? moves[0]!
-  return time >= move.at + move.ms / 2 ? move.to : move.from
+  return along(move, time) >= 0.5 ? move.to : move.from
 }
+
+/** Jaka część przejścia jest już za graczem, od 0 do 1. */
+export const along = ({ at, ms, skip }: Move, time: number) =>
+  ms ? Math.max(0, Math.min(1, skip + (time - at) / ms)) : 1
 
 type Field = Pick<State, 'crates' | 'bottles' | 'rings'>
 export const isWall = (cell: number, rings: number) => cell < 0 || isStool(cell) || ringOf(cell) < rings
@@ -201,7 +215,7 @@ function knock(state: State, id: string, at: number, cell: number, moved: boolea
   return change(state, id, ({ moves, warp }) => {
     const late = moves.at(-1)!.at > at
     return {
-      moves: [{ at, ms: 0, from: cell, to: cell }],
+      moves: [{ at, ms: 0, from: cell, to: cell, skip: 0 }],
       // Telefon sam przewiduje oblanie, więc przestawiamy go tylko wtedy, gdy zdążył pobiec dalej.
       warp: warp + (late || moved ? 1 : 0),
       stunUntil: at + STUN_MS,
@@ -282,7 +296,7 @@ export const server = {
       runners: players.map(({ id, team }, i) => ({
         id,
         team,
-        moves: [{ at: 0, ms: 0, from: starts[i]!, to: starts[i]! }],
+        moves: [{ at: 0, ms: 0, from: starts[i]!, to: starts[i]!, skip: 0 }],
         warp: 0,
         range: 2,
         bottles: 1,
@@ -306,7 +320,7 @@ export const server = {
     const state = raw as State
     if (state.overAt !== null || typeof input !== 'object' || input === null) return state
     const runner = state.runners.find(({ id }) => id === playerId)
-    const { at, to, ms, drop } = input as { at?: unknown; to?: unknown; ms?: unknown; drop?: unknown }
+    const { at, to, ms, drop, skip } = input as { at?: unknown; to?: unknown; ms?: unknown; drop?: unknown; skip?: unknown }
     if (!runner || !Number.isFinite(at)) return state
     const last = runner.moves.at(-1)!
     // Liczy się chwila na telefonie gracza, ale cofnąć się można tylko o czas podróży przez sieć.
@@ -328,7 +342,9 @@ export const server = {
     if (far(last.to, target) !== 1 || isWall(target, state.rings) || state.crates.includes(target)) {
       return change(state, playerId, ({ warp }) => ({ warp: warp + 1 }))
     }
-    const move = { at: Math.max(last.at, when), ms: Math.max(90, Math.min(500, ms as number)), from: last.to, to: target }
+    // Zacząć w pół drogi można tylko przy zawracaniu.
+    const part = target === last.from && Number.isFinite(skip) ? Math.max(0, Math.min(1, skip as number)) : 0
+    const move = { at: Math.max(last.at, when), ms: Math.max(90, Math.min(500, ms as number)), from: last.to, to: target, skip: part }
     // Zostają ruchy z ostatniej sekundy i jeden wcześniejszy.
     const old = runner.moves.findLastIndex((one) => one.at <= state.time - 1000)
     return change(state, playerId, ({ moves }) => ({ moves: [...moves.slice(Math.max(0, old)), move] }))

@@ -56,7 +56,7 @@ export function bottleBot(id: string, random: () => number, care: number) {
     const ms = stepMs(me.boots)
     const go = (to: number) => {
       busyUntil = state.time + ms + random() * 60
-      return to === here ? state : server.input(state, id, { to, ms, at: state.time })
+      return to === here ? state : server.input(state, id, { to, ms, at: state.time, skip: 0 })
     }
     const danger = dangerOf(state)
     if (danger.has(here)) {

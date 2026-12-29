@@ -34,7 +34,7 @@ function empty(places: [x: number, y: number][], teams?: number): State {
   const state = server.init(group(places.length, teams), 1, 1)
   const runners = state.runners.map((runner, i) => {
     const cell = cellOf(...places[i]!)
-    return { ...runner, moves: [{ at: 0, ms: 0, from: cell, to: cell }] }
+    return { ...runner, moves: [{ at: 0, ms: 0, from: cell, to: cell, skip: 0 }] }
   })
   return { ...state, runners, crates: [], loot: {} }
 }
@@ -113,6 +113,18 @@ test('butelka odpala butelkę, skrzynka daje punkt i nagrodę, a limit butelek d
   expect(state.crates).toEqual([])
   expect(state.powers).toEqual([{ cell: crate, kind: 'buty' }])
   expect(state.runners[1]!.points).toBe(1)
+})
+
+test('można zawrócić w pół kroku, ale nie da się przeskoczyć na dalsze pole', () => {
+  const start = run(empty([[0, 0], [8, 10]]), 300)
+  const step = (state: State, to: number, at: number, skip: number) => server.input(state, 'p0', { to, ms: 200, at, skip })
+  // Po 60 ms z 200 zawraca: do startu brakuje mu tylko tych 60 ms.
+  let state = run(step(start, cellOf(1, 0), 300, 0), 50)
+  state = step(state, cellOf(0, 0), 350, 0.75)
+  const { moves } = state.runners[0]!
+  for (const at of [300, 340, 350, 390]) expect(cellAt({ moves }, at)).toBe(cellOf(0, 0))
+  // Bez zawracania droga zawsze liczy się od początku.
+  expect(step(start, cellOf(1, 0), 300, 1).runners[0]!.moves.at(-1)!.skip).toBe(0)
 })
 
 test('zły ruch cofa telefon na miejsce z serwera, a śmieci nic nie zmieniają', () => {
