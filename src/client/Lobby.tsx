@@ -2,6 +2,8 @@ import { useRoomState } from '@colyseus/react'
 import { COLORS, MAX_PLAYERS, MIN_PLAYERS } from '../shared/config.ts'
 import { hostOf } from '../shared/actions.ts'
 import { DEFAULT_SETTINGS } from '../shared/settings.ts'
+import { isBot } from '../shared/dev.ts'
+import { tapForDev } from './dev/wejscie.ts'
 import { Avatar } from './Game.tsx'
 import { QrCode } from './QrCode.tsx'
 import { leaveRoom, roomUrl, send, type GameConnection } from './session.ts'
@@ -22,7 +24,7 @@ export function Lobby({ room }: { room: GameConnection }) {
         <QrCode text={roomUrl(room.roomId)} />
         <div>
           <p>Kod pokoju</p>
-          <h1 className="roomCode">{room.roomId}</h1>
+          <h1 className="roomCode" onClick={tapForDev}>{room.roomId}</h1>
         </div>
       </div>
 
@@ -34,7 +36,7 @@ export function Lobby({ room }: { room: GameConnection }) {
           <li key={id} className={player.sessionId ? '' : 'away'}>
             <Avatar player={player} mood={player.sessionId ? 'ok' : 'scared'} />
             <span className="name">{player.name}</span>
-            <small>{!player.sessionId ? 'rozłączony' : player.noAlcohol ? 'bez alkoholu' : ''}</small>
+            <small>{!player.sessionId ? 'rozłączony' : isBot(player.sessionId) ? 'udawany' : player.noAlcohol ? 'bez alkoholu' : ''}</small>
           </li>
         ))}
         {Array.from({ length: Math.max(0, Math.min(4, MAX_PLAYERS) - players.length) }, (_, i) => (
