@@ -14,6 +14,7 @@ export const AUTHORS: Record<string, string> = {
   noc: 'Konrad',
   wozkowisko: 'Konrad',
   bijatyka: 'Konrad',
+  moje: 'Konrad',
   wieza: 'Michał',
   lina: 'Michał',
   barman: 'Michał',
