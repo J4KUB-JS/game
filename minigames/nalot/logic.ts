@@ -8,14 +8,16 @@ const FINALE_MS = 2800
 export const BOSS_AT = 29_000
 
 /** Sala w kratkach. Zero to lewy górny róg. */
-export const WIDTH = 9
-export const HEIGHT = 12
+export const WIDTH = 10.5
+export const HEIGHT = 14
 export const STEP_MS = 1000 / 60
 const DT = 1 / 60
 
-const WALK = 3.5
-export const HERO = 0.34
-const SHOT_SPEED = 11
+const WALK = 5.4
+export const HERO = 0.3
+const SHOT_SPEED = 15
+/** Jak szeroko, w radianach w każdą stronę, strzał sam szuka celu przed postacią. */
+const HELP = 0.6
 const SHOT = 0.15
 /** Tyle leży po ugryzieniu, a potem jeszcze chwilę nic go nie ruszy. */
 export const DOWN_MS = 1100
@@ -32,7 +34,7 @@ export const KINDS: Record<Kind, { size: number; speed: number; hp: number; poin
   karaluch: { size: 0.34, speed: 1.35, hp: 1, points: 1 },
   mucha: { size: 0.3, speed: 2.1, hp: 1, points: 2 },
   szczur: { size: 0.48, speed: 1.05, hp: 4, points: 4 },
-  krol: { size: 0.95, speed: 0.85, hp: 26, points: 25 },
+  krol: { size: 0.95, speed: 0.85, hp: 34, points: 25 },
 }
 export type Power = 'trojka' | 'wiatrak' | 'seria' | 'fala'
 const POWERS: Power[] = ['trojka', 'wiatrak', 'seria', 'fala']
@@ -48,9 +50,9 @@ export const DOORS = [
 /** Okrągłe stoły i beczki: zasłaniają i przed strzałem, i przed szkodnikiem. */
 export interface Table { x: number; y: number; r: number }
 const ROOMS: Table[][] = [
-  [{ x: 2.2, y: 3, r: 0.75 }, { x: 6.8, y: 9, r: 0.75 }],
-  [{ x: 2, y: 9.2, r: 0.6 }, { x: 7, y: 9.2, r: 0.6 }, { x: 4.5, y: 3, r: 0.75 }],
-  [{ x: 2, y: 2.6, r: 0.6 }, { x: 7, y: 2.6, r: 0.6 }, { x: 2, y: 9.4, r: 0.6 }, { x: 7, y: 9.4, r: 0.6 }],
+  [{ x: 2.4, y: 3.4, r: 0.7 }, { x: 8.1, y: 10.6, r: 0.7 }],
+  [{ x: 2.3, y: 10.6, r: 0.6 }, { x: 8.2, y: 10.6, r: 0.6 }, { x: 5.25, y: 3.4, r: 0.7 }],
+  [{ x: 8.1, y: 3.4, r: 0.7 }, { x: 2.4, y: 10.6, r: 0.7 }],
 ]
 export const roomOf = (seed: number) => ROOMS[Math.abs(Math.floor(seed)) % ROOMS.length]!
 
@@ -69,14 +71,14 @@ export function planOf(difficulty: number, seed: number): Spawn[] {
     last = door
     const dice = random()
     const kind: Kind = part > 0.3 && dice < 0.16 + hard * 0.14 ? 'szczur' : part > 0.12 && dice < 0.42 + hard * 0.1 ? 'mucha' : 'karaluch'
-    const many = kind === 'szczur' ? 1 : 1 + Math.floor(random() * (1.7 + hard * 1.5 + part * 1.5))
+    const many = kind === 'szczur' ? 1 : 1 + Math.floor(random() * (1.8 + hard * 2 + part * 1.8))
     for (let i = 0; i < many; i++) {
       count++
       // Co dziewiąty niesie wzmocnienie. Kolejność losuje ziarno, a pierwsze jest szybko.
       const power = count % 9 === 4 ? POWERS[Math.floor(random() * POWERS.length)] : undefined
       plan.push({ at: at + i * 260, door, kind, shift: (random() - 0.5) * 0.9, ...(power ? { power } : {}) })
     }
-    at += (1900 - hard * 620) * (1 - part * 0.42) * (0.8 + random() * 0.4)
+    at += (1500 - hard * 520) * (1 - part * 0.42) * (0.8 + random() * 0.4)
   }
   plan.push({ at: BOSS_AT, door: 0, kind: 'krol', shift: 0 })
   return plan.sort((a, b) => a.at - b.at)
@@ -105,6 +107,9 @@ export interface World {
   x: number
   y: number
   angle: number
+  /** Dokąd naprawdę leci korek i w kogo, gdy ktoś jest przed postacią. */
+  aim: number
+  target: number | null
   /** Strzela dopiero od pierwszego dotknięcia, żeby bezczynny niczego nie ugrał. */
   awake: boolean
   walking: boolean
@@ -132,9 +137,9 @@ export type Event =
   | { type: 'power'; x: number; y: number; power: Power }
 
 export const newWorld = (difficulty: number, handicap: number, seed: number): World => ({
-  time: 0, x: WIDTH / 2, y: HEIGHT / 2, angle: -Math.PI / 2, awake: false, walking: false, downUntil: 0, safeUntil: 0, nextShot: 0, power: null, powerUntil: 0,
+  time: 0, x: WIDTH / 2, y: HEIGHT / 2, angle: -Math.PI / 2, aim: -Math.PI / 2, target: null, awake: false, walking: false, downUntil: 0, safeUntil: 0, nextShot: 0, power: null, powerUntil: 0,
   enemies: [], shots: [], drops: [], score: 0, chain: 0, plan: planOf(difficulty, seed), next: 0, tables: roomOf(seed),
-  pace: (0.94 + difficulty * 0.045) * (1 + handicap * 0.18),
+  pace: (1.05 + difficulty * 0.085) * (1 + handicap * 0.18),
 })
 
 /** Różnica kątów od -π do π. */
@@ -176,19 +181,25 @@ export function step(world: World, stick: Stick): Event[] {
   }
   if (world.power && time > world.powerUntil) world.power = null
 
-  // Strzał sam trafia w to, w co się prawie celuje: palec nie jest myszką.
+  // Kciuk nie jest myszką: wystarczy patrzeć mniej więcej w stronę szkodnika. Bliższy i bardziej na wprost ma pierwszeństwo.
+  world.aim = world.angle
+  world.target = null
+  let best = Infinity
+  for (const enemy of world.enemies) {
+    const [dx, dy] = [enemy.x - world.x, enemy.y - world.y]
+    const far = Math.hypot(dx, dy)
+    const angle = Math.atan2(dy, dx)
+    const off = Math.abs(turn(world.angle, angle))
+    const value = off * 4 + far * 0.5
+    // Tuż obok pomaga szerzej, bo tam jeden krok zmienia cały kąt.
+    if (off > (far < 2 ? HELP * 1.6 : HELP) || far > 9 || value >= best) continue
+    best = value
+    world.aim = angle
+    world.target = enemy.id
+  }
   if (world.awake && !down && time >= world.nextShot) {
-    world.nextShot = time + (world.power === 'seria' ? 95 : 215)
-    let angle = world.angle
-    let near = 0.24
-    for (const enemy of world.enemies) {
-      const [dx, dy] = [enemy.x - world.x, enemy.y - world.y]
-      const off = Math.abs(turn(world.angle, Math.atan2(dy, dx)))
-      if (off < near && Math.hypot(dx, dy) < 8) {
-        near = off
-        angle = Math.atan2(dy, dx)
-      }
-    }
+    world.nextShot = time + (world.power === 'seria' ? 85 : 180)
+    const angle = world.aim
     const spread = world.power === 'trojka' ? [-0.26, 0, 0.26] : world.power === 'wiatrak' ? Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4) : [0]
     for (const extra of spread) {
       const [cos, sin] = [Math.cos(angle + extra), Math.sin(angle + extra)]
@@ -316,7 +327,7 @@ export function step(world: World, stick: Stick): Event[] {
 
   // Ugryzienie
   if (time > world.safeUntil) {
-    const biter = world.enemies.find((enemy) => Math.hypot(enemy.x - world.x, enemy.y - world.y) < KINDS[enemy.kind].size * 0.8 + HERO * 0.75)
+    const biter = world.enemies.find((enemy) => Math.hypot(enemy.x - world.x, enemy.y - world.y) < KINDS[enemy.kind].size * 0.6 + HERO * 0.6)
     if (biter) {
       world.downUntil = time + DOWN_MS
       world.safeUntil = time + SAFE_MS

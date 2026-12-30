@@ -15,9 +15,9 @@ import css from './nalot.module.css'
 const RIM = 0.62
 const SEND_MS = 120
 /** Kciuk, w pikselach: od kiedy obraca, od kiedy idzie i jak daleko od środka gałki może być. */
-const AIM = 6
-const GO = 20
-const REACH = 34
+const AIM = 3
+const GO = 9
+const REACH = 24
 const NAMES: Record<Power, string> = { trojka: 'Potrójny strzał!', wiatrak: 'Wiatrak!', seria: 'Seria!', fala: 'Bum!' }
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -207,9 +207,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       }
       if (gun.current) {
         const far = 0.42 - kick * 0.16
-        gun.current.style.transform = `translate(${(world.x + Math.cos(world.angle) * far) * unit}px, ${(world.y + 0.08 + Math.sin(world.angle) * far) * unit}px) rotate(${world.angle}rad) scaleY(${Math.cos(world.angle) < 0 ? -1 : 1})`
+        gun.current.style.transform = `translate(${(world.x + Math.cos(world.aim) * far) * unit}px, ${(world.y + 0.08 + Math.sin(world.aim) * far) * unit}px) rotate(${world.aim}rad) scaleY(${Math.cos(world.aim) < 0 ? -1 : 1})`
         gun.current.style.visibility = isDown ? 'hidden' : 'visible'
-        gun.current.style.zIndex = Math.sin(world.angle) < -0.3 ? '1' : '3'
+        gun.current.style.zIndex = Math.sin(world.aim) < -0.3 ? '1' : '3'
       }
       if (power.current) {
         power.current.style.visibility = world.power ? 'visible' : 'hidden'
@@ -260,7 +260,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       if (world.awake && !isDown) {
         for (let i = 0; i < 4; i++) {
           ctx.globalAlpha = 0.5 - i * 0.1
-          disc(world.x + Math.cos(world.angle) * (1.25 + i * 0.42), world.y + Math.sin(world.angle) * (1.25 + i * 0.42), 0.055, 0.055, '#fff')
+          disc(world.x + Math.cos(world.aim) * (1.25 + i * 0.42), world.y + Math.sin(world.aim) * (1.25 + i * 0.42), 0.055, 0.055, '#fff')
         }
         ctx.globalAlpha = 1
       }
@@ -280,6 +280,22 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         const tremble = angry ? Math.sin(now / 12) * 0.07 : 0
         put(time - enemy.hurt < 60 ? pictures.white[enemy.kind] : pictures.enemy[enemy.kind][beat]!, enemy.x + tremble, enemy.y, enemy.angle, angry ? 1.08 : 1)
         if (enemy.power) put(pictures.badge[enemy.power], enemy.x, enemy.y - 0.75, 0, 0.6)
+      }
+      // Celownik na tym, w kogo poleci korek.
+      const target = world.awake && !isDown ? world.enemies.find(({ id }) => id === world.target) : undefined
+      if (target) {
+        const far = KINDS[target.kind].size + 0.2
+        for (const [width, color] of [[0.15, '#17120e'], [0.07, '#fff']] as const) {
+          ctx.lineWidth = width
+          ctx.strokeStyle = color
+          ctx.beginPath()
+          for (let i = 0; i < 4; i++) {
+            const angle = (i / 4) * 2 * Math.PI + time / 500
+            ctx.moveTo(target.x + Math.cos(angle) * far, target.y + Math.sin(angle) * far)
+            ctx.arc(target.x, target.y, far, angle, angle + 0.8)
+          }
+          ctx.stroke()
+        }
       }
       for (const shot of world.shots) {
         const angle = Math.atan2(shot.vy, shot.vx)

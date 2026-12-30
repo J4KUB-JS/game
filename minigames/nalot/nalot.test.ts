@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { MinigamePlayer } from '../../src/shared/minigame.ts'
 import { seededRandom } from '../../src/shared/random.ts'
 import { pilot, raidBot } from './bots.ts'
-import { DURATION_MS, KINDS, PLAY_MS, STEP_MS, TOP, multiplierOf, newWorld, planOf, server, step, type Event, type Kind, type State, type Stick, type World } from './logic.ts'
+import { DURATION_MS, HEIGHT, KINDS, PLAY_MS, STEP_MS, TOP, WIDTH, multiplierOf, newWorld, planOf, server, step, type Event, type Kind, type State, type Stick, type World } from './logic.ts'
 
 const players = (count: number, team = (i: number) => i): MinigamePlayer[] =>
   Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `G${i}`, bg: '#000', ink: '#fff', team: team(i) }))
@@ -29,6 +29,16 @@ test('idzie i strzela tam, gdzie patrzy, a lekki kciuk tylko obraca', () => {
   const before = world.x
   expect(run(world, 500).filter(({ type }) => type === 'shot').length).toBeGreaterThan(1)
   expect(world.x).toBe(before)
+})
+
+test('strzał sam znajduje szkodnika mniej więcej na wprost, ale nie za plecami', () => {
+  const world = empty()
+  world.enemies.push(enemy('krol', world.x + 4, world.y + 1.6))
+  run(world, 100, { angle: 0, walk: false })
+  expect(world.target).toBe(1)
+  expect(world.aim).toBeGreaterThan(0.3)
+  run(world, 50, { angle: Math.PI, walk: false })
+  expect(world).toMatchObject({ target: null, aim: Math.PI })
 })
 
 test('trafienia dają punkty i mnożnik, a ugryzienie zeruje serię', () => {
@@ -68,7 +78,7 @@ test('kto gra, ma dużo więcej niż ten, kto tylko stuknie, a nikt nie wychodzi
     const world = newWorld(5, 0, seed)
     const think = pilot(seededRandom(seed), 260, 0.18)
     run(world, PLAY_MS, (now) => {
-      expect(Number.isFinite(now.x + now.y) && now.x > 0 && now.x < 9 && now.y > 0 && now.y < 12).toBe(true)
+      expect(Number.isFinite(now.x + now.y) && now.x > 0 && now.x < WIDTH && now.y > 0 && now.y < HEIGHT).toBe(true)
       return think(now)
     })
     played += world.score
