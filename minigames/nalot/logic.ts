@@ -17,7 +17,7 @@ const WALK = 5.4
 export const HERO = 0.3
 const SHOT_SPEED = 15
 /** Jak szeroko, w radianach w każdą stronę, strzał sam szuka celu przed postacią. */
-const HELP = 0.6
+const HELP = 0.5
 const SHOT = 0.15
 /** Tyle leży po ugryzieniu, a potem jeszcze chwilę nic go nie ruszy. */
 export const DOWN_MS = 1100
@@ -89,11 +89,11 @@ export function planOf(difficulty: number, seed: number): Spawn[] {
     const many = kind === 'szczur' ? 1 : 1 + Math.floor(random() * (1.8 + hard * 2 + part * 1.8))
     for (let i = 0; i < many; i++) {
       count++
-      // Co ósmy niesie wzmocnienie, a pierwsze jest szybko.
-      const power = count % 8 === 4 ? deal() : undefined
+      // Co dziesiąty niesie wzmocnienie, a pierwsze jest szybko.
+      const power = count % 10 === 4 ? deal() : undefined
       plan.push({ at: at + i * 260, door, kind, shift: (random() - 0.5) * 0.9, ...(power ? { power } : {}) })
     }
-    at += (1500 - hard * 520) * (1 - part * 0.42) * (0.8 + random() * 0.4)
+    at += (1280 - hard * 420) * (1 - part * 0.42) * (0.8 + random() * 0.4)
   }
   // Tuż za królem idzie ktoś ze wzmocnieniem na niego.
   plan.push({ at: BOSS_AT, door: 1, kind: 'krol', shift: 0 }, { at: BOSS_AT + 1200, door: 3, kind: 'karaluch', shift: 0, power: random() < 0.5 ? 'seria' : 'przebicie' })
@@ -161,7 +161,7 @@ export type Event =
 export const newWorld = (difficulty: number, handicap: number, seed: number): World => ({
   time: 0, x: WIDTH / 2, y: HEIGHT / 2, angle: -Math.PI / 2, aim: -Math.PI / 2, target: null, awake: false, walking: false, downUntil: 0, safeUntil: 0, nextShot: 0, power: null, powerUntil: 0, shield: false, iceUntil: 0, helperUntil: 0, helperShot: 0,
   enemies: [], shots: [], drops: [], score: 0, chain: 0, plan: planOf(difficulty, seed), next: 0, tables: roomOf(seed),
-  pace: (1.05 + difficulty * 0.085) * (1 + handicap * 0.18),
+  pace: (1.15 + difficulty * 0.15) * (1 + handicap * 0.18),
 })
 
 /** Różnica kątów od -π do π. */
