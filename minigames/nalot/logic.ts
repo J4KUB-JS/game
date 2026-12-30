@@ -1,0 +1,399 @@
+import type { MinigamePlayer, SharedLogic } from '../../src/shared/minigame.ts'
+import { seededRandom } from '../../src/shared/random.ts'
+
+export const DURATION_MS = 49_000
+export const PLAY_MS = 45_000
+const FINALE_MS = 2800
+/** Kiedy wchodzi szef. */
+export const BOSS_AT = 29_000
+
+/** Sala w kratkach. Zero to lewy górny róg. */
+export const WIDTH = 9
+export const HEIGHT = 12
+export const STEP_MS = 1000 / 60
+const DT = 1 / 60
+
+const WALK = 3.5
+export const HERO = 0.34
+const SHOT_SPEED = 11
+const SHOT = 0.15
+/** Tyle leży po ugryzieniu, a potem jeszcze chwilę nic go nie ruszy. */
+export const DOWN_MS = 1100
+const SAFE_MS = 2300
+export const POWER_MS = 6000
+const DROP_MS = 8000
+/** Co tyle trafień bez ugryzienia rośnie mnożnik. */
+export const CHAIN = 8
+export const TOP = 5
+export const multiplierOf = (chain: number) => Math.min(TOP, 1 + Math.floor(chain / CHAIN))
+
+export type Kind = 'karaluch' | 'mucha' | 'szczur' | 'krol'
+export const KINDS: Record<Kind, { size: number; speed: number; hp: number; points: number }> = {
+  karaluch: { size: 0.34, speed: 1.35, hp: 1, points: 1 },
+  mucha: { size: 0.3, speed: 2.1, hp: 1, points: 2 },
+  szczur: { size: 0.48, speed: 1.05, hp: 4, points: 4 },
+  krol: { size: 0.95, speed: 0.85, hp: 26, points: 25 },
+}
+export type Power = 'trojka' | 'wiatrak' | 'seria' | 'fala'
+const POWERS: Power[] = ['trojka', 'wiatrak', 'seria', 'fala']
+
+/** Cztery wejścia: góra, prawo, dół, lewo. `x` i `y` to miejsce tuż za progiem. */
+export const DOORS = [
+  { x: WIDTH / 2, y: -0.9, dx: 0, dy: 1 },
+  { x: WIDTH + 0.9, y: HEIGHT / 2, dx: -1, dy: 0 },
+  { x: WIDTH / 2, y: HEIGHT + 0.9, dx: 0, dy: -1 },
+  { x: -0.9, y: HEIGHT / 2, dx: 1, dy: 0 },
+]
+
+/** Okrągłe stoły i beczki: zasłaniają i przed strzałem, i przed szkodnikiem. */
+export interface Table { x: number; y: number; r: number }
+const ROOMS: Table[][] = [
+  [{ x: 2.2, y: 3, r: 0.75 }, { x: 6.8, y: 9, r: 0.75 }],
+  [{ x: 2, y: 9.2, r: 0.6 }, { x: 7, y: 9.2, r: 0.6 }, { x: 4.5, y: 3, r: 0.75 }],
+  [{ x: 2, y: 2.6, r: 0.6 }, { x: 7, y: 2.6, r: 0.6 }, { x: 2, y: 9.4, r: 0.6 }, { x: 7, y: 9.4, r: 0.6 }],
+]
+export const roomOf = (seed: number) => ROOMS[Math.abs(Math.floor(seed)) % ROOMS.length]!
+
+export interface Spawn { at: number; door: number; kind: Kind; shift: number; power?: Power }
+/** Kto, kiedy i którymi drzwiami. Zależy tylko od ziarna i trudności, więc każdy broni się przed tym samym. */
+export function planOf(difficulty: number, seed: number): Spawn[] {
+  const random = seededRandom(seed)
+  const plan: Spawn[] = []
+  const hard = (difficulty - 1) / 9
+  let count = 0
+  let last = -1
+  for (let at = 900; at < PLAY_MS - 2500; ) {
+    const part = at / PLAY_MS
+    let door = Math.floor(random() * 4)
+    if (door === last) door = (door + 1 + Math.floor(random() * 3)) % 4
+    last = door
+    const dice = random()
+    const kind: Kind = part > 0.3 && dice < 0.16 + hard * 0.14 ? 'szczur' : part > 0.12 && dice < 0.42 + hard * 0.1 ? 'mucha' : 'karaluch'
+    const many = kind === 'szczur' ? 1 : 1 + Math.floor(random() * (1.7 + hard * 1.5 + part * 1.5))
+    for (let i = 0; i < many; i++) {
+      count++
+      // Co dziewiąty niesie wzmocnienie. Kolejność losuje ziarno, a pierwsze jest szybko.
+      const power = count % 9 === 4 ? POWERS[Math.floor(random() * POWERS.length)] : undefined
+      plan.push({ at: at + i * 260, door, kind, shift: (random() - 0.5) * 0.9, ...(power ? { power } : {}) })
+    }
+    at += (1900 - hard * 620) * (1 - part * 0.42) * (0.8 + random() * 0.4)
+  }
+  plan.push({ at: BOSS_AT, door: 0, kind: 'krol', shift: 0 })
+  return plan.sort((a, b) => a.at - b.at)
+}
+
+export interface Enemy {
+  id: number
+  kind: Kind
+  x: number
+  y: number
+  angle: number
+  hp: number
+  /** Czy przeszedł już przez próg. */
+  inside: boolean
+  door: number
+  power?: Power
+  /** Od kiedy żyje i kiedy ostatnio dostał, w ms. */
+  born: number
+  hurt: number
+  /** Odrzut. */
+  px: number
+  py: number
+}
+export interface World {
+  time: number
+  x: number
+  y: number
+  angle: number
+  /** Strzela dopiero od pierwszego dotknięcia, żeby bezczynny niczego nie ugrał. */
+  awake: boolean
+  walking: boolean
+  downUntil: number
+  safeUntil: number
+  nextShot: number
+  power: Power | null
+  powerUntil: number
+  enemies: Enemy[]
+  shots: { x: number; y: number; vx: number; vy: number }[]
+  drops: { x: number; y: number; power: Power; until: number }[]
+  score: number
+  chain: number
+  plan: Spawn[]
+  next: number
+  tables: Table[]
+  /** O ile szybsze są szkodniki. */
+  pace: number
+}
+/** Dokąd patrzy kciuk (null: nic nie zmienia) i czy ma iść. */
+export interface Stick { angle: number | null; walk: boolean }
+export type Event =
+  | { type: 'shot' | 'boom' | 'boss' | 'hurt' | 'block'; x: number; y: number }
+  | { type: 'hit' | 'kill' | 'flee'; x: number; y: number; kind: Kind; points: number }
+  | { type: 'power'; x: number; y: number; power: Power }
+
+export const newWorld = (difficulty: number, handicap: number, seed: number): World => ({
+  time: 0, x: WIDTH / 2, y: HEIGHT / 2, angle: -Math.PI / 2, awake: false, walking: false, downUntil: 0, safeUntil: 0, nextShot: 0, power: null, powerUntil: 0,
+  enemies: [], shots: [], drops: [], score: 0, chain: 0, plan: planOf(difficulty, seed), next: 0, tables: roomOf(seed),
+  pace: (0.94 + difficulty * 0.045) * (1 + handicap * 0.18),
+})
+
+/** Różnica kątów od -π do π. */
+export const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
+
+function pushOut(spot: { x: number; y: number }, size: number, tables: Table[]) {
+  for (const table of tables) {
+    const [dx, dy] = [spot.x - table.x, spot.y - table.y]
+    const far = Math.hypot(dx, dy) || 0.001
+    const need = table.r + size
+    if (far < need) {
+      spot.x = table.x + (dx / far) * need
+      spot.y = table.y + (dy / far) * need
+    }
+  }
+}
+
+/** Jeden krok, 60 na sekundę. Zmienia świat w miejscu i oddaje to, co widać i słychać. */
+export function step(world: World, stick: Stick): Event[] {
+  const events: Event[] = []
+  world.time += STEP_MS
+  const { time, tables } = world
+  const down = time < world.downUntil
+
+  // Gracz
+  world.walking = false
+  if (stick.angle !== null) world.awake = true
+  if (!down && stick.angle !== null) {
+    world.angle = stick.angle
+    if (stick.walk) {
+      world.walking = true
+      world.x += Math.cos(stick.angle) * WALK * DT
+      world.y += Math.sin(stick.angle) * WALK * DT
+      pushOut(world, HERO, tables)
+      world.x = clamp(world.x, HERO, WIDTH - HERO)
+      world.y = clamp(world.y, HERO, HEIGHT - HERO)
+    }
+  }
+  if (world.power && time > world.powerUntil) world.power = null
+
+  // Strzał sam trafia w to, w co się prawie celuje: palec nie jest myszką.
+  if (world.awake && !down && time >= world.nextShot) {
+    world.nextShot = time + (world.power === 'seria' ? 95 : 215)
+    let angle = world.angle
+    let near = 0.24
+    for (const enemy of world.enemies) {
+      const [dx, dy] = [enemy.x - world.x, enemy.y - world.y]
+      const off = Math.abs(turn(world.angle, Math.atan2(dy, dx)))
+      if (off < near && Math.hypot(dx, dy) < 8) {
+        near = off
+        angle = Math.atan2(dy, dx)
+      }
+    }
+    const spread = world.power === 'trojka' ? [-0.26, 0, 0.26] : world.power === 'wiatrak' ? Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4) : [0]
+    for (const extra of spread) {
+      const [cos, sin] = [Math.cos(angle + extra), Math.sin(angle + extra)]
+      world.shots.push({ x: world.x + cos * 0.5, y: world.y + sin * 0.5, vx: cos * SHOT_SPEED, vy: sin * SHOT_SPEED })
+    }
+    events.push({ type: 'shot', x: world.x, y: world.y })
+  }
+
+  // Wejścia
+  while (world.next < world.plan.length && world.plan[world.next]!.at <= time) {
+    const { door, kind, shift, power } = world.plan[world.next]!
+    const { x, y, dx, dy } = DOORS[door]!
+    world.enemies.push({
+      id: world.next++, kind, x: x + (dy ? shift : 0), y: y + (dx ? shift : 0), angle: Math.atan2(dy, dx), hp: KINDS[kind].hp,
+      inside: false, door, born: time, hurt: -999, px: 0, py: 0, ...(power ? { power } : {}),
+    })
+    if (kind === 'krol') events.push({ type: 'boss', x, y })
+  }
+
+  // Szkodniki
+  for (const enemy of world.enemies) {
+    const { size, speed } = KINDS[enemy.kind]
+    const age = time - enemy.born
+    let want = Math.atan2(world.y - enemy.y, world.x - enemy.x)
+    let pace = speed * world.pace
+    if (!enemy.inside) {
+      const { dx, dy } = DOORS[enemy.door]!
+      want = Math.atan2(dy, dx)
+      pace = Math.max(pace, 1.6)
+      enemy.inside = enemy.x > size && enemy.x < WIDTH - size && enemy.y > size && enemy.y < HEIGHT - size
+    } else if (down) pace *= -0.5
+    else if (enemy.kind === 'mucha') want += Math.sin(age / 210 + enemy.id) * 1.05
+    else if (enemy.kind === 'krol') {
+      // Staje, dygocze i szarżuje prosto tam, gdzie gracz był.
+      const phase = age % 3600
+      if (phase > 2300 && phase < 2900) pace = 0
+      if (phase >= 2900) {
+        want = enemy.angle
+        pace = 5.2
+      }
+    }
+    enemy.angle += clamp(turn(enemy.angle, want), -0.16, 0.16)
+    enemy.x += (Math.cos(want) * pace + enemy.px) * DT
+    enemy.y += (Math.sin(want) * pace + enemy.py) * DT
+    enemy.px *= 0.88
+    enemy.py *= 0.88
+    if (!enemy.inside) continue
+    if (enemy.kind !== 'mucha') {
+      // Idący prosto na stół obchodzi go bokiem.
+      for (const table of tables) {
+        const [dx, dy] = [enemy.x - table.x, enemy.y - table.y]
+        const far = Math.hypot(dx, dy)
+        if (far < table.r + size + 0.05) {
+          const side = Math.sin(want - Math.atan2(-dy, -dx)) >= 0 ? 1 : -1
+          enemy.x += ((dy / far) * side * Math.abs(pace) * DT) * 0.9
+          enemy.y += ((-dx / far) * side * Math.abs(pace) * DT) * 0.9
+        }
+      }
+      pushOut(enemy, size, tables)
+    }
+    enemy.x = clamp(enemy.x, size, WIDTH - size)
+    enemy.y = clamp(enemy.y, size, HEIGHT - size)
+  }
+  for (let i = 0; i < world.enemies.length; i++) {
+    for (let j = i + 1; j < world.enemies.length; j++) {
+      const [a, b] = [world.enemies[i]!, world.enemies[j]!]
+      const [dx, dy] = [b.x - a.x, b.y - a.y]
+      const far = Math.hypot(dx, dy) || 0.001
+      const lap = (KINDS[a.kind].size + KINDS[b.kind].size) * 0.9 - far
+      if (lap <= 0) continue
+      // Szefa nikt nie przepchnie.
+      const mine = a.kind === 'krol' ? 0 : b.kind === 'krol' ? 1 : 0.5
+      a.x -= (dx / far) * lap * mine * 0.4
+      a.y -= (dy / far) * lap * mine * 0.4
+      b.x += (dx / far) * lap * (1 - mine) * 0.4
+      b.y += (dy / far) * lap * (1 - mine) * 0.4
+    }
+  }
+
+  const strike = (enemy: Enemy, damage: number, angle: number) => {
+    enemy.hp -= damage
+    enemy.hurt = time
+    const kick = enemy.kind === 'krol' ? 0.6 : enemy.kind === 'szczur' ? 3 : 5
+    enemy.px += Math.cos(angle) * kick
+    enemy.py += Math.sin(angle) * kick
+    const { kind, x, y } = enemy
+    if (enemy.hp > 0) return events.push({ type: 'hit', x, y, kind, points: 0 })
+    const points = KINDS[kind].points * multiplierOf(world.chain)
+    world.score += points
+    world.chain++
+    if (enemy.power) world.drops.push({ x: clamp(x, 0.5, WIDTH - 0.5), y: clamp(y, 0.5, HEIGHT - 0.5), power: enemy.power, until: time + DROP_MS })
+    return events.push({ type: 'kill', x, y, kind, points })
+  }
+
+  // Korki
+  world.shots = world.shots.filter((shot) => {
+    shot.x += shot.vx * DT
+    shot.y += shot.vy * DT
+    if (shot.x < -0.6 || shot.x > WIDTH + 0.6 || shot.y < -0.6 || shot.y > HEIGHT + 0.6) return false
+    if (tables.some((table) => Math.hypot(shot.x - table.x, shot.y - table.y) < table.r)) {
+      events.push({ type: 'block', x: shot.x, y: shot.y })
+      return false
+    }
+    const enemy = world.enemies.find((one) => one.hp > 0 && Math.hypot(shot.x - one.x, shot.y - one.y) < KINDS[one.kind].size + SHOT)
+    if (!enemy) return true
+    strike(enemy, 1, Math.atan2(shot.vy, shot.vx))
+    return false
+  })
+
+  // Wzmocnienia
+  world.drops = world.drops.filter((drop) => {
+    if (time > drop.until) return false
+    if (down || Math.hypot(drop.x - world.x, drop.y - world.y) > HERO + 0.45) return true
+    events.push({ type: 'power', x: drop.x, y: drop.y, power: drop.power })
+    if (drop.power === 'fala') {
+      events.push({ type: 'boom', x: world.x, y: world.y })
+      for (const enemy of world.enemies) if (enemy.inside && enemy.hp > 0) strike(enemy, 10, Math.atan2(enemy.y - world.y, enemy.x - world.x))
+    } else {
+      world.power = drop.power
+      world.powerUntil = time + POWER_MS
+    }
+    return false
+  })
+  world.enemies = world.enemies.filter(({ hp }) => hp > 0)
+
+  // Ugryzienie
+  if (time > world.safeUntil) {
+    const biter = world.enemies.find((enemy) => Math.hypot(enemy.x - world.x, enemy.y - world.y) < KINDS[enemy.kind].size * 0.8 + HERO * 0.75)
+    if (biter) {
+      world.downUntil = time + DOWN_MS
+      world.safeUntil = time + SAFE_MS
+      world.chain = 0
+      world.power = null
+      events.push({ type: 'hurt', x: world.x, y: world.y })
+      // Sala się czyści, tylko bez punktów. Inaczej kto raz się pogubi, ten już się nie odkopie.
+      world.enemies = world.enemies.filter((enemy) => {
+        if (enemy.kind === 'krol') return true
+        events.push({ type: 'flee', x: enemy.x, y: enemy.y, kind: enemy.kind, points: 0 })
+        return false
+      })
+    }
+  }
+  return events
+}
+
+export interface Run {
+  id: string
+  team: number
+  score: number
+  /** Kiedy zdobył ostatni punkt: przy remisie wygrywa ten, kto był szybszy. */
+  at: number
+  chain: number
+  down: boolean
+  /** Znak telefonu, który tym steruje. */
+  key: number
+}
+export interface State {
+  time: number
+  difficulty: number
+  seed: number
+  runs: Run[]
+  over: boolean
+}
+export type Input = Pick<Run, 'score' | 'chain' | 'down' | 'key'>
+
+export const teamScore = (runs: Run[], team: number) => runs.reduce((sum, run) => sum + (run.team === team ? run.score : 0), 0)
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
+
+let cached: { key: string; plan: Spawn[] } | null = null
+/** Najwięcej, ile dało się dotąd ustrzelić, z najwyższym mnożnikiem. */
+export function mostAt({ difficulty, seed, time }: Pick<State, 'difficulty' | 'seed' | 'time'>) {
+  const key = `${difficulty}/${seed}`
+  if (cached?.key !== key) cached = { key, plan: planOf(difficulty, seed) }
+  return cached.plan.reduce((sum, { at, kind }) => sum + (at <= time + 700 ? KINDS[kind].points * TOP : 0), 0)
+}
+
+export const server = {
+  init(players: MinigamePlayer[], difficulty: number, seed: number): State {
+    return { time: 0, difficulty, seed, runs: players.map(({ id, team }) => ({ id, team, score: 0, at: 0, chain: 0, down: false, key: 0 })), over: false }
+  },
+
+  input(raw: unknown, playerId: string, input: unknown): State {
+    const state = raw as State
+    if (state.over || !input || typeof input !== 'object') return state
+    const { score, chain, down, key } = input as Record<string, unknown>
+    if (!isCount(score) || !isCount(chain) || !isCount(key)) return state
+    const fair = Math.floor(Math.min(score, mostAt(state)))
+    return {
+      ...state,
+      runs: state.runs.map((run) =>
+        run.id !== playerId ? run : { ...run, chain: Math.floor(chain), down: down === true, key, ...(fair > run.score ? { score: fair, at: state.time } : {}) },
+      ),
+    }
+  },
+
+  tick(raw: unknown, dtMs: number): State {
+    const state = raw as State
+    const time = state.time + dtMs
+    return { ...state, time, over: time >= PLAY_MS }
+  },
+
+  scores(raw: unknown): Record<string, number> | null {
+    const { time, runs } = raw as State
+    if (time < PLAY_MS + FINALE_MS) return null
+    const late = (team: number) => Math.max(...runs.filter((run) => run.team === team).map(({ at }) => at)) / (PLAY_MS * 2)
+    return Object.fromEntries(runs.map(({ id, team }) => [id, teamScore(runs, team) + (teamScore(runs, team) ? 0.5 * (1 - late(team)) : 0)]))
+  },
+} satisfies SharedLogic

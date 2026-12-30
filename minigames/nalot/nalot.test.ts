@@ -1,0 +1,102 @@
+import { expect, test } from 'vitest'
+import type { MinigamePlayer } from '../../src/shared/minigame.ts'
+import { seededRandom } from '../../src/shared/random.ts'
+import { pilot, raidBot } from './bots.ts'
+import { DURATION_MS, KINDS, PLAY_MS, STEP_MS, TOP, multiplierOf, newWorld, planOf, server, step, type Event, type Kind, type State, type Stick, type World } from './logic.ts'
+
+const players = (count: number, team = (i: number) => i): MinigamePlayer[] =>
+  Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `G${i}`, bg: '#000', ink: '#fff', team: team(i) }))
+const still: Stick = { angle: null, walk: false }
+/** Pusta sala bez stołów i fal. */
+const empty = (): World => ({ ...newWorld(5, 0, 1), plan: [], tables: [] })
+const enemy = (kind: Kind, x: number, y: number) => ({ id: 1, kind, x, y, angle: 0, hp: KINDS[kind].hp, inside: true, door: 0, born: 0, hurt: -999, px: 0, py: 0 })
+function run(world: World, ms: number, stick: Stick | ((world: World) => Stick) = still) {
+  const events: Event[] = []
+  for (let left = ms; left > 0; left -= STEP_MS) events.push(...step(world, typeof stick === 'function' ? stick(world) : stick))
+  return events
+}
+
+test('idzie i strzela tam, gdzie patrzy, a lekki kciuk tylko obraca', () => {
+  const world = empty()
+  expect(run(world, 500).some(({ type }) => type === 'shot')).toBe(false)
+  const { x, y } = world
+  run(world, 300, { angle: 0, walk: false })
+  expect(world).toMatchObject({ x, y, angle: 0 })
+  expect(world.shots.every(({ vx }) => vx > 0)).toBe(true)
+  run(world, 300, { angle: Math.PI, walk: true })
+  expect(world.x).toBeLessThan(x - 0.5)
+  // Po puszczeniu kciuka stoi i strzela dalej.
+  const before = world.x
+  expect(run(world, 500).filter(({ type }) => type === 'shot').length).toBeGreaterThan(1)
+  expect(world.x).toBe(before)
+})
+
+test('trafienia dają punkty i mnożnik, a ugryzienie zeruje serię', () => {
+  const world = empty()
+  for (let i = 0; i < 9; i++) {
+    world.enemies.push(enemy('karaluch', world.x + 3, world.y))
+    run(world, 700, { angle: 0, walk: false })
+  }
+  expect(world.chain).toBe(9)
+  expect(world.score).toBe(8 + 2)
+  world.enemies.push(enemy('szczur', world.x - 0.4, world.y))
+  expect(run(world, 100).some(({ type }) => type === 'hurt')).toBe(true)
+  expect(world.chain).toBe(0)
+  expect(world.enemies).toHaveLength(0)
+  expect(world.score).toBe(10)
+  expect(multiplierOf(999)).toBe(TOP)
+})
+
+test('fale zależą tylko od ziarna i trudności, a szef wchodzi raz', () => {
+  expect(planOf(5, 7)).toEqual(planOf(5, 7))
+  expect(planOf(5, 7)).not.toEqual(planOf(5, 8))
+  for (const difficulty of [1, 5, 10]) {
+    for (let seed = 0; seed < 10; seed++) {
+      const plan = planOf(difficulty, seed)
+      expect(plan.filter(({ kind }) => kind === 'krol')).toHaveLength(1)
+      expect(plan.filter(({ power }) => power).length).toBeGreaterThan(2)
+      expect(plan.every(({ at }) => at > 500 && at < PLAY_MS)).toBe(true)
+    }
+  }
+  expect(planOf(10, 1).length).toBeGreaterThan(planOf(1, 1).length * 1.4)
+  expect(newWorld(5, 1, 1).pace).toBeGreaterThan(newWorld(5, 0, 1).pace)
+})
+
+test('kto gra, ma dużo więcej niż ten, kto tylko stuknie, a nikt nie wychodzi poza salę', () => {
+  let [played, idle] = [0, 0]
+  for (let seed = 0; seed < 6; seed++) {
+    const world = newWorld(5, 0, seed)
+    const think = pilot(seededRandom(seed), 260, 0.18)
+    run(world, PLAY_MS, (now) => {
+      expect(Number.isFinite(now.x + now.y) && now.x > 0 && now.x < 9 && now.y > 0 && now.y < 12).toBe(true)
+      return think(now)
+    })
+    played += world.score
+    const lazy = newWorld(5, 0, seed)
+    run(lazy, PLAY_MS, (now) => (now.time < 200 ? { angle: 0, walk: false } : still))
+    idle += lazy.score
+  }
+  expect(played).toBeGreaterThan(idle * 4)
+})
+
+test('serwer nie przyjmuje śmieci ani wyniku ponad to, co weszło do sali', () => {
+  const start: State = { ...server.init(players(2), 5, 1), time: 3000 }
+  expect(server.input(start, 'p0', { score: 99999, chain: 0, down: false, key: 1 }).runs[0]!.score).toBeLessThan(100)
+  for (const bad of [null, 4, {}, { score: 5 }, { score: -1, chain: 0, key: 1 }, { score: NaN, chain: 0, key: 1 }]) expect(server.input(start, 'p0', bad)).toBe(start)
+})
+
+test('para sumuje punkty, przy remisie wygrywa szybszy, a gra kończy się na czas', () => {
+  let pair: State = { ...server.init(players(4, (i) => i % 2), 5, 1), time: 20_000 }
+  pair = server.input(pair, 'p0', { score: 10, chain: 1, down: false, key: 1 })
+  pair = server.input(server.tick(pair, 1000), 'p1', { score: 10, chain: 1, down: false, key: 2 })
+  const scores = server.scores({ ...pair, time: DURATION_MS })!
+  expect(scores.p0).toBe(scores.p2)
+  expect(scores.p0!).toBeGreaterThan(scores.p1!)
+  let state = server.init(players(2), 5, 3)
+  const bot = raidBot('p0', seededRandom(1), 0.8)
+  while (!server.scores(state)) state = server.tick(bot(state), 50)
+  expect(state.time).toBeLessThan(DURATION_MS)
+  expect(server.scores(state)!.p0!).toBeGreaterThan(20)
+  expect(server.scores(state)!.p1).toBe(0)
+  expect(JSON.parse(JSON.stringify(state))).toEqual(state)
+})

@@ -23,4 +23,5 @@ export const AUTHORS: Record<string, string> = {
   kawalek: 'Michał',
   szabla: 'Michał',
   kostka: 'Michał',
+  nalot: 'Michał',
 }

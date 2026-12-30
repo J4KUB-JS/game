@@ -185,6 +185,17 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="47" cy="56" r="5" fill="var(--blue)" />
     </>
   ),
+  nalot: (
+    <>
+      <path d="M20 44 12 40M19 51l-9 3M46 44l8-4M47 51l9 3M27 36l-5-8M39 36l5-8" fill="none" />
+      <ellipse cx="33" cy="48" rx="14" ry="12" fill="#ff8a3c" />
+      <path d="M33 42v17" />
+      <circle cx="27" cy="41" r="4.5" fill="#fff" />
+      <circle cx="39" cy="41" r="4.5" fill="#fff" />
+      <path d="M6 7h20q6 0 9 3h11v9H35q-3 3-9 3H6z" fill="#1f8f4d" />
+      <path d="M54 14h5" />
+    </>
+  ),
   zamowienie: (
     <>
       <path d="M13 6h38v52l-6-5-7 5-6-5-6 5-7-5-6 5Z" fill="#fff" />
