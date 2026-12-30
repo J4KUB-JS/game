@@ -121,7 +121,7 @@ const PICTURES: Record<Kind, (ctx: Ctx, frame: number) => void> = {
   },
 }
 
-export const POWER_COLOR: Record<Power, string> = { trojka: '#ff8a1f', wiatrak: '#21c8ff', seria: '#ff4fa0', fala: '#ffd21f' }
+export const POWER_COLOR: Record<Power, string> = { trojka: '#ff8a1f', wiatrak: '#21c8ff', seria: '#ff4fa0', fala: '#ffd21f', przebicie: '#8a5cff', tarcza: '#12a150', lod: '#7fdcff', pomocnik: '#ff6a3d' }
 function badge(ctx: Ctx, power: Power) {
   shape(ctx, '#fff', 0, () => oval(ctx, 0, 0, 0.47, 0.47))
   shape(ctx, POWER_COLOR[power], 0.075, () => oval(ctx, 0, 0, 0.4, 0.4))
@@ -144,6 +144,31 @@ function badge(ctx: Ctx, power: Power) {
           ctx.lineTo(0, y - 0.1)
           ctx.lineTo(0.16, y + 0.03)
         }
+      } else if (power === 'przebicie') {
+        ctx.moveTo(-0.25, 0)
+        ctx.lineTo(0.24, 0)
+        ctx.moveTo(0.1, -0.14)
+        ctx.lineTo(0.24, 0)
+        ctx.lineTo(0.1, 0.14)
+        ctx.moveTo(-0.06, -0.2)
+        ctx.lineTo(-0.06, 0.2)
+      } else if (power === 'tarcza') {
+        ctx.moveTo(0, -0.22)
+        ctx.lineTo(0.19, -0.14)
+        ctx.quadraticCurveTo(0.19, 0.13, 0, 0.23)
+        ctx.quadraticCurveTo(-0.19, 0.13, -0.19, -0.14)
+        ctx.closePath()
+      } else if (power === 'lod') {
+        for (let i = 0; i < 3; i++) {
+          const angle = (i / 3) * Math.PI + Math.PI / 2
+          ctx.moveTo(Math.cos(angle) * 0.25, Math.sin(angle) * 0.25)
+          ctx.lineTo(-Math.cos(angle) * 0.25, -Math.sin(angle) * 0.25)
+        }
+      } else if (power === 'pomocnik') {
+        ctx.moveTo(0, -0.2)
+        ctx.lineTo(0, 0.2)
+        ctx.moveTo(-0.2, 0)
+        ctx.lineTo(0.2, 0)
       } else {
         ctx.moveTo(-0.12, -0.1)
         ctx.lineTo(-0.12, 0.2)
@@ -161,7 +186,7 @@ function badge(ctx: Ctx, power: Power) {
 
 /** Obrazki rysują się raz, a w każdej klatce tylko się je stawia. */
 export function sprites(unit: number) {
-  const paint = (size: number, draw: (ctx: Ctx) => void, glow = false) => {
+  const paint = (size: number, draw: (ctx: Ctx) => void, glow = '') => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = Math.ceil(size * unit)
     const ctx = canvas.getContext('2d')!
@@ -170,9 +195,9 @@ export function sprites(unit: number) {
     ctx.lineJoin = ctx.lineCap = 'round'
     draw(ctx)
     if (glow) {
-      // Biały cień do mignięcia po trafieniu.
+      // Sama sylwetka w jednym kolorze: biała miga po trafieniu, a niebieska to lód.
       ctx.globalCompositeOperation = 'source-in'
-      ctx.fillStyle = '#fff'
+      ctx.fillStyle = glow
       ctx.fillRect(-size, -size, size * 2, size * 2)
     }
     return { canvas, size }
@@ -181,7 +206,17 @@ export function sprites(unit: number) {
   const room = (kind: Kind) => (kind === 'krol' ? 3.4 : 2)
   return {
     enemy: Object.fromEntries(kinds.map((kind) => [kind, [0, 1].map((frame) => paint(room(kind), (ctx) => PICTURES[kind](ctx, frame)))])) as Record<Kind, Picture[]>,
-    white: Object.fromEntries(kinds.map((kind) => [kind, paint(room(kind), (ctx) => PICTURES[kind](ctx, 0), true)])) as Record<Kind, Picture>,
+    white: Object.fromEntries(kinds.map((kind) => [kind, paint(room(kind), (ctx) => PICTURES[kind](ctx, 0), '#fff')])) as Record<Kind, Picture>,
+    ice: Object.fromEntries(kinds.map((kind) => [kind, paint(room(kind), (ctx) => PICTURES[kind](ctx, 0), '#9fe6ff')])) as Record<Kind, Picture>,
+    dark: Object.fromEntries(kinds.map((kind) => [kind, paint(room(kind), (ctx) => PICTURES[kind](ctx, 0), '#12081f')])) as Record<Kind, Picture>,
+    /** Mały kufel do pomocy. */
+    helper: paint(1, (ctx) => {
+      shape(ctx, null, 0.17, () => oval(ctx, 0.24, 0.05, 0.12, 0.12))
+      shape(ctx, null, 0.06, () => oval(ctx, 0.24, 0.05, 0.12, 0.12), '#ffb32e')
+      shape(ctx, '#ffb32e', 0.07, () => ctx.roundRect(-0.22, -0.18, 0.44, 0.44, 0.07))
+      shape(ctx, '#fff', 0.06, () => ctx.roundRect(-0.27, -0.3, 0.54, 0.18, 0.09))
+      for (const x of [-0.09, 0.09]) shape(ctx, '#17120e', 0, () => oval(ctx, x, 0.02, 0.045, 0.06))
+    }),
     badge: Object.fromEntries((Object.keys(POWER_COLOR) as Power[]).map((power) => [power, paint(1.1, (ctx) => badge(ctx, power))])) as Record<Power, Picture>,
     cork: paint(0.7, (ctx) => {
       shape(ctx, '#ffe0a8', 0.07, () => ctx.roundRect(-0.17, -0.11, 0.34, 0.22, 0.06))
@@ -198,6 +233,10 @@ export function drawRoom(ctx: Ctx, view: { left: number; top: number; right: num
   const tall = view.bottom - view.top
   ctx.fillStyle = '#331c55'
   ctx.fillRect(view.left, view.top, wide, tall)
+
+  // Tapeta w pasy
+  ctx.fillStyle = 'rgb(255 255 255 / 0.045)'
+  for (let x = Math.floor(view.left) - 1; x < view.right; x += 0.8) ctx.fillRect(x, view.top, 0.4, tall)
 
   // Podłoga
   for (let column = 0; column < WIDTH; column++) {
@@ -226,6 +265,34 @@ export function drawRoom(ctx: Ctx, view: { left: number; top: number; right: num
   ctx.fillStyle = lamp
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
+  // Dywan na środku
+  ctx.save()
+  ctx.translate(WIDTH / 2, HEIGHT / 2)
+  shape(ctx, 'rgb(10 5 25 / 0.3)', 0, () => ctx.roundRect(-2.35, -3.25, 4.8, 6.7, 0.5))
+  shape(ctx, '#7a3b8f', 0.08, () => ctx.roundRect(-2.4, -3.35, 4.8, 6.7, 0.5))
+  shape(ctx, null, 0.12, () => ctx.roundRect(-2.12, -3.07, 4.24, 6.14, 0.36), '#c98be0')
+  shape(ctx, '#6a3180', 0, () => ctx.roundRect(-1.85, -2.8, 3.7, 5.6, 0.25))
+  for (let row = -2; row <= 2; row++) {
+    for (let column = -1; column <= 1; column++) {
+      const size = (row + column) % 2 ? 0.2 : 0.36
+      shape(ctx, (row + column) % 2 ? '#8f4ba6' : '#7f3f96', 0, () => {
+        ctx.moveTo(column * 1.15, row * 1.1 - size)
+        ctx.lineTo(column * 1.15 + size, row * 1.1)
+        ctx.lineTo(column * 1.15, row * 1.1 + size)
+        ctx.lineTo(column * 1.15 - size, row * 1.1)
+      })
+    }
+  }
+  for (const side of [-1, 1]) {
+    shape(ctx, null, 0.07, () => {
+      for (let i = 0; i < 16; i++) {
+        ctx.moveTo(-2.1 + i * 0.28, side * 3.38)
+        ctx.lineTo(-2.1 + i * 0.28, side * 3.56)
+      }
+    }, '#e8c8f2')
+  }
+  ctx.restore()
+
   // Ściany: listwa dookoła, a w niej cztery przejścia
   shape(ctx, null, 0.62, () => ctx.rect(-0.25, -0.25, WIDTH + 0.5, HEIGHT + 0.5))
   shape(ctx, null, 0.46, () => ctx.rect(-0.25, -0.25, WIDTH + 0.5, HEIGHT + 0.5), '#a9662f')
@@ -238,12 +305,6 @@ export function drawRoom(ctx: Ctx, view: { left: number; top: number; right: num
     ctx.fillRect(-0.36, -0.95, 0.68, 1.9)
     for (const side of [-1, 1]) {
       shape(ctx, '#d08a48', 0.08, () => ctx.roundRect(-0.4, side * 1.02 - 0.13, 0.8, 0.26, 0.08))
-      // Uchylone skrzydła jak w saloonie
-      ctx.save()
-      ctx.translate(0.2, side * 0.9)
-      ctx.rotate(side * -0.45)
-      shape(ctx, '#ffb32e', 0.07, () => ctx.roundRect(-0.06, side > 0 ? -0.62 : 0, 0.15, 0.62, 0.04))
-      ctx.restore()
     }
     ctx.restore()
   }
@@ -266,6 +327,57 @@ export function drawRoom(ctx: Ctx, view: { left: number; top: number; right: num
     shape(ctx, '#fffaf0', 0.07, () => oval(ctx, x, y, size, size))
     shape(ctx, '#ffdf9a', 0, () => oval(ctx, x + size * 0.25, y + size * 0.25, size * 0.4, size * 0.3))
   }
+}
+
+/**
+ * Drzwi w ruchu. `open` od 0 do 1 i trochę dalej, bo skrzydła się bujają. Zanim ktoś wejdzie, z progu
+ * bije światło, a w ciemności świecą oczy.
+ */
+export function drawDoor(ctx: Ctx, index: number, open: number, waiting: number, boss: boolean, time: number) {
+  const { x, y, dx, dy } = DOORS[index]!
+  ctx.save()
+  ctx.translate(x + dx * 0.65, y + dy * 0.65)
+  ctx.rotate(Math.atan2(dy, dx))
+  const wide = Math.min(1, Math.max(0, open))
+  if (wide > 0.02) {
+    const far = boss ? 4.2 : 2.8
+    const light = ctx.createLinearGradient(0, 0, far, 0)
+    const color = boss ? '255 60 60' : '255 221 120'
+    light.addColorStop(0, `rgb(${color} / ${0.75 * wide})`)
+    light.addColorStop(1, `rgb(${color} / 0)`)
+    shape(ctx, light as unknown as string, 0, () => {
+      ctx.moveTo(-0.3, -0.85)
+      ctx.lineTo(far, -0.85 - far * 0.38 * wide)
+      ctx.lineTo(far, 0.85 + far * 0.38 * wide)
+      ctx.lineTo(-0.3, 0.85)
+    })
+  }
+  if (waiting && time % 900 > 90) {
+    const many = boss ? 1 : Math.min(3, waiting)
+    const size = boss ? 0.17 : 0.09
+    for (let i = 0; i < many; i++) {
+      const spot = (i - (many - 1) / 2) * 0.55
+      for (const side of [-1, 1]) {
+        shape(ctx, boss ? '#ff4f5e' : '#fff', 0, () => oval(ctx, -0.12, spot + side * size * 1.3, size, size))
+        shape(ctx, INK, 0, () => oval(ctx, -0.12 + size * 0.35, spot + side * size * 1.3, size * 0.45, size * 0.45))
+      }
+    }
+  }
+  for (const side of [-1, 1]) {
+    ctx.save()
+    ctx.translate(0.24, side * 0.9)
+    ctx.rotate(side * open * 1.3)
+    const top = side > 0 ? -0.86 : 0
+    shape(ctx, '#ffb32e', 0.075, () => ctx.roundRect(-0.1, top, 0.2, 0.86, 0.05))
+    shape(ctx, null, 0.04, () => {
+      for (const part of [0.22, 0.43, 0.64]) {
+        ctx.moveTo(-0.06, top + part)
+        ctx.lineTo(0.06, top + part)
+      }
+    }, '#a9662f')
+    ctx.restore()
+  }
+  ctx.restore()
 }
 
 export const SPLAT: Record<Kind, string> = { karaluch: '#ff8a3c', mucha: '#9d86ff', szczur: '#c3ccdd', krol: '#ffd21f' }

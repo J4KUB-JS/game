@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { MinigamePlayer } from '../../src/shared/minigame.ts'
 import { seededRandom } from '../../src/shared/random.ts'
 import { pilot, raidBot } from './bots.ts'
-import { DURATION_MS, HEIGHT, KINDS, PLAY_MS, STEP_MS, TOP, WIDTH, multiplierOf, newWorld, planOf, server, step, type Event, type Kind, type State, type Stick, type World } from './logic.ts'
+import { DURATION_MS, HEIGHT, KINDS, PLAY_MS, STEP_MS, TOP, WIDTH, kingMood, multiplierOf, newWorld, planOf, server, step, type Event, type Kind, type Power, type State, type Stick, type World } from './logic.ts'
 
 const players = (count: number, team = (i: number) => i): MinigamePlayer[] =>
   Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `G${i}`, bg: '#000', ink: '#fff', team: team(i) }))
@@ -55,6 +55,55 @@ test('trafienia dają punkty i mnożnik, a ugryzienie zeruje serię', () => {
   expect(world.enemies).toHaveLength(0)
   expect(world.score).toBe(10)
   expect(multiplierOf(999)).toBe(TOP)
+})
+
+test('wzmocnienia: tarcza, mróz, pomocnik i korek na wylot', () => {
+  const pick = (world: World, power: Power) => {
+    world.drops.push({ x: world.x, y: world.y, power, until: world.time + 5000 })
+    run(world, 20)
+  }
+  const shield = empty()
+  pick(shield, 'tarcza')
+  shield.chain = 9
+  shield.enemies.push(enemy('karaluch', shield.x + 0.2, shield.y))
+  expect(run(shield, 50).map(({ type }) => type)).toContain('shield')
+  expect(shield).toMatchObject({ chain: 9, shield: false, downUntil: 0 })
+
+  const ice = empty()
+  ice.enemies.push(enemy('karaluch', 1, 1))
+  pick(ice, 'lod')
+  const spot = ice.enemies[0]!.x
+  run(ice, 1000)
+  expect(ice.enemies[0]!.x).toBe(spot)
+  run(ice, 3500)
+  expect(ice.enemies[0]!.x).toBeGreaterThan(spot)
+
+  // Pomocnik strzela nawet wtedy, gdy gracz jeszcze nie ruszył.
+  const helper = empty()
+  helper.enemies.push(enemy('karaluch', 1.5, 1.5))
+  pick(helper, 'pomocnik')
+  run(helper, 2500)
+  expect(helper.score).toBe(1)
+
+  const pierce = empty()
+  pick(pierce, 'przebicie')
+  for (const x of [2, 2.8, 3.6]) pierce.enemies.push({ ...enemy('karaluch', pierce.x + x, pierce.y), id: x * 10 })
+  run(pierce, 400, { angle: 0, walk: false })
+  expect(pierce.score).toBe(3)
+})
+
+test('oszołomiony król obrywa podwójnie', () => {
+  const hit = (age: number) => {
+    const world = empty()
+    world.time = 10_000
+    world.enemies.push({ ...enemy('krol', world.x + 3, world.y), born: 10_000 - age })
+    const hits = run(world, 400, { angle: 0, walk: false }).filter(({ type }) => type === 'hit').length
+    expect(hits).toBeGreaterThan(0)
+    return (KINDS.krol.hp - world.enemies[0]!.hp) / hits
+  }
+  expect(kingMood(3600)).toBe('oszolomiony')
+  expect(hit(100)).toBe(1)
+  expect(hit(3500)).toBe(2)
 })
 
 test('fale zależą tylko od ziarna i trudności, a szef wchodzi raz', () => {

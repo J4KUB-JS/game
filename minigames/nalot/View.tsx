@@ -4,10 +4,10 @@ import { seededRandom } from '../../src/shared/random.ts'
 import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { Imie, Postac } from '../wspolne/Postac.tsx'
 import {
-  BOSS_AT, CHAIN, DOORS, HEIGHT, KINDS, PLAY_MS, POWER_MS, STEP_MS, TOP, WIDTH, multiplierOf, newWorld, server, step, teamScore,
+  BOSS_AT, CHAIN, DOORS, HEIGHT, KINDS, PLAY_MS, POWER_MS, STEP_MS, TOP, WIDTH, helperAt, kingMood, multiplierOf, newWorld, server, step, teamScore,
   type Input, type Power, type State, type Stick,
 } from './logic.ts'
-import { POWER_COLOR, SPLAT, drawRoom, drawSplat, sprites, type Picture } from './rysunki.ts'
+import { POWER_COLOR, SPLAT, drawDoor, drawRoom, drawSplat, sprites, type Picture } from './rysunki.ts'
 import { music, sound, unlock } from './sound.ts'
 import css from './nalot.module.css'
 
@@ -18,7 +18,7 @@ const SEND_MS = 120
 const AIM = 3
 const GO = 9
 const REACH = 24
-const NAMES: Record<Power, string> = { trojka: 'Potrójny strzał!', wiatrak: 'Wiatrak!', seria: 'Seria!', fala: 'Bum!' }
+const NAMES: Record<Power, string> = { trojka: 'Potrójny strzał!', wiatrak: 'Wiatrak!', seria: 'Seria!', fala: 'Bum!', przebicie: 'Na wylot!', tarcza: 'Tarcza!', lod: 'Mróz!', pomocnik: 'Pomocnik!' }
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -95,6 +95,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
     interface Bit { x: number; y: number; vx: number; vy: number; size: number; color: string; born: number; life: number }
     const bits: Bit[] = []
     const words: { x: number; y: number; text: string; born: number; big: boolean }[] = []
+    /** Drzwi jak na sprężynie: wychylenie i prędkość. */
+    const doors = DOORS.map(() => ({ open: 0, speed: 0 }))
+    /** Szkodnik znika w błysku, a nie w jednej klatce. */
+    const ghosts: { kind: keyof typeof KINDS; x: number; y: number; angle: number; born: number; good: boolean }[] = []
+    let stepAt = 0
     const rings: { x: number; y: number; far: number; color: string; born: number }[] = []
     const burst = (x: number, y: number, color: string, many: number, speed: number) => {
       if (slow) return
@@ -135,12 +140,24 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               kick = 1
               sound.shot()
             } else if (event.type === 'block') burst(x, y, '#ffe0a8', 3, 2)
-            else if (event.type === 'flee') burst(x, y, SPLAT[event.kind], 5, 4)
+            else if (event.type === 'enter') {
+              const king = event.kind === 'krol'
+              burst(x, y, '#d9c8e8', king ? 26 : 4, king ? 5 : 2)
+              if (king) {
+                rings.push({ x, y, far: 3.5, color: '#ff4f5e', born: world.time })
+                shake = 1
+                sound.boom()
+              }
+            } else if (event.type === 'flee') {
+              burst(x, y, '#d9c8e8', 4, 4)
+              ghosts.push({ kind: event.kind, x, y, angle: 0, born: world.time, good: false })
+            }
             else if (event.type === 'hit') {
               burst(x, y, SPLAT[event.kind], 3, 3)
               sound.hit()
             } else if (event.type === 'kill') {
               const king = event.kind === 'krol'
+              ghosts.push({ kind: event.kind, x, y, angle: world.aim, born: world.time, good: true })
               burst(x, y, SPLAT[event.kind], king ? 50 : 12, king ? 8 : 5)
               words.push({ x, y, text: `+${event.points}`, born: world.time, big: event.points > 9 })
               const splat = { x, y, kind: event.kind, roll: Math.floor(random() * 1e6) }
@@ -162,6 +179,11 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               shake = 1
               sound.boom()
               if (!slow) flash.current?.animate?.([{ opacity: 0.5 }, { opacity: 0 }], 260)
+            } else if (event.type === 'shield') {
+              rings.push({ x, y, far: 3, color: '#4fe08a', born: world.time })
+              say('Tarcza pękła!', 'ok')
+              shake = 0.5
+              sound.hit()
             } else if (event.type === 'boss') {
               say('Król szczurów!', 'bad')
               sound.boss()
@@ -242,13 +264,26 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         ctx.fill()
       }
 
-      // Drzwi mrugają, zanim ktoś przez nie wejdzie.
-      for (let i = world.next; i < world.plan.length && world.plan[i]!.at < time + 900; i++) {
-        const door = DOORS[world.plan[i]!.door]!
-        const boss = world.plan[i]!.kind === 'krol'
-        ctx.globalAlpha = 0.35 + 0.35 * Math.sin(now / 60)
-        disc(door.x + door.dx * 0.9, door.y + door.dy * 0.9, door.dx ? 0.5 : 1, door.dx ? 1 : 0.5, boss ? '#ff2f3f' : '#ffd21f')
-        ctx.globalAlpha = 1
+      // Skrzydła otwierają się chwilę przed wejściem, a potem bujają się jeszcze parę razy.
+      doors.forEach((door, i) => {
+        let waiting = 0
+        let boss = false
+        for (let n = world.next; n < world.plan.length && world.plan[n]!.at < time + 1000; n++) {
+          if (world.plan[n]!.door !== i) continue
+          waiting++
+          boss ||= world.plan[n]!.kind === 'krol'
+        }
+        const soon = world.plan.slice(world.next, world.next + 12).some((spawn) => spawn.door === i && spawn.at < time + 260)
+        const passing = world.enemies.some((enemy) => !enemy.inside && enemy.door === i)
+        const push = soon || passing ? 1 : waiting ? 0.16 + Math.sin(now / 45) * 0.06 : 0
+        const part = Math.min(gone, 34) / 1000
+        door.speed += ((push - door.open) * 260 - door.speed * 9) * part
+        door.open += door.speed * part
+        drawDoor(ctx, i, door.open, waiting, boss || world.enemies.some((enemy) => !enemy.inside && enemy.kind === 'krol' && enemy.door === i), now)
+      })
+      if (world.walking && time > stepAt) {
+        stepAt = time + 150
+        if (!slow) bits.push({ x: world.x, y: world.y + 0.38, vx: -Math.cos(world.angle), vy: -Math.sin(world.angle) - 0.4, size: 0.11, color: 'rgb(255 255 255 / 0.45)', born: time, life: 300 })
       }
       for (const drop of world.drops) {
         if (drop.until - time < 2000 && Math.floor(time / 130) % 2) continue
@@ -276,10 +311,76 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
           ctx.stroke()
         }
         const beat = Math.floor((time + enemy.id * 60) / (fly ? 45 : 110)) % 2
-        const angry = enemy.kind === 'krol' && (time - enemy.born) % 3600 > 2300 && (time - enemy.born) % 3600 < 2900
+        const mood = enemy.kind === 'krol' && enemy.inside ? kingMood(time - enemy.born) : 'idzie'
+        const angry = mood === 'dygocze'
         const tremble = angry ? Math.sin(now / 12) * 0.07 : 0
-        put(time - enemy.hurt < 60 ? pictures.white[enemy.kind] : pictures.enemy[enemy.kind][beat]!, enemy.x + tremble, enemy.y, enemy.angle, angry ? 1.08 : 1)
+        const cold = time < world.iceUntil && enemy.inside
+        // Wychodzi z ciemności: rośnie i nabiera kolorów.
+        const fresh = Math.min(1, (time - enemy.born) / 420)
+        const scale = (0.6 + 0.4 * fresh) * (angry ? 1.08 : 1)
+        put(time - enemy.hurt < 60 ? pictures.white[enemy.kind] : pictures.enemy[enemy.kind][cold ? 0 : beat]!, enemy.x + tremble, enemy.y, enemy.angle, scale)
+        if (fresh < 1) {
+          ctx.globalAlpha = 1 - fresh
+          put(pictures.dark[enemy.kind], enemy.x, enemy.y, enemy.angle, scale)
+          ctx.globalAlpha = 1
+        }
+        if (cold) {
+          // Tuż przed końcem lód mruga.
+          ctx.globalAlpha = world.iceUntil - time < 900 && Math.floor(time / 110) % 2 ? 0.25 : 0.65
+          put(pictures.ice[enemy.kind], enemy.x, enemy.y, enemy.angle)
+          ctx.globalAlpha = 1
+        }
+        if (mood === 'oszolomiony') {
+          ctx.font = "400 0.6px 'Titan One', sans-serif"
+          ctx.textAlign = 'center'
+          ctx.lineJoin = 'round'
+          ctx.lineWidth = 0.15
+          ctx.strokeStyle = '#17120e'
+          ctx.fillStyle = '#ffd21f'
+          for (let i = 0; i < 3; i++) {
+            const angle = time / 190 + (i / 3) * 2 * Math.PI
+            ctx.strokeText('★', enemy.x + Math.cos(angle) * 0.85, enemy.y - 0.75 + Math.sin(angle) * 0.28)
+            ctx.fillText('★', enemy.x + Math.cos(angle) * 0.85, enemy.y - 0.75 + Math.sin(angle) * 0.28)
+          }
+        }
         if (enemy.power) put(pictures.badge[enemy.power], enemy.x, enemy.y - 0.75, 0, 0.6)
+      }
+      for (let i = ghosts.length - 1; i >= 0; i--) {
+        const ghost = ghosts[i]!
+        const part = (time - ghost.born) / 190
+        if (part >= 1) {
+          ghosts.splice(i, 1)
+          continue
+        }
+        ctx.globalAlpha = 1 - part
+        put((ghost.good ? pictures.white : pictures.dark)[ghost.kind], ghost.x, ghost.y, ghost.angle, ghost.good ? 1 + part * 0.6 : 1 - part * 0.7)
+        ctx.globalAlpha = 1
+      }
+      // Błysk przy szyjce butelki
+      if (kick > 0.45 && !isDown) {
+        const [cos, sin] = [Math.cos(world.aim), Math.sin(world.aim)]
+        ctx.fillStyle = '#fff6cf'
+        ctx.beginPath()
+        for (let i = 0; i < 10; i++) {
+          const angle = world.aim + (i / 10) * 2 * Math.PI
+          const far = (i % 2 ? 0.1 : 0.27) * kick
+          ctx.lineTo(world.x + cos * 1.02 + Math.cos(angle) * far, world.y + 0.08 + sin * 1.02 + Math.sin(angle) * far)
+        }
+        ctx.fill()
+      }
+      if (time < world.helperUntil && !isDown && (world.helperUntil - time > 1500 || Math.floor(time / 120) % 2)) {
+        const spot = helperAt(world)
+        disc(spot.x, spot.y + 0.32, 0.24, 0.08, 'rgb(10 5 25 / 0.45)')
+        put(pictures.helper, spot.x, spot.y, 0, 0.85)
+      }
+      if (world.shield) {
+        ctx.fillStyle = 'rgb(79 224 138 / 0.22)'
+        ctx.strokeStyle = '#4fe08a'
+        ctx.lineWidth = 0.09
+        ctx.beginPath()
+        ctx.arc(world.x, world.y, 0.8 + Math.sin(time / 160) * 0.04, 0, 7)
+        ctx.fill()
+        ctx.stroke()
       }
       // Celownik na tym, w kogo poleci korek.
       const target = world.awake && !isDown ? world.enemies.find(({ id }) => id === world.target) : undefined
@@ -301,13 +402,13 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         const angle = Math.atan2(shot.vy, shot.vx)
         ctx.globalAlpha = 0.35
         ctx.lineWidth = 0.14
-        ctx.strokeStyle = '#fff6cf'
+        ctx.strokeStyle = shot.through ? '#c9b3ff' : '#fff6cf'
         ctx.beginPath()
         ctx.moveTo(shot.x, shot.y)
         ctx.lineTo(shot.x - Math.cos(angle) * 0.55, shot.y - Math.sin(angle) * 0.55)
         ctx.stroke()
         ctx.globalAlpha = 1
-        put(pictures.cork, shot.x, shot.y, angle)
+        put(pictures.cork, shot.x, shot.y, angle, shot.through ? 1.5 : 1)
       }
       for (let i = bits.length - 1; i >= 0; i--) {
         const bit = bits[i]!

@@ -34,10 +34,19 @@ export const KINDS: Record<Kind, { size: number; speed: number; hp: number; poin
   karaluch: { size: 0.34, speed: 1.35, hp: 1, points: 1 },
   mucha: { size: 0.3, speed: 2.1, hp: 1, points: 2 },
   szczur: { size: 0.48, speed: 1.05, hp: 4, points: 4 },
-  krol: { size: 0.95, speed: 0.85, hp: 34, points: 25 },
+  krol: { size: 0.95, speed: 0.85, hp: 26, points: 25 },
 }
-export type Power = 'trojka' | 'wiatrak' | 'seria' | 'fala'
-const POWERS: Power[] = ['trojka', 'wiatrak', 'seria', 'fala']
+/** Cztery pierwsze zmieniają strzał i nawzajem się zastępują, reszta działa obok nich. */
+export type Power = 'trojka' | 'wiatrak' | 'seria' | 'przebicie' | 'fala' | 'tarcza' | 'lod' | 'pomocnik'
+const POWERS: Power[] = ['trojka', 'wiatrak', 'seria', 'przebicie', 'fala', 'tarcza', 'lod', 'pomocnik']
+export const ICE_MS = 3500
+export const HELPER_MS = 9000
+
+/** Król idzie, dygocze, szarżuje, a potem przez chwilę stoi oszołomiony i obrywa podwójnie. */
+export function kingMood(age: number): 'idzie' | 'dygocze' | 'szarza' | 'oszolomiony' {
+  const phase = age % 4600
+  return phase < 2100 ? 'idzie' : phase < 2700 ? 'dygocze' : phase < 3300 ? 'szarza' : 'oszolomiony'
+}
 
 /** Cztery wejścia: góra, prawo, dół, lewo. `x` i `y` to miejsce tuż za progiem. */
 export const DOORS = [
@@ -64,6 +73,12 @@ export function planOf(difficulty: number, seed: number): Spawn[] {
   const hard = (difficulty - 1) / 9
   let count = 0
   let last = -1
+  // Wzmocnienia idą z potasowanej talii, więc w jednej grze trafiają się różne.
+  let deck: Power[] = []
+  const deal = () => {
+    if (!deck.length) deck = [...POWERS]
+    return deck.splice(Math.floor(random() * deck.length), 1)[0]!
+  }
   for (let at = 900; at < PLAY_MS - 2500; ) {
     const part = at / PLAY_MS
     let door = Math.floor(random() * 4)
@@ -74,13 +89,14 @@ export function planOf(difficulty: number, seed: number): Spawn[] {
     const many = kind === 'szczur' ? 1 : 1 + Math.floor(random() * (1.8 + hard * 2 + part * 1.8))
     for (let i = 0; i < many; i++) {
       count++
-      // Co dziewiąty niesie wzmocnienie. Kolejność losuje ziarno, a pierwsze jest szybko.
-      const power = count % 9 === 4 ? POWERS[Math.floor(random() * POWERS.length)] : undefined
+      // Co ósmy niesie wzmocnienie, a pierwsze jest szybko.
+      const power = count % 8 === 4 ? deal() : undefined
       plan.push({ at: at + i * 260, door, kind, shift: (random() - 0.5) * 0.9, ...(power ? { power } : {}) })
     }
     at += (1500 - hard * 520) * (1 - part * 0.42) * (0.8 + random() * 0.4)
   }
-  plan.push({ at: BOSS_AT, door: 0, kind: 'krol', shift: 0 })
+  // Tuż za królem idzie ktoś ze wzmocnieniem na niego.
+  plan.push({ at: BOSS_AT, door: 1, kind: 'krol', shift: 0 }, { at: BOSS_AT + 1200, door: 3, kind: 'karaluch', shift: 0, power: random() < 0.5 ? 'seria' : 'przebicie' })
   return plan.sort((a, b) => a.at - b.at)
 }
 
@@ -118,8 +134,14 @@ export interface World {
   nextShot: number
   power: Power | null
   powerUntil: number
+  /** Zatrzymuje jedno ugryzienie. */
+  shield: boolean
+  iceUntil: number
+  /** Mały kufel krąży wokół i sam strzela do najbliższego. */
+  helperUntil: number
+  helperShot: number
   enemies: Enemy[]
-  shots: { x: number; y: number; vx: number; vy: number }[]
+  shots: { x: number; y: number; vx: number; vy: number; through?: number[] }[]
   drops: { x: number; y: number; power: Power; until: number }[]
   score: number
   chain: number
@@ -132,12 +154,12 @@ export interface World {
 /** Dokąd patrzy kciuk (null: nic nie zmienia) i czy ma iść. */
 export interface Stick { angle: number | null; walk: boolean }
 export type Event =
-  | { type: 'shot' | 'boom' | 'boss' | 'hurt' | 'block'; x: number; y: number }
-  | { type: 'hit' | 'kill' | 'flee'; x: number; y: number; kind: Kind; points: number }
+  | { type: 'shot' | 'boom' | 'shield' | 'boss' | 'hurt' | 'block'; x: number; y: number }
+  | { type: 'hit' | 'kill' | 'flee' | 'enter'; x: number; y: number; kind: Kind; points: number }
   | { type: 'power'; x: number; y: number; power: Power }
 
 export const newWorld = (difficulty: number, handicap: number, seed: number): World => ({
-  time: 0, x: WIDTH / 2, y: HEIGHT / 2, angle: -Math.PI / 2, aim: -Math.PI / 2, target: null, awake: false, walking: false, downUntil: 0, safeUntil: 0, nextShot: 0, power: null, powerUntil: 0,
+  time: 0, x: WIDTH / 2, y: HEIGHT / 2, angle: -Math.PI / 2, aim: -Math.PI / 2, target: null, awake: false, walking: false, downUntil: 0, safeUntil: 0, nextShot: 0, power: null, powerUntil: 0, shield: false, iceUntil: 0, helperUntil: 0, helperShot: 0,
   enemies: [], shots: [], drops: [], score: 0, chain: 0, plan: planOf(difficulty, seed), next: 0, tables: roomOf(seed),
   pace: (1.05 + difficulty * 0.085) * (1 + handicap * 0.18),
 })
@@ -157,6 +179,8 @@ function pushOut(spot: { x: number; y: number }, size: number, tables: Table[]) 
     }
   }
 }
+
+export const helperAt = ({ x, y, time }: Pick<World, 'x' | 'y' | 'time'>) => ({ x: x + Math.cos(time / 420) * 0.95, y: y + Math.sin(time / 420) * 0.95 })
 
 /** Jeden krok, 60 na sekundę. Zmienia świat w miejscu i oddaje to, co widać i słychać. */
 export function step(world: World, stick: Stick): Event[] {
@@ -203,9 +227,19 @@ export function step(world: World, stick: Stick): Event[] {
     const spread = world.power === 'trojka' ? [-0.26, 0, 0.26] : world.power === 'wiatrak' ? Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4) : [0]
     for (const extra of spread) {
       const [cos, sin] = [Math.cos(angle + extra), Math.sin(angle + extra)]
-      world.shots.push({ x: world.x + cos * 0.5, y: world.y + sin * 0.5, vx: cos * SHOT_SPEED, vy: sin * SHOT_SPEED })
+      world.shots.push({ x: world.x + cos * 0.5, y: world.y + sin * 0.5, vx: cos * SHOT_SPEED, vy: sin * SHOT_SPEED, ...(world.power === 'przebicie' ? { through: [] } : {}) })
     }
     events.push({ type: 'shot', x: world.x, y: world.y })
+  }
+  if (time < world.helperUntil && !down && time >= world.helperShot) {
+    const spot = helperAt(world)
+    const near = world.enemies.reduce<Enemy | null>((one, enemy) => (enemy.inside && (!one || Math.hypot(enemy.x - spot.x, enemy.y - spot.y) < Math.hypot(one.x - spot.x, one.y - spot.y)) ? enemy : one), null)
+    if (near) {
+      const angle = Math.atan2(near.y - spot.y, near.x - spot.x)
+      world.helperShot = time + 420
+      world.shots.push({ ...spot, vx: Math.cos(angle) * SHOT_SPEED, vy: Math.sin(angle) * SHOT_SPEED })
+      events.push({ type: 'shot', x: spot.x, y: spot.y })
+    }
   }
 
   // Wejścia
@@ -220,7 +254,13 @@ export function step(world: World, stick: Stick): Event[] {
   }
 
   // Szkodniki
+  const frozen = time < world.iceUntil
   for (const enemy of world.enemies) {
+    // Zamrożony stoi, a zegar króla czeka razem z nim.
+    if (frozen && enemy.inside) {
+      enemy.born += STEP_MS
+      continue
+    }
     const { size, speed } = KINDS[enemy.kind]
     const age = time - enemy.born
     let want = Math.atan2(world.y - enemy.y, world.x - enemy.x)
@@ -230,16 +270,18 @@ export function step(world: World, stick: Stick): Event[] {
       want = Math.atan2(dy, dx)
       pace = Math.max(pace, 1.6)
       enemy.inside = enemy.x > size && enemy.x < WIDTH - size && enemy.y > size && enemy.y < HEIGHT - size
+      if (enemy.inside) events.push({ type: 'enter', x: enemy.x, y: enemy.y, kind: enemy.kind, points: 0 })
     } else if (down) pace *= -0.5
     else if (enemy.kind === 'mucha') want += Math.sin(age / 210 + enemy.id) * 1.05
     else if (enemy.kind === 'krol') {
-      // Staje, dygocze i szarżuje prosto tam, gdzie gracz był.
-      const phase = age % 3600
-      if (phase > 2300 && phase < 2900) pace = 0
-      if (phase >= 2900) {
+      // Szarżuje prosto tam, gdzie gracz był.
+      const mood = kingMood(age)
+      if (mood === 'dygocze' || mood === 'oszolomiony') pace = 0
+      if (mood === 'szarza') {
         want = enemy.angle
-        pace = 5.2
+        pace = 6
       }
+      if (mood === 'oszolomiony') want = enemy.angle
     }
     enemy.angle += clamp(turn(enemy.angle, want), -0.16, 0.16)
     enemy.x += (Math.cos(want) * pace + enemy.px) * DT
@@ -280,7 +322,8 @@ export function step(world: World, stick: Stick): Event[] {
   }
 
   const strike = (enemy: Enemy, damage: number, angle: number) => {
-    enemy.hp -= damage
+    const dizzy = enemy.kind === 'krol' && enemy.inside && kingMood(time - enemy.born) === 'oszolomiony'
+    enemy.hp -= dizzy ? damage * 2 : damage
     enemy.hurt = time
     const kick = enemy.kind === 'krol' ? 0.6 : enemy.kind === 'szczur' ? 3 : 5
     enemy.px += Math.cos(angle) * kick
@@ -303,10 +346,12 @@ export function step(world: World, stick: Stick): Event[] {
       events.push({ type: 'block', x: shot.x, y: shot.y })
       return false
     }
-    const enemy = world.enemies.find((one) => one.hp > 0 && Math.hypot(shot.x - one.x, shot.y - one.y) < KINDS[one.kind].size + SHOT)
+    const enemy = world.enemies.find((one) => one.hp > 0 && !shot.through?.includes(one.id) && Math.hypot(shot.x - one.x, shot.y - one.y) < KINDS[one.kind].size + SHOT)
     if (!enemy) return true
-    strike(enemy, 1, Math.atan2(shot.vy, shot.vx))
-    return false
+    // Korek, który przebija, leci dalej i bije podwójnie.
+    strike(enemy, shot.through ? 2 : 1, Math.atan2(shot.vy, shot.vx))
+    shot.through?.push(enemy.id)
+    return shot.through !== undefined
   })
 
   // Wzmocnienia
@@ -317,7 +362,10 @@ export function step(world: World, stick: Stick): Event[] {
     if (drop.power === 'fala') {
       events.push({ type: 'boom', x: world.x, y: world.y })
       for (const enemy of world.enemies) if (enemy.inside && enemy.hp > 0) strike(enemy, 10, Math.atan2(enemy.y - world.y, enemy.x - world.x))
-    } else {
+    } else if (drop.power === 'tarcza') world.shield = true
+    else if (drop.power === 'lod') world.iceUntil = time + ICE_MS
+    else if (drop.power === 'pomocnik') world.helperUntil = time + HELPER_MS
+    else {
       world.power = drop.power
       world.powerUntil = time + POWER_MS
     }
@@ -328,7 +376,17 @@ export function step(world: World, stick: Stick): Event[] {
   // Ugryzienie
   if (time > world.safeUntil) {
     const biter = world.enemies.find((enemy) => Math.hypot(enemy.x - world.x, enemy.y - world.y) < KINDS[enemy.kind].size * 0.6 + HERO * 0.6)
-    if (biter) {
+    if (biter && world.shield) {
+      world.shield = false
+      world.safeUntil = time + 1000
+      events.push({ type: 'shield', x: world.x, y: world.y })
+      for (const enemy of world.enemies) {
+        if (enemy.kind === 'krol' || Math.hypot(enemy.x - world.x, enemy.y - world.y) > 3) continue
+        const angle = Math.atan2(enemy.y - world.y, enemy.x - world.x)
+        enemy.px += Math.cos(angle) * 14
+        enemy.py += Math.sin(angle) * 14
+      }
+    } else if (biter) {
       world.downUntil = time + DOWN_MS
       world.safeUntil = time + SAFE_MS
       world.chain = 0
