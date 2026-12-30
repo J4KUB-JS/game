@@ -154,6 +154,8 @@ describe('przeskakiwanie i udawani gracze', () => {
 
   test('czekają na wynik człowieka, a po rundzie sami odrabiają swoje', async () => {
     const { room, client, dev } = await devRoom(4)
+    // Gra dla wszystkich: w wylosowanym pojedynku człowiek mógłby nie grać, a runda samych botów kończy się od razu.
+    room.games = [fake('a')]
     dev({ akcja: 'dalej' })
     dev({ akcja: 'dalej' })
     await phase(room).toBe('play')
