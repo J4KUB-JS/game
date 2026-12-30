@@ -1,0 +1,312 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #331c55;
+}
+
+.game * {
+  pointer-events: none;
+}
+
+.head {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  min-height: 60px;
+}
+
+.points {
+  display: inline-block;
+  animation: pop 160ms ease-out;
+}
+
+/* Mnożnik i pasek do następnego. */
+.chain {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  width: 92px;
+  color: #fff;
+  text-align: right;
+  font: 400 1.7rem / 1 var(--display);
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+}
+
+.chain b {
+  display: inline-block;
+  font-weight: 400;
+}
+
+.hot b {
+  color: #ffd21f;
+  animation: grow 260ms ease-out;
+}
+
+.chain span {
+  display: block;
+  height: 11px;
+  margin-top: 3px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.chain i {
+  display: block;
+  height: 100%;
+  background: #ff4fa0;
+  transform-origin: 0 0;
+  transform: scaleX(0);
+}
+
+/* Punkty wszystkich, od najlepszego. */
+.table {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 2px 8px 4px;
+  list-style: none;
+}
+
+.table li {
+  flex: 0 1 62px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.28);
+  color: #fff;
+  font: 400 0.85rem / 1 var(--display);
+}
+
+.table li:only-child {
+  visibility: hidden;
+}
+
+.table svg {
+  flex: none;
+  width: 22px;
+}
+
+.table .me {
+  background: #fff;
+  color: var(--ink);
+}
+
+.table li[data-first='true'] {
+  box-shadow: 0 0 0 2.5px #ffd21f;
+}
+
+.fallen {
+  opacity: 0.55;
+}
+
+/* Ośmiu graczy: postać nad punktami. */
+.table:has(li:nth-child(6)) li {
+  flex-direction: column;
+}
+
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.floor,
+.field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.hero,
+.gun,
+.power {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.hero {
+  z-index: 2;
+}
+
+.hero svg {
+  display: block;
+  width: calc(var(--unit) * 1.08);
+  margin: calc(var(--unit) * -0.62) 0 0 calc(var(--unit) * -0.54);
+}
+
+.gun svg {
+  display: block;
+  width: calc(var(--unit) * 0.92);
+  margin: calc(var(--unit) * -0.25) 0 0 calc(var(--unit) * -0.3);
+}
+
+.power {
+  z-index: 4;
+  width: calc(var(--unit) * 1.1);
+  height: 7px;
+  margin-left: calc(var(--unit) * -0.55);
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  visibility: hidden;
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  background: #fff6cf;
+  opacity: 0;
+}
+
+.boss {
+  position: absolute;
+  z-index: 3;
+  left: 16%;
+  right: 16%;
+  bottom: 14px;
+  color: #fff;
+  text-align: center;
+  font: 400 0.95rem / 1 var(--display);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  visibility: hidden;
+}
+
+.boss b {
+  font-weight: 400;
+}
+
+.boss span {
+  display: block;
+  height: 14px;
+  margin-top: 3px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.boss i {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  transform-origin: 0 0;
+  transform: scaleX(var(--left, 1));
+}
+
+.knob {
+  position: absolute;
+  z-index: 3;
+  left: -36px;
+  top: -36px;
+  width: 72px;
+  height: 72px;
+  border: 4px solid rgb(255 255 255 / 0.55);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  opacity: 0;
+}
+
+.knob i {
+  position: absolute;
+  inset: 14px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.85);
+}
+
+.shout {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  top: -64px;
+  scale: 0.55;
+  transform-origin: 50% 0;
+}
+
+.ending {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+}
+
+.long {
+  font-size: 1.5rem;
+}
+
+.podium {
+  position: absolute;
+  z-index: 5;
+  left: 4%;
+  right: 4%;
+  top: 46%;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 0;
+  padding: 14px 8px;
+  list-style: none;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.podium li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font: 400 1.3rem / 1 var(--display);
+}
+
+.podium svg {
+  width: 54px;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.18);
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scale(1.9) rotate(-10deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .points,
+  .hot b {
+    animation: none;
+  }
+}
