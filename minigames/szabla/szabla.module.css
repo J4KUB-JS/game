@@ -1,0 +1,646 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--wall);
+}
+
+.head {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 100%;
+  min-height: 56px;
+}
+
+.points {
+  display: inline-block;
+  animation: pop 180ms ease-out;
+}
+
+.race {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  width: min(100%, 480px);
+  margin: 0;
+  padding: 0 12px;
+}
+
+.race li {
+  flex: 1;
+  min-width: 0;
+  max-width: 82px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 3px;
+  padding: 2px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #cfd6ee;
+}
+
+.race .mine {
+  background: #fff;
+}
+
+.race .mate {
+  background: var(--light);
+}
+
+.race .first {
+  outline: 3px solid var(--bg);
+}
+
+.race svg {
+  width: 24px;
+}
+
+.race span {
+  font: 400 0.9375rem / 1.1 var(--display);
+}
+
+.crowd {
+  gap: 3px;
+  padding: 0 8px;
+}
+
+.crowd span {
+  font-size: 0.6875rem;
+}
+
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  /* Dół świata to dół ekranu, więc butelki wyskakują zza krawędzi także na wysokim telefonie. */
+  place-items: end center;
+  container-type: size;
+  touch-action: none;
+}
+
+/* Dotyk łapie całe pole, więc `offsetX` liczy się zawsze od niego. */
+.frame * {
+  pointer-events: none;
+}
+
+/* Świat 100 na 150: jedna jednostka to 1cqw. */
+.table {
+  position: relative;
+  width: min(100cqw, 66.67cqh);
+  aspect-ratio: 100 / 150;
+  container-type: size;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.item {
+  position: absolute;
+  left: -20cqw;
+  top: -20cqw;
+  width: 40cqw;
+  height: 40cqw;
+  overflow: visible;
+}
+
+.giant {
+  position: absolute;
+  left: -30cqw;
+  top: -52cqw;
+  width: 60cqw;
+  height: 104cqw;
+  overflow: visible;
+}
+
+.sabre {
+  position: absolute;
+  left: -6cqw;
+  top: -2cqw;
+  width: 28cqw;
+  height: 52cqw;
+  overflow: visible;
+}
+
+.held {
+  z-index: 4;
+}
+
+.guard {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.line,
+.gloss,
+.wire {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gloss {
+  stroke: #fff;
+  stroke-width: 1.2;
+  opacity: 0.7;
+}
+
+.wire {
+  stroke: var(--metal);
+  stroke-width: 1.4;
+}
+
+.thick {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+
+.eye {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 0.9;
+}
+
+.mouth {
+  fill: #5a1420;
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+/* Sala i morze piany wypełniają też boki szerokiego ekranu. */
+.hall {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sea {
+  position: absolute;
+  z-index: 3;
+  left: -50cqw;
+  bottom: -26cqw;
+  width: 200cqw;
+  height: 40cqw;
+  overflow: visible;
+  transition: transform 400ms ease-out;
+}
+
+.wave,
+.wave2 {
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  animation: wave 2.6s linear infinite;
+}
+
+.wave2 {
+  animation-duration: 3.8s;
+  animation-direction: reverse;
+}
+
+.trail {
+  fill: #fff;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.jet {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: jet 260ms ease-out;
+}
+
+.half {
+  position: absolute;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  animation: half 900ms cubic-bezier(0.3, 0.1, 0.8, 0.6) forwards;
+}
+
+.drop,
+.shard {
+  position: absolute;
+  z-index: 2;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  animation: drop 520ms ease-out forwards;
+}
+
+.shard {
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 80%, 20% 100%);
+}
+
+.slow {
+  animation-duration: 1100ms;
+}
+
+/* Błysk szabli przez szyjkę. */
+.slash {
+  position: absolute;
+  z-index: 3;
+  width: 46cqw;
+  height: 1.8cqw;
+  margin: -0.9cqw -23cqw;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  animation: slash 170ms ease-out;
+}
+
+.times {
+  position: absolute;
+  right: 16px;
+  top: 14px;
+  color: var(--bg);
+  font: 400 2.25rem / 1 var(--display);
+  -webkit-text-stroke: 8px var(--ink);
+  paint-order: stroke fill;
+  animation: pop 260ms ease-out;
+}
+
+.count {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 14cqw;
+  color: var(--bg);
+  font: 400 3.25rem / 1 var(--display);
+  -webkit-text-stroke: 9px var(--ink);
+  paint-order: stroke fill;
+  transform: translate(-50%, -50%);
+  animation: count 140ms ease-out;
+}
+
+/* Ciśnienie w szampanie. */
+.gauge {
+  position: absolute;
+  z-index: 3;
+  right: 4cqw;
+  top: 40cqw;
+  width: 7cqw;
+  height: 76cqw;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: 4cqw;
+  background: #fff;
+}
+
+.gauge i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--red), var(--bg));
+  transform-origin: 50% 100%;
+  transition: transform 90ms;
+}
+
+.tremble {
+  animation: tremble 70ms linear infinite alternate;
+}
+
+.after {
+  position: absolute;
+  z-index: 1;
+  left: 50cqw;
+  width: 0;
+  height: 0;
+}
+
+.dud {
+  animation: dud 700ms ease-in forwards;
+}
+
+.geyser {
+  position: absolute;
+  left: -40cqw;
+  top: -156cqw;
+  width: 80cqw;
+  height: 122cqw;
+  overflow: visible;
+  transform-origin: 50% 98%;
+  animation: geyser 900ms cubic-bezier(0.1, 0.9, 0.3, 1.1) forwards;
+}
+
+.bigCork {
+  position: absolute;
+  z-index: 2;
+  left: 50cqw;
+  width: 0;
+  height: 0;
+  animation: cork 700ms cubic-bezier(0.1, 0.7, 0.4, 1) forwards;
+}
+
+.milk {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  animation: milk 160ms ease-out;
+}
+
+.moo {
+  fill: #2a2630;
+  stroke: #2a2630;
+  stroke-width: 2;
+}
+
+.flyer {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.ink {
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.paints {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* Czerwona obwódka ostrzega przed mlekiem, a jasna zaprasza do szampana. */
+.threat {
+  fill: rgb(217 43 18 / 0.35);
+}
+
+.glow {
+  fill: rgb(255 255 255 / 0.6);
+}
+
+.stain {
+  position: absolute;
+  width: 0;
+  height: 0;
+  animation: stain 1500ms ease-in forwards;
+}
+
+.stain svg {
+  position: absolute;
+  left: -15cqw;
+  top: -15cqw;
+  width: 30cqw;
+}
+
+.plus {
+  position: absolute;
+  z-index: 4;
+  color: #fff;
+  font: 400 1.5rem / 1 var(--display);
+  white-space: nowrap;
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  animation: fly 700ms ease-out forwards;
+}
+
+.plus small {
+  display: block;
+  font-size: 1.125rem;
+  text-align: center;
+}
+
+.big {
+  color: var(--bg);
+  font-size: 2rem;
+}
+
+.bad {
+  color: #ff6a52;
+  font-size: 2.25rem;
+}
+
+/* W trakcie gry okrzyk siedzi na samej górze, a tam butelki nie dolatują. */
+.shout {
+  position: absolute;
+  inset: -12% 0 0;
+  z-index: 4;
+  scale: 0.72;
+  transform-origin: 50% 0;
+}
+
+.ending {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.long {
+  font-size: 1.5rem;
+}
+
+.podium {
+  list-style: none;
+  position: absolute;
+  z-index: 5;
+  left: 4%;
+  right: 4%;
+  top: 42%;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 0;
+  padding: 14px 8px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.podium li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 800;
+}
+
+.podium svg {
+  width: 52px;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes half {
+  from {
+    transform: rotate(var(--angle));
+  }
+  30% {
+    transform: translate(var(--dx), var(--dy)) rotate(calc(var(--angle) + var(--rot) * 0.35));
+  }
+  to {
+    transform: translate(calc(var(--dx) * 2), 170cqw) rotate(calc(var(--angle) + var(--rot) * 1.6));
+  }
+}
+
+@keyframes jet {
+  from {
+    transform: scale(0.5, 0);
+  }
+}
+
+@keyframes wave {
+  to {
+    transform: translateX(40px);
+  }
+}
+
+@keyframes count {
+  from {
+    transform: translate(-50%, -50%) scale(1.5) rotate(-6deg);
+  }
+}
+
+@keyframes tremble {
+  from {
+    transform: translate(-0.8px, -1px) rotate(-1.5deg);
+  }
+  to {
+    transform: translate(0.8px, 0.4px) rotate(1.5deg);
+  }
+}
+
+@keyframes dud {
+  to {
+    transform: translateY(140cqw) rotate(12deg);
+  }
+}
+
+@keyframes geyser {
+  from {
+    transform: scale(0.4, 0);
+  }
+  to {
+    transform: scale(var(--high), var(--high));
+  }
+}
+
+@keyframes cork {
+  to {
+    transform: translateY(-150cqw) rotate(900deg);
+  }
+}
+
+@keyframes milk {
+  from {
+    transform: translateY(-60%);
+  }
+}
+
+@keyframes slash {
+  from {
+    transform: rotate(var(--angle)) scale(0.1, 1);
+    opacity: 1;
+  }
+  50% {
+    transform: rotate(var(--angle)) scale(1, 1);
+    opacity: 1;
+  }
+  to {
+    transform: rotate(var(--angle)) scale(1, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes stain {
+  from {
+    opacity: 0.75;
+    scale: 0.5;
+  }
+  8% {
+    scale: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes drop {
+  from {
+    transform: scale(0.5);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy));
+    opacity: 0;
+  }
+}
+
+@keyframes fly {
+  from {
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -170%);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .points,
+  .hits,
+  .gash,
+  .slash,
+  .spark {
+    animation: none;
+  }
+
+  .blast,
+  .splash,
+  .drop,
+  .chunk {
+    animation-duration: 1ms;
+  }
+}
