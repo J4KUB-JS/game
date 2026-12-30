@@ -1,0 +1,776 @@
+.game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--top);
+}
+
+.game * {
+  pointer-events: none;
+}
+
+.head {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 100%;
+  min-height: 56px;
+}
+
+.points {
+  display: inline-block;
+  animation: pop 180ms ease-out;
+}
+
+/* Postacie stoją nad miejscem, w którym kto teraz jest, a szpilki pod kreską to rekordy w kolorach graczy. */
+.bar {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: calc(100% - 64px);
+  height: 64px;
+  margin-top: 10px;
+}
+
+.groove {
+  position: absolute;
+  inset: 24px -14px auto;
+  height: 14px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.fill {
+  height: 100%;
+  background: var(--blue);
+  transform-origin: 0 0;
+  transform: scaleX(0);
+}
+
+/* Szeroki jak cała kreska, więc przesunięcie w procentach to miejsce na trasie. */
+.marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.down {
+  opacity: 0.35;
+}
+
+.pin {
+  position: absolute;
+  top: 34px;
+  width: 11px;
+  height: 14px;
+  margin-left: -5.5px;
+  border: 2.5px solid var(--ink);
+  border-radius: 3px 3px 6px 6px;
+  transition: left 200ms;
+}
+
+.pinMine {
+  z-index: 1;
+  height: 17px;
+}
+
+.pin b {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  translate: -50%;
+  color: #fff;
+  font: 400 0.8rem / 1 var(--display);
+  white-space: nowrap;
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+}
+
+.marker svg {
+  display: block;
+  width: 26px;
+  margin-left: -13px;
+}
+
+.mine {
+  z-index: 1;
+}
+
+.mine svg {
+  width: 34px;
+  margin: -7px 0 0 -17px;
+}
+
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+/* Szerokość to 12 kratek, wysokość 12,5. */
+.table {
+  position: relative;
+  width: min(100cqw, 96cqh);
+  aspect-ratio: 12 / 12.5;
+  container-type: size;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.shadow {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: -0.6cqw;
+  width: 8.333cqw;
+  height: 1.8cqw;
+  border-radius: 50%;
+  background: #000;
+}
+
+.dust {
+  position: absolute;
+  z-index: 3;
+  left: -0.9cqw;
+  top: -0.9cqw;
+  width: 1.8cqw;
+  height: 1.8cqw;
+  border-radius: 0.4cqw;
+  opacity: 0;
+}
+
+.smile {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.wow {
+  display: none;
+  fill: #5a1420;
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.air .smile {
+  display: none;
+}
+
+.air .wow {
+  display: block;
+}
+
+.paints {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* Tło stoi na linii podłogi i sięga w górę dalej, niż widać na niskim telefonie. */
+.sky,
+.parallax {
+  position: absolute;
+  left: 0;
+  bottom: 25cqw;
+  height: 125cqw;
+}
+
+.sky {
+  width: 100cqw;
+  background: var(--sky);
+}
+
+.parallax {
+  width: 300cqw;
+  will-change: transform;
+}
+
+.scenery {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Światło nad horyzontem bije w rytm muzyki. */
+.glow {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: 25cqw;
+  height: 75cqw;
+  background: radial-gradient(50% 100% at 50% 100%, var(--glow), transparent 78%);
+  will-change: opacity;
+}
+
+/* Mgiełka przy podłodze odcina przeszkody od tła. */
+.haze {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 25cqw;
+  height: 30cqw;
+  background: linear-gradient(transparent, var(--glow));
+  opacity: 0.22;
+}
+
+.gateSpot {
+  position: absolute;
+  top: 12.5cqw;
+  width: 10cqw;
+  height: 66.667cqw;
+}
+
+.gate,
+.arrows {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.gateArt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.goUp,
+.goDown {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  animation: goUp 700ms linear infinite;
+}
+
+.goDown {
+  animation-direction: reverse;
+}
+
+.tint {
+  position: absolute;
+  z-index: 1;
+  inset: -50cqw 0;
+  background: radial-gradient(circle at 24% 60%, #fff, var(--tint) 45%);
+  opacity: 0;
+}
+
+.block {
+  fill: url(#kostka-box);
+  stroke: var(--ink);
+  stroke-width: 0.12;
+  stroke-linejoin: round;
+}
+
+.spike {
+  fill: url(#kostka-spike);
+  stroke: var(--ink);
+  stroke-width: 0.1;
+  stroke-linejoin: round;
+}
+
+.rim {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.13;
+}
+
+.wave {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.13;
+  stroke-linecap: round;
+}
+
+.waterSpot {
+  position: absolute;
+  top: calc((9.5 + 1.35) * 8.333cqw);
+  height: 62cqw;
+}
+
+.water {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.waveBack,
+.waveFront {
+  position: absolute;
+  left: 0;
+  top: 1.8cqw;
+  will-change: transform;
+  animation: flow 1.5s linear infinite;
+}
+
+.waveBack {
+  top: 0.2cqw;
+  animation-duration: 2.3s;
+  animation-direction: reverse;
+}
+
+.bubble {
+  position: absolute;
+  top: 34cqw;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  animation: bubble 2s ease-in infinite;
+}
+
+/* Drobiazgi w powietrzu. Ruszają się tylko przesunięciem i przezroczystością. */
+.floating {
+  position: absolute;
+  inset: auto 0 25cqw;
+  height: 90cqw;
+}
+
+.floating i {
+  position: absolute;
+  bottom: 0;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  opacity: 0;
+  animation: rise 6s linear infinite;
+}
+
+.bubbles i {
+  border: 0.4cqw solid #fff3c4;
+}
+
+.embers i {
+  background: #ffc24a;
+  border-radius: 0.3cqw;
+}
+
+.flies i {
+  bottom: var(--high);
+  background: #eaffb0;
+  box-shadow: 0 0 0 0.8cqw rgb(234 255 176 / 0.25);
+  animation-name: wander;
+}
+
+.foam i {
+  bottom: auto;
+  top: 0;
+  background: #fff;
+  animation-name: sink;
+}
+
+.comets i {
+  bottom: calc(var(--high) + 26cqw);
+  width: 16cqw;
+  height: 0.7cqw;
+  background: linear-gradient(90deg, #fff, transparent);
+  animation-name: comet;
+}
+
+.ring {
+  position: absolute;
+  left: -12cqw;
+  top: -12cqw;
+  width: 24cqw;
+  height: 24cqw;
+  border: 1.4cqw solid #fff;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 2.6s linear infinite;
+}
+
+.camera {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.slot {
+  position: absolute;
+  top: calc((9.5 - 15) * 8.333cqw);
+  width: 100cqw;
+}
+
+.chunk {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.pad {
+  fill: #ff4f5e;
+  stroke: var(--ink);
+  stroke-width: 0.09;
+}
+
+.lift {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: lift 600ms ease-out infinite;
+}
+
+.orb {
+  fill: #ffd21f;
+  stroke: var(--ink);
+  stroke-width: 0.1;
+}
+
+.halo {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.1;
+  animation: close 700ms ease-in infinite;
+}
+
+.word {
+  fill: var(--ink);
+  font: 400 0.42px var(--display);
+  text-anchor: middle;
+}
+
+.body {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  width: 8.333cqw;
+  height: 8.333cqw;
+  will-change: transform;
+}
+
+.cube {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.trail {
+  z-index: 1;
+  border-radius: 1.4cqw;
+}
+
+.sign {
+  position: absolute;
+  top: 18cqw;
+  width: 60cqw;
+  color: #fff;
+  font: 400 1.75rem / 1.1 var(--display);
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+}
+
+.sign b {
+  display: block;
+  font-weight: 400;
+}
+
+.sign span {
+  color: var(--edge);
+  font-size: 1.1rem;
+}
+
+/* Kreska stoi tam, dokąd dojechałem najdalej. */
+.own {
+  position: absolute;
+  top: 30cqw;
+  width: 0;
+  height: 49cqw;
+  border-left: 4px dashed #fff;
+  opacity: 0.8;
+}
+
+.crash {
+  position: absolute;
+  z-index: 3;
+  width: 0;
+  height: 0;
+}
+
+.flash {
+  position: absolute;
+  width: 34cqw;
+  height: 34cqw;
+  margin: -17cqw;
+  border-radius: 50%;
+  background: radial-gradient(#fff 30%, var(--bg) 31% 60%, transparent 61%);
+  opacity: 0;
+  animation: flash 260ms ease-out;
+}
+
+.shard {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  opacity: 0;
+  animation: shard 520ms ease-out;
+}
+
+.drop {
+  border-radius: 50%;
+  animation-duration: 600ms;
+}
+
+.meter {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  top: 18px;
+  color: #fff;
+  font: 400 1.9rem / 1 var(--display);
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+}
+
+.shout {
+  position: absolute;
+  inset: -6% 0 0;
+  z-index: 4;
+  scale: 0.72;
+  transform-origin: 50% 0;
+}
+
+.ending {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.long {
+  font-size: 1.5rem;
+}
+
+.podium {
+  list-style: none;
+  position: absolute;
+  z-index: 5;
+  left: 4%;
+  right: 4%;
+  top: 42%;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 0;
+  padding: 14px 8px;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.podium li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 800;
+}
+
+.podium svg {
+  width: 52px;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes goUp {
+  to {
+    transform: translateY(-16.667%);
+  }
+}
+
+/* Fala ma okres jednej kratki, więc po przesunięciu o kratkę wygląda tak samo. */
+@keyframes flow {
+  from {
+    transform: translate(-8.333cqw, 0);
+  }
+
+  50% {
+    transform: translate(-4.167cqw, 0.9cqw);
+  }
+
+  to {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes bubble {
+  20% {
+    opacity: 0.85;
+  }
+
+  85% {
+    opacity: 0.85;
+  }
+
+  to {
+    transform: translate(1cqw, -29cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  15% {
+    opacity: 0.9;
+  }
+
+  50% {
+    transform: translate(4cqw, -40cqw);
+    opacity: 0.8;
+  }
+
+  to {
+    transform: translate(-3cqw, -80cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes sink {
+  15% {
+    opacity: 0.9;
+  }
+
+  50% {
+    transform: translate(-7cqw, 40cqw);
+    opacity: 0.9;
+  }
+
+  to {
+    transform: translate(-3cqw, 84cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes wander {
+  25% {
+    transform: translate(6cqw, -5cqw);
+    opacity: 1;
+  }
+
+  50% {
+    transform: translate(1cqw, -11cqw);
+    opacity: 0.2;
+  }
+
+  75% {
+    transform: translate(-6cqw, -4cqw);
+    opacity: 1;
+  }
+}
+
+@keyframes comet {
+  from,
+  78% {
+    transform: rotate(-24deg) translateX(45cqw);
+    opacity: 0;
+  }
+
+  84% {
+    opacity: 1;
+  }
+
+  to {
+    transform: rotate(-24deg) translateX(-45cqw);
+    opacity: 0;
+  }
+}
+
+@keyframes blink {
+  0%,
+  93%,
+  100% {
+    transform: none;
+  }
+
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes lift {
+  from {
+    transform: translateY(0.3px);
+    opacity: 0;
+  }
+}
+
+@keyframes close {
+  to {
+    transform: scale(0.45);
+    opacity: 0.2;
+  }
+}
+
+@keyframes flash {
+  from {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.2);
+    opacity: 0;
+  }
+}
+
+@keyframes shard {
+  from {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy)) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating {
+    display: none;
+  }
+
+  .waveBack,
+  .waveFront,
+  .bubble,
+  .eyes,
+  .lift,
+  .halo,
+  .goUp,
+  .goDown {
+    animation: none;
+  }
+
+  .points {
+    animation: none;
+  }
+}
