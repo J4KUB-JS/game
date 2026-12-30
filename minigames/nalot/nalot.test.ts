@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import type { MinigamePlayer } from '../../src/shared/minigame.ts'
 import { seededRandom } from '../../src/shared/random.ts'
 import { pilot, raidBot } from './bots.ts'
+import { MAX_PICTURE, Replay, isPicture, packPicture, readPicture, resume } from './obraz.ts'
 import { DURATION_MS, HEIGHT, KINDS, PLAY_MS, STEP_MS, TOP, WIDTH, kingMood, multiplierOf, newWorld, planOf, server, step, type Event, type Kind, type Power, type State, type Stick, type World } from './logic.ts'
 
 const players = (count: number, team = (i: number) => i): MinigamePlayer[] =>
@@ -158,4 +159,66 @@ test('para sumuje punkty, przy remisie wygrywa szybszy, a gra kończy się na cz
   expect(server.scores(state)!.p0!).toBeGreaterThan(20)
   expect(server.scores(state)!.p1).toBe(0)
   expect(JSON.parse(JSON.stringify(state))).toEqual(state)
+})
+
+test('widz widzi z obrazów to samo co gracz, a zepsuty obraz nic nie psuje', () => {
+  for (const difficulty of [5, 10]) {
+    let state: State = server.init(players(2), difficulty, 3)
+    const world = newWorld(difficulty, 0, 3)
+    const copy = newWorld(difficulty, 0, 3)
+    const think = pilot(seededRandom(4), 260, 0.18)
+    const replay = new Replay()
+    const seen: Event[] = []
+    const real: Event[] = []
+    let [far, biggest, sent] = [0, 0, 0]
+    const trail: { time: number; x: number; y: number }[] = []
+    while (world.time < PLAY_MS - 500) {
+      real.push(...run(world, 49.9, think))
+      trail.push({ time: world.time, x: world.x, y: world.y })
+      if (world.time - sent > 120) {
+        sent = world.time
+        const picture = packPicture(world)
+        biggest = Math.max(biggest, picture.length)
+        state = server.input(state, 'p0', { score: world.score, chain: world.chain, down: false, key: 1, picture })
+      }
+      state = server.tick(state, 50)
+      replay.push(state.runs[0]!.picture, world.time)
+      if (!replay.play(copy, world.time, seen)) continue
+      const then = trail.reduce((best, spot) => (Math.abs(spot.time - copy.time) < Math.abs(best.time - copy.time) ? spot : best))
+      far = Math.max(far, Math.hypot(then.x - copy.x, then.y - copy.y))
+      expect(world.time - copy.time).toBeLessThan(700)
+    }
+    const count = (list: Event[], type: Event['type']) => list.filter((event) => event.type === type).length
+    expect(far).toBeLessThan(0.8)
+    expect(biggest).toBeLessThan(MAX_PICTURE)
+    expect(count(real, 'kill')).toBeGreaterThan(30)
+    // Kto padł w tym samym obrazie co ugryzienie albo jeszcze przed pierwszym, może się różnić.
+    expect(Math.abs(count(seen, 'kill') - count(real, 'kill'))).toBeLessThan(10)
+    expect(Math.abs(count(seen, 'hurt') - count(real, 'hurt'))).toBeLessThan(2)
+    expect(count(seen, 'boss')).toBe(1)
+    expect(count(seen, 'shot')).toBeGreaterThan(100)
+  }
+  for (const bad of ['', '1,2', ';;', 'x', '1;2;3', '-;-;-', '9'.repeat(5000)]) expect(isPicture(bad) && readPicture(bad)).toBeFalsy()
+  const start = server.init(players(2), 5, 1)
+  expect(server.input(start, 'p0', { score: 0, chain: 0, down: false, key: 1, picture: { a: 1 } }).runs[0]!.picture).toBeUndefined()
+})
+
+test('obraz jedzie w stanie raz, a po powrocie gra idzie dalej', () => {
+  const world = newWorld(5, 0, 1)
+  run(world, 5000, pilot(seededRandom(1)))
+  const start = server.input(server.init(players(2), 5, 1), 'p0', { score: 0, chain: 0, down: false, key: 1, picture: packPicture(world) })
+  const sent = server.tick(start, 50)
+  expect(sent.runs[0]!.picture).toBe(packPicture(world))
+  expect(server.tick(sent, 50).runs[0]!.picture).toBeUndefined()
+
+  const back = newWorld(5, 0, 1)
+  const replay = new Replay()
+  replay.push(packPicture(world), 0)
+  replay.play(back, 0, [])
+  resume(back, 9000, 12)
+  expect(back).toMatchObject({ time: 9000, score: Math.max(12, world.score) })
+  expect(back.enemies).toHaveLength(world.enemies.length)
+  expect(back.plan[back.next]!.at).toBeGreaterThan(9000)
+  run(back, 3000, pilot(seededRandom(1)))
+  expect(back.next).toBeGreaterThan(planOf(5, 1).findIndex(({ at }) => at > 9000))
 })

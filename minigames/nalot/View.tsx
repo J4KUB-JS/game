@@ -5,8 +5,9 @@ import { Okrzyk, Podpowiedz, Tabliczka, type Ton } from '../wspolne/Klocki.tsx'
 import { Imie, Postac } from '../wspolne/Postac.tsx'
 import {
   BOSS_AT, CHAIN, DOORS, HEIGHT, KINDS, PLAY_MS, POWER_MS, STEP_MS, TOP, WIDTH, helperAt, kingMood, multiplierOf, newWorld, server, step, teamScore,
-  type Input, type Power, type State, type Stick,
+  type Event, type Input, type Power, type State, type Stick,
 } from './logic.ts'
+import { Replay, packPicture, resume } from './obraz.ts'
 import { POWER_COLOR, SPLAT, drawDoor, drawRoom, drawSplat, sprites, type Picture } from './rysunki.ts'
 import { music, sound, unlock } from './sound.ts'
 import css from './nalot.module.css'
@@ -14,6 +15,10 @@ import css from './nalot.module.css'
 /** Ile ściany widać co najmniej wokół sali, w kratkach. */
 const RIM = 0.62
 const SEND_MS = 120
+/** Bez nowego obrazu przez tyle ms gra gracza stoi. */
+const STALE_MS = 1500
+/** Widz siedzi obok gracza, więc drugi raz tych samych dźwięków nie potrzebuje. */
+const QUIET = Object.fromEntries(Object.keys(sound).map((name) => [name, () => {}])) as unknown as typeof sound
 /** Kciuk, w pikselach: od kiedy obraca, od kiedy idzie i jak daleko od środka gałki może być. */
 const AIM = 3
 const GO = 9
@@ -28,6 +33,9 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const state = known ?? first
   const latest = useRef(state)
   latest.current = state
+  /** Dotknął ekranu, choć grał inny telefon: wrócił po odświeżeniu strony i przejmuje grę. Widzowi dotyk zatrzymuje nakładka. */
+  const taken = useRef(false)
+  const [stale, setStale] = useState<string | null>(null)
   const [key] = useState(() => Math.floor(performance.now() * 1000) + 1)
 
   const frame = useRef<HTMLDivElement>(null)
@@ -52,7 +60,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   const say = (text: string, look: Ton) => setNote((now) => ({ n: (now?.n ?? 0) + 1, text, look }))
 
   const remote = state.runs.find(({ id }) => id === me.id)
-  const watching = remote !== undefined && remote.key !== 0 && remote.key !== key
+  const watching = remote !== undefined && remote.key !== 0 && remote.key !== key && !taken.current
   const mine = Math.max(hud.score, remote?.score ?? 0)
   const runs = state.runs.map((run) => (run.id === me.id && !state.over ? { ...run, score: mine } : run))
 
@@ -110,15 +118,20 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       }
     }
 
-    let before = performance.now()
+    const beganAt = performance.now()
+    let before = beganAt
     let rest = 0
     let sentAt = 0
     let shake = 0
     let kick = 0
     let shown = { score: 0, multiplier: 1, down: false }
+    const replay = new Replay()
+    let guest = false
+    let ready = true
+    let wasStale: string | null = null
     const tell = (now: number) => {
       sentAt = now
-      const input: Input = { score: world.score, chain: world.chain, down: world.time < world.downUntil, key }
+      const input: Input = { score: world.score, chain: world.chain, down: world.time < world.downUntil, key, picture: packPicture(world) }
       send(input)
     }
     let loop = requestAnimationFrame(function draw() {
@@ -128,17 +141,14 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       before = now
       const live = latest.current
       const run = live.runs.find(({ id }) => id === me.id)
-      const guest = run !== undefined && run.key !== 0 && run.key !== key
-      if (live.time > 0 && !guest) {
-        rest += gone
-        while (rest >= STEP_MS) {
-          rest -= STEP_MS
-          const old = multiplierOf(world.chain)
-          for (const event of step(world, stick.current)) {
+      guest = run !== undefined && run.key !== 0 && run.key !== key && !taken.current
+      const ear = guest ? QUIET : sound
+      const show = (events: Event[], old: number) => {
+          for (const event of events) {
             const { x, y } = event
             if (event.type === 'shot') {
               kick = 1
-              sound.shot()
+              ear.shot()
             } else if (event.type === 'block') burst(x, y, '#ffe0a8', 3, 2)
             else if (event.type === 'enter') {
               const king = event.kind === 'krol'
@@ -146,7 +156,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               if (king) {
                 rings.push({ x, y, far: 3.5, color: '#ff4f5e', born: world.time })
                 shake = 1
-                sound.boom()
+                ear.boom()
               }
             } else if (event.type === 'flee') {
               burst(x, y, '#d9c8e8', 4, 4)
@@ -154,7 +164,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             }
             else if (event.type === 'hit') {
               burst(x, y, SPLAT[event.kind], 3, 3)
-              sound.hit()
+              ear.hit()
             } else if (event.type === 'kill') {
               const king = event.kind === 'krol'
               ghosts.push({ kind: event.kind, x, y, angle: world.aim, born: world.time, good: true })
@@ -163,46 +173,70 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
               const splat = { x, y, kind: event.kind, roll: Math.floor(random() * 1e6) }
               splats.push(splat)
               if (paper) drawSplat(paper, x, y, event.kind, seededRandom(splat.roll))
-              sound.kill(world.chain)
+              ear.kill(world.chain)
               shake = Math.max(shake, king ? 1 : 0.18)
               if (king) {
                 rings.push({ x, y, far: 5, color: '#ffd21f', born: world.time })
                 say('Król padł!', 'good')
-                sound.boom()
+                ear.boom()
               }
             } else if (event.type === 'power') {
               rings.push({ x, y, far: 1.6, color: POWER_COLOR[event.power], born: world.time })
               say(NAMES[event.power], 'good')
-              sound.power()
+              ear.power()
             } else if (event.type === 'boom') {
               rings.push({ x, y, far: 12, color: '#fff6cf', born: world.time }, { x, y, far: 9, color: '#ffb32e', born: world.time + 60 })
               shake = 1
-              sound.boom()
+              ear.boom()
               if (!slow) flash.current?.animate?.([{ opacity: 0.5 }, { opacity: 0 }], 260)
             } else if (event.type === 'shield') {
               rings.push({ x, y, far: 3, color: '#4fe08a', born: world.time })
               say('Tarcza pękła!', 'ok')
               shake = 0.5
-              sound.hit()
+              ear.hit()
             } else if (event.type === 'boss') {
               say('Król szczurów!', 'bad')
-              sound.boss()
-              music.hurry(true)
+              ear.boss()
+              if (!guest) music.hurry(true)
               shake = 0.6
             } else if (event.type === 'hurt') {
               burst(x, y, me.bg, 18, 6)
               rings.push({ x, y, far: 3, color: '#ff4f5e', born: world.time })
               shake = 1
-              sound.hurt()
-              navigator.vibrate?.(70)
+              ear.hurt()
+              if (!guest) navigator.vibrate?.(70)
               if (old > 1) say('Seria przepadła!', 'bad')
             }
           }
           const fresh = multiplierOf(world.chain)
           if (fresh > old) {
             say(`Punkty ×${fresh}!`, 'good')
-            sound.level()
+            ear.level()
           }
+      }
+      if (guest) {
+        const events: Event[] = []
+        const old = multiplierOf(world.chain)
+        replay.push(run?.picture, now)
+        ready = replay.play(world, now, events)
+        show(events, old)
+      }
+      const stands = guest && now - replay.cameAt > STALE_MS && now - beganAt > STALE_MS
+      // Kto nie dostał żadnego obrazu, sam jest tym graczem: właśnie odświeżył stronę.
+      const nowStale = !stands ? null : ready ? 'Gracz zaraz wróci' : 'Dotknij, żeby grać!'
+      if (nowStale !== wasStale) setStale((wasStale = nowStale))
+      if (live.time > 0 && !guest) {
+        ready = true
+        // Wrócił w środku gry: fale nie zaczynają się od nowa.
+        if (live.time - world.time - rest > STALE_MS) {
+          rest = 0
+          resume(world, live.time, run?.score ?? 0)
+        }
+        rest += gone
+        while (rest >= STEP_MS) {
+          rest -= STEP_MS
+          const old = multiplierOf(world.chain)
+          show(step(world, stick.current), old)
         }
         if (!music.playing()) {
           music.hurry(world.time > BOSS_AT)
@@ -225,12 +259,12 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       const bob = world.walking ? Math.abs(Math.sin(time / 85)) * 0.13 : Math.sin(time / 260) * 0.02
       if (hero.current) {
         hero.current.style.transform = `translate(${world.x * unit}px, ${(world.y - bob) * unit}px) rotate(${isDown ? 80 : world.walking ? Math.sin(time / 85) * 7 : 0}deg)`
-        hero.current.style.opacity = !isDown && time < world.safeUntil && Math.floor(time / 90) % 2 ? '0.35' : '1'
+        hero.current.style.opacity = !isDown && time < world.safeUntil && Math.floor(time / 90) % 2 ? '0.35' : ready ? '1' : '0'
       }
       if (gun.current) {
         const far = 0.42 - kick * 0.16
         gun.current.style.transform = `translate(${(world.x + Math.cos(world.aim) * far) * unit}px, ${(world.y + 0.08 + Math.sin(world.aim) * far) * unit}px) rotate(${world.aim}rad) scaleY(${Math.cos(world.aim) < 0 ? -1 : 1})`
-        gun.current.style.visibility = isDown ? 'hidden' : 'visible'
+        gun.current.style.visibility = isDown || !ready ? 'hidden' : 'visible'
         gun.current.style.zIndex = Math.sin(world.aim) < -0.3 ? '1' : '3'
       }
       if (power.current) {
@@ -290,7 +324,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
         disc(drop.x, drop.y + 0.42, 0.34, 0.1, 'rgb(10 5 25 / 0.45)')
         put(pictures.badge[drop.power], drop.x, drop.y - Math.abs(Math.sin(time / 220)) * 0.14, 0, 1.15)
       }
-      disc(world.x, world.y + 0.42, 0.42, 0.14, 'rgb(10 5 25 / 0.45)')
+      if (ready) disc(world.x, world.y + 0.42, 0.42, 0.14, 'rgb(10 5 25 / 0.45)')
       // Linia celowania: krótka, żeby było widać, gdzie poleci korek.
       if (world.awake && !isDown) {
         for (let i = 0; i < 4; i++) {
@@ -459,7 +493,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
       cancelAnimationFrame(loop)
       watcher?.disconnect()
       music.stop()
-      if (world.time > 0 && !latest.current.over) tell(performance.now())
+      if (world.time > 0 && !guest && !latest.current.over) tell(performance.now())
     }
   }, [state.over])
 
@@ -489,6 +523,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
   function press(event: PointerEvent) {
     unlock()
     if (state.over || touch.current) return
+    if (watching) taken.current = true
     event.currentTarget.setPointerCapture?.(event.pointerId)
     touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
     place(0, 0)
@@ -517,7 +552,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
 
   const partner = players.find((player) => player.id !== me.id && player.team === me.team)
   const total = teamScore(runs, me.team)
-  const multiplier = watching ? multiplierOf(remote.chain) : hud.multiplier
+  const { multiplier } = hud
   const table = [...runs].sort((a, b) => b.score - a.score || a.at - b.at)
 
   return (
@@ -576,7 +611,7 @@ export function View({ me, players, difficulty, handicap, seed, state: raw, send
             <i ref={thumb} />
           </div>
         )}
-        {watching && !state.over && <Podpowiedz>Gra na innym telefonie</Podpowiedz>}
+        {watching && stale && !state.over && <Podpowiedz>{stale}</Podpowiedz>}
         {!watching && !moved && !state.over && <Podpowiedz>Przesuń kciuk, żeby iść!</Podpowiedz>}
         {note && !state.over && (
           <div key={`okrzyk-${note.n}`} className={css.shout} data-testid="nalot-note">

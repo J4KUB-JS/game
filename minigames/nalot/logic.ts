@@ -1,5 +1,6 @@
 import type { MinigamePlayer, SharedLogic } from '../../src/shared/minigame.ts'
 import { seededRandom } from '../../src/shared/random.ts'
+import { isPicture } from './obraz.ts'
 
 export const DURATION_MS = 49_000
 export const PLAY_MS = 45_000
@@ -38,7 +39,7 @@ export const KINDS: Record<Kind, { size: number; speed: number; hp: number; poin
 }
 /** Cztery pierwsze zmieniają strzał i nawzajem się zastępują, reszta działa obok nich. */
 export type Power = 'trojka' | 'wiatrak' | 'seria' | 'przebicie' | 'fala' | 'tarcza' | 'lod' | 'pomocnik'
-const POWERS: Power[] = ['trojka', 'wiatrak', 'seria', 'przebicie', 'fala', 'tarcza', 'lod', 'pomocnik']
+export const POWERS: Power[] = ['trojka', 'wiatrak', 'seria', 'przebicie', 'fala', 'tarcza', 'lod', 'pomocnik']
 export const ICE_MS = 3500
 export const HELPER_MS = 9000
 
@@ -182,6 +183,43 @@ function pushOut(spot: { x: number; y: number }, size: number, tables: Table[]) 
 
 export const helperAt = ({ x, y, time }: Pick<World, 'x' | 'y' | 'time'>) => ({ x: x + Math.cos(time / 420) * 0.95, y: y + Math.sin(time / 420) * 0.95 })
 
+/** Korki gracza i pomocnika, gdy już na nie pora. */
+export function fire(world: World, events: Event[]) {
+  const { time } = world
+  if (world.awake && time >= world.nextShot) {
+    world.nextShot = time + (world.power === 'seria' ? 85 : 180)
+    const angle = world.aim
+    const spread = world.power === 'trojka' ? [-0.26, 0, 0.26] : world.power === 'wiatrak' ? Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4) : [0]
+    for (const extra of spread) {
+      const [cos, sin] = [Math.cos(angle + extra), Math.sin(angle + extra)]
+      world.shots.push({ x: world.x + cos * 0.5, y: world.y + sin * 0.5, vx: cos * SHOT_SPEED, vy: sin * SHOT_SPEED, ...(world.power === 'przebicie' ? { through: [] } : {}) })
+    }
+    events.push({ type: 'shot', x: world.x, y: world.y })
+  }
+  if (time < world.helperUntil && time >= world.helperShot) {
+    const spot = helperAt(world)
+    const near = world.enemies.reduce<Enemy | null>((one, enemy) => (enemy.inside && (!one || Math.hypot(enemy.x - spot.x, enemy.y - spot.y) < Math.hypot(one.x - spot.x, one.y - spot.y)) ? enemy : one), null)
+    if (near) {
+      const angle = Math.atan2(near.y - spot.y, near.x - spot.x)
+      world.helperShot = time + 420
+      world.shots.push({ ...spot, vx: Math.cos(angle) * SHOT_SPEED, vy: Math.sin(angle) * SHOT_SPEED })
+      events.push({ type: 'shot', x: spot.x, y: spot.y })
+    }
+  }
+}
+
+/** Jeden krok korka: w kogo trafił, `gone`, gdy już go nie ma, albo null, gdy leci dalej. */
+export function flyShot(world: World, shot: World['shots'][number], events: Event[]): Enemy | 'gone' | null {
+  shot.x += shot.vx * DT
+  shot.y += shot.vy * DT
+  if (shot.x < -0.6 || shot.x > WIDTH + 0.6 || shot.y < -0.6 || shot.y > HEIGHT + 0.6) return 'gone'
+  if (world.tables.some((table) => Math.hypot(shot.x - table.x, shot.y - table.y) < table.r)) {
+    events.push({ type: 'block', x: shot.x, y: shot.y })
+    return 'gone'
+  }
+  return world.enemies.find((one) => one.hp > 0 && !shot.through?.includes(one.id) && Math.hypot(shot.x - one.x, shot.y - one.y) < KINDS[one.kind].size + SHOT) ?? null
+}
+
 /** Jeden krok, 60 na sekundę. Zmienia świat w miejscu i oddaje to, co widać i słychać. */
 export function step(world: World, stick: Stick): Event[] {
   const events: Event[] = []
@@ -221,26 +259,7 @@ export function step(world: World, stick: Stick): Event[] {
     world.aim = angle
     world.target = enemy.id
   }
-  if (world.awake && !down && time >= world.nextShot) {
-    world.nextShot = time + (world.power === 'seria' ? 85 : 180)
-    const angle = world.aim
-    const spread = world.power === 'trojka' ? [-0.26, 0, 0.26] : world.power === 'wiatrak' ? Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4) : [0]
-    for (const extra of spread) {
-      const [cos, sin] = [Math.cos(angle + extra), Math.sin(angle + extra)]
-      world.shots.push({ x: world.x + cos * 0.5, y: world.y + sin * 0.5, vx: cos * SHOT_SPEED, vy: sin * SHOT_SPEED, ...(world.power === 'przebicie' ? { through: [] } : {}) })
-    }
-    events.push({ type: 'shot', x: world.x, y: world.y })
-  }
-  if (time < world.helperUntil && !down && time >= world.helperShot) {
-    const spot = helperAt(world)
-    const near = world.enemies.reduce<Enemy | null>((one, enemy) => (enemy.inside && (!one || Math.hypot(enemy.x - spot.x, enemy.y - spot.y) < Math.hypot(one.x - spot.x, one.y - spot.y)) ? enemy : one), null)
-    if (near) {
-      const angle = Math.atan2(near.y - spot.y, near.x - spot.x)
-      world.helperShot = time + 420
-      world.shots.push({ ...spot, vx: Math.cos(angle) * SHOT_SPEED, vy: Math.sin(angle) * SHOT_SPEED })
-      events.push({ type: 'shot', x: spot.x, y: spot.y })
-    }
-  }
+  if (!down) fire(world, events)
 
   // Wejścia
   while (world.next < world.plan.length && world.plan[world.next]!.at <= time) {
@@ -339,15 +358,8 @@ export function step(world: World, stick: Stick): Event[] {
 
   // Korki
   world.shots = world.shots.filter((shot) => {
-    shot.x += shot.vx * DT
-    shot.y += shot.vy * DT
-    if (shot.x < -0.6 || shot.x > WIDTH + 0.6 || shot.y < -0.6 || shot.y > HEIGHT + 0.6) return false
-    if (tables.some((table) => Math.hypot(shot.x - table.x, shot.y - table.y) < table.r)) {
-      events.push({ type: 'block', x: shot.x, y: shot.y })
-      return false
-    }
-    const enemy = world.enemies.find((one) => one.hp > 0 && !shot.through?.includes(one.id) && Math.hypot(shot.x - one.x, shot.y - one.y) < KINDS[one.kind].size + SHOT)
-    if (!enemy) return true
+    const enemy = flyShot(world, shot, events)
+    if (!enemy || enemy === 'gone') return !enemy
     // Korek, który przebija, leci dalej i bije podwójnie.
     strike(enemy, shot.through ? 2 : 1, Math.atan2(shot.vy, shot.vx))
     shot.through?.push(enemy.id)
@@ -413,6 +425,9 @@ export interface Run {
   down: boolean
   /** Znak telefonu, który tym steruje. */
   key: number
+  /** Obraz sali dla widzów. Stan idzie do wszystkich, więc każdy obraz jedzie w nim tylko raz. */
+  picture?: string
+  fresh?: boolean
 }
 export interface State {
   time: number
@@ -421,7 +436,7 @@ export interface State {
   runs: Run[]
   over: boolean
 }
-export type Input = Pick<Run, 'score' | 'chain' | 'down' | 'key'>
+export type Input = Pick<Run, 'score' | 'chain' | 'down' | 'key' | 'picture'>
 
 export const teamScore = (runs: Run[], team: number) => runs.reduce((sum, run) => sum + (run.team === team ? run.score : 0), 0)
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -442,13 +457,13 @@ export const server = {
   input(raw: unknown, playerId: string, input: unknown): State {
     const state = raw as State
     if (state.over || !input || typeof input !== 'object') return state
-    const { score, chain, down, key } = input as Record<string, unknown>
+    const { score, chain, down, key, picture } = input as Record<string, unknown>
     if (!isCount(score) || !isCount(chain) || !isCount(key)) return state
     const fair = Math.floor(Math.min(score, mostAt(state)))
     return {
       ...state,
       runs: state.runs.map((run) =>
-        run.id !== playerId ? run : { ...run, chain: Math.floor(chain), down: down === true, key, ...(fair > run.score ? { score: fair, at: state.time } : {}) },
+        run.id !== playerId ? run : { ...run, chain: Math.floor(chain), down: down === true, key, ...(isPicture(picture) ? { picture, fresh: true } : {}), ...(fair > run.score ? { score: fair, at: state.time } : {}) },
       ),
     }
   },
@@ -456,7 +471,8 @@ export const server = {
   tick(raw: unknown, dtMs: number): State {
     const state = raw as State
     const time = state.time + dtMs
-    return { ...state, time, over: time >= PLAY_MS }
+    const runs = state.runs.map(({ picture, fresh, ...run }) => (picture && fresh ? { ...run, picture } : run))
+    return { ...state, time, runs, over: time >= PLAY_MS }
   },
 
   scores(raw: unknown): Record<string, number> | null {
